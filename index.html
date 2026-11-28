@@ -815,7 +815,7 @@ if (CT_LITE){   // Lite: cheaper surface shading (no PBR), far lighter for budge
   THREE.MeshStandardMaterial = class extends THREE.MeshLambertMaterial { constructor(p){ if (p){ p = Object.assign({}, p); drop.forEach(k => delete p[k]); } super(p); } };
   /* small live status strip so a freeze can be diagnosed: if the seconds stop counting, the phone's browser is stuck */
   const dbg = document.createElement('div'); dbg.style.cssText = 'position:fixed;left:0;top:0;z-index:99998;font:10px monospace;color:#fff;background:rgba(0,0,0,.55);padding:1px 5px;pointer-events:none;max-width:100vw;white-space:nowrap;overflow:hidden';
-  document.addEventListener('DOMContentLoaded', () => document.body.appendChild(dbg)); if (document.body) document.body.appendChild(dbg);
+  window.__dbg = dbg; document.addEventListener('DOMContentLoaded', () => document.body.appendChild(dbg)); if (document.body) document.body.appendChild(dbg);
   const t0 = Date.now(); setInterval(() => { dbg.textContent = 'live ' + Math.round((Date.now() - t0) / 1000) + 's · frames ' + (window.__fc || 0) + ' · ' + (window.__stage || '') + (window.__lastErr ? ' · ERR ' + String(window.__lastErr).slice(0, 80) : ''); }, 500);
 }
 /* ---- self-contained stand-ins for three/addons (OrbitControls, RoundedBoxGeometry) ---- */
@@ -8930,8 +8930,21 @@ function snapshot(){
 }
 function saveGame(manual){
   if (!saveReady || window.__noSave) return false;
-  try { localStorage.setItem(SAVE_KEY, snapshot()); if (manual) toast('Game saved'); return true; }
-  catch (e) { if (manual) toast('Could not save: browser storage is unavailable or full'); return false; }
+  if (window.__noAuto && manual !== true) return false;   // autosave was switched off because it froze the phone last time
+  try {
+    try { localStorage.setItem('ct-guard-save', '1'); } catch (e) {}
+    const str = snapshot();
+    localStorage.setItem(SAVE_KEY, str);
+    try { localStorage.removeItem('ct-guard-save'); } catch (e) {}
+    if (manual) toast('Game saved'); return true;
+  }
+  catch (e) { try { localStorage.removeItem('ct-guard-save'); } catch (e2) {} if (manual) toast('Could not save: browser storage is unavailable or full'); return false; }
+}
+/* autosave: runs when the phone is idle, and shows "saving" on the status strip so a freeze can be pinned down */
+function autoSave(){
+  if (window.__noAuto || window.__noSave) return;
+  if (window.__dbg) window.__dbg.textContent = 'AUTOSAVING…';
+  setTimeout(() => { saveGame(false); }, 80);
 }
 function makeStaffActor(s){
   const look = (s.actor && s.actor.__look) || makeLook(s.name, 'girl', 0); let A;
@@ -8971,13 +8984,43 @@ function restoreGame(){
   } catch (e) {
     console.error('Save could not be restored', e);
     window.__ctClearSave(true);   // keep a copy, drop the broken save so it cannot block the next start
-    try { if (!sessionStorage.getItem('ct-reload')){ sessionStorage.setItem('ct-reload', '1'); window.__noSave = true; window.__ctReload(); } } catch (e2) { /* continue with a fresh school */ }
+    try { if (!sessionStorage.getItem('ct-reload')){ sessionStorage.setItem('ct-reload', '1'); window.__noSave = true; try { localStorage.removeItem('ct-guard'); } catch (e3) {} window.__ctReload(); } } catch (e2) { /* continue with a fresh school */ }
     return false;
   }
 }
-restoreGame();
+/* ---- safe start: if the last start froze while loading the save, ask before trying again, and keep a copy ---- */
+function rawBundleDownload(gameStr, ownerStr, label){
+  try {
+    const blob = new Blob([JSON.stringify({ campusTycoonSave:1, savedAt:new Date().toISOString(), game:gameStr, owner:ownerStr || null })], { type:'application/json' });
+    const url = URL.createObjectURL(blob), a = document.createElement('a'), d = new Date(), pd = n => String(n).padStart(2, '0');
+    a.href = url; a.download = 'campus-tycoon-' + label + '-' + d.getFullYear() + pd(d.getMonth() + 1) + pd(d.getDate()) + '-' + pd(d.getHours()) + pd(d.getMinutes()) + '.json';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+  } catch (e) { console.error(e); }
+}
+{
+  let froze = null, savFroze = null;
+  try { froze = localStorage.getItem('ct-guard'); savFroze = localStorage.getItem('ct-guard-save'); } catch (e) {}
+  if (savFroze){ window.__noAuto = true; try { localStorage.removeItem('ct-guard-save'); } catch (e) {} setTimeout(() => toast('Autosave is OFF because it froze last time. Use "Save to file" to keep your progress.'), 3000); }
+  let tryRestore = true;
+  if (froze){
+    try { localStorage.removeItem('ct-guard'); } catch (e) {}
+    tryRestore = confirm('The game froze last time while loading your saved school.\n\nOK = try loading the save again\nCancel = start a fresh school (a copy of your old save is downloaded first)');
+    if (!tryRestore){
+      let raw = null, owner = null; try { raw = localStorage.getItem(SAVE_KEY); owner = localStorage.getItem('game-character-owner-v1'); } catch (e) {}
+      if (raw){ rawBundleDownload(raw, owner, 'old-save'); try { localStorage.setItem('campus-tycoon-save-backup', raw); localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+    }
+  }
+  if (tryRestore){
+    try { localStorage.setItem('ct-guard', String(Date.now())); } catch (e) {}
+    await __step(0, 'Loading your saved school');
+    restoreGame();
+    await __step(0, 'Saved school loaded');
+  }
+  /* once the game has really been running for a few seconds, the start counts as healthy */
+  const okT = setInterval(() => { if ((window.__fc || 0) >= 30){ try { localStorage.removeItem('ct-guard'); } catch (e) {} clearInterval(okT); } }, 1000);
+}
 saveReady = true;
-setInterval(() => saveGame(false), 10000);
+setInterval(autoSave, 30000);
 window.addEventListener('pagehide', () => saveGame(false));
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(false); });
 document.getElementById('savebtn').addEventListener('click', () => saveGame(true));
