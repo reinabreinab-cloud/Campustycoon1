@@ -772,9 +772,51 @@ window.__ctSetLite = (on) => { try { localStorage.setItem('ct-lite', on ? '1' : 
 const statusEl = document.getElementById('status');
 const showErr = (m) => { statusEl.hidden = false; statusEl.style.cssText += ';padding:24px;text-align:center;white-space:pre-wrap;pointer-events:auto'; statusEl.textContent = 'Could not start: ' + m; };
 /* ---- recovery helpers: a failed or slow build never leaves the player on a frozen spinner ---- */
-window.__ctClearSave = (keepCopy) => {
-  try { const raw = localStorage.getItem('campus-tycoon-save-v1'); if (raw && keepCopy) localStorage.setItem('campus-tycoon-save-broken', raw); localStorage.removeItem('campus-tycoon-save-v1'); } catch (e) { /* storage unavailable */ }
-};
+/* ---- storage: IndexedDB writes in the background (no stall) and keeps the previous save; localStorage is the fallback and the "closing the page" copy ---- */
+const CTStore = (() => {
+  const KEY = 'campus-tycoon-save-v1', CUT = 'ct-cleared-at', later = window.setTimeout.bind(window), cancel = window.clearTimeout.bind(window);   // real timers: the school build delays the normal ones
+  let dbp = null;
+  const open = () => dbp || (dbp = new Promise((res, rej) => {
+    const t = later(() => rej(new Error('storage timeout')), 4000), r = indexedDB.open('campus-tycoon', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('saves');
+    r.onsuccess = () => { cancel(t); const db = r.result; db.onversionchange = db.onclose = () => { db.close(); dbp = null; }; res(db); };
+    r.onerror = () => { cancel(t); rej(r.error); };
+  }).catch((e) => { dbp = null; throw e; }));
+  const run = (mode, work) => open().then((db) => new Promise((res, rej) => {
+    const tx = db.transaction('saves', mode), out = work(tx.objectStore('saves'));
+    const t = later(() => { try { tx.abort(); } catch (e) {} rej(new Error('storage timeout')); }, 8000);
+    tx.oncomplete = () => { cancel(t); res(out); };
+    tx.onerror = tx.onabort = () => { cancel(t); rej(tx.error || new Error('storage failed')); };
+  }));
+  const local = () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
+  const cutoff = () => { try { return Number(localStorage.getItem(CUT)) || 0; } catch (e) { return 0; } };
+  const stamp = (str) => { try { const d = JSON.parse(str); return d && d.v === 1 && d.own ? (d.at || 1) : 0; } catch (e) { return 0; } };
+  return {
+    writeLocal(str){ try { localStorage.setItem(KEY, str); return true; } catch (e) { return false; } },
+    async write(str){
+      try {
+        await run('readwrite', (st) => { const g = st.get('current'); g.onsuccess = () => { if (g.result) st.put(g.result, 'previous'); st.put(str, 'current'); }; });
+        return true;
+      } catch (e) { console.warn('IndexedDB save failed, using localStorage', e); return this.writeLocal(str); }
+    },
+    /* newest healthy save wins; anything older than the last "new game" / file load is ignored */
+    async read(){
+      const found = [local()];
+      try { const q = await run('readonly', (st) => [st.get('current'), st.get('previous')]); q.forEach((r) => found.push(r.result)); } catch (e) { console.warn('IndexedDB unavailable', e); }
+      const cut = cutoff(); let best = null, at = 0;
+      for (const f of found){ if (typeof f !== 'string') continue; const a = stamp(f); if (a > cut && a > at){ best = f; at = a; } }
+      return best || (cut ? null : found[0]);   // an unreadable old save is still returned, so it gets backed up rather than silently lost
+    },
+    clear(keep){
+      const raw = local();
+      try { localStorage.setItem(CUT, String(Date.now())); localStorage.removeItem(KEY); if (raw && keep) localStorage.setItem('campus-tycoon-save-broken', raw); } catch (e) { /* storage unavailable */ }
+      const wipe = run('readwrite', (st) => { const g = st.get('current'); g.onsuccess = () => { if (keep && g.result) st.put(g.result, 'broken'); st.delete('current'); st.delete('previous'); }; }).catch(() => {});
+      return Promise.race([wipe, new Promise((r) => later(r, 1500))]);
+    },
+  };
+})();
+window.__ctStore = CTStore;
+window.__ctClearSave = (keepCopy) => CTStore.clear(keepCopy);
 window.__ctReload = () => { try { location.replace(location.pathname + location.search); } catch (e) { location.reload(); } };
 window.__loadFail = (msg, kind) => {   // kind: 'hard' (build stopped), 'error' (a problem was reported), 'slow' (still going)
   const L = document.getElementById('loading'), R = document.getElementById('lrec'); if (!L || !L.isConnected || !R) return;
@@ -789,11 +831,11 @@ document.getElementById('lretry').addEventListener('click', () => window.__ctRel
 document.getElementById('lwait').addEventListener('click', () => { document.getElementById('lrec').hidden = true; });
 document.getElementById('lfresh').addEventListener('click', () => {
   if (!confirm('Erase your saved school and start fresh? A backup copy is kept on this device.')) return;
-  window.__noSave = true; window.__ctClearSave(true); window.__ctReload();
+  window.__noSave = true; window.__ctClearSave(true).then(window.__ctReload);
 });
 document.getElementById('newbtn').addEventListener('click', () => {   // works even while the school is still loading
   if (!confirm('Start a new game? Your saved progress will be erased.')) return;
-  window.__noSave = true; window.__ctClearSave(false); window.__ctReload();
+  window.__noSave = true; window.__ctClearSave(false).then(window.__ctReload);
 });
 window.addEventListener('error', (e) => showErr(e.message));
 window.addEventListener('unhandledrejection', (e) => showErr(String(e.reason && e.reason.message || e.reason)));
@@ -8918,7 +8960,7 @@ await __step(0,'Setting up the school (27/28)');
 /* ======================================================================
    SAVE / LOAD: progress is stored in this browser and restored on start
    ====================================================================== */
-const SAVE_KEY = 'campus-tycoon-save-v1';
+const CTStore = window.__ctStore;
 let saveReady = false;
 function snapshot(){
   const kids = actors.filter(a => !a.adult && !a.isParent && !a.isBoarder && !a.isVisitor && OWN.kids.includes(a.name)).map(a => ({ name:a.name, look:a.look, idx:a.kidIdx }));
@@ -8928,23 +8970,26 @@ function snapshot(){
     hic:{ list:HIC.list, nextId:HIC.nextId, today:HIC.today, lastInsp:HIC.lastInsp }, sched:{ active:SCHED.active, draft:SCHED.draft, pending:SCHED.pending, pendingKey:SCHED.pendingKey },
     exams:EXAMS, needs:{ energy:NEEDS.energy, hunger:NEEDS.hunger, fun:NEEDS.fun }, school:{ closedKey:SCHOOL.closedKey, deliveredKey:SCHOOL.deliveredKey }, facDay:FAC_DAY }, rep);
 }
-function saveGame(manual){
+let saving = false, saveAgain = false, manualWaiting = false;
+/* sync = true is used when the page is closing or reloading, when a background write might not finish */
+function saveGame(manual, sync){
   if (!saveReady || window.__noSave) return false;
-  if (window.__noAuto && manual !== true) return false;   // autosave was switched off because it froze the phone last time
-  try {
-    try { localStorage.setItem('ct-guard-save', '1'); } catch (e) {}
-    const str = snapshot();
-    localStorage.setItem(SAVE_KEY, str);
-    try { localStorage.removeItem('ct-guard-save'); } catch (e) {}
-    if (manual) toast('Game saved'); return true;
-  }
-  catch (e) { try { localStorage.removeItem('ct-guard-save'); } catch (e2) {} if (manual) toast('Could not save: browser storage is unavailable or full'); return false; }
+  if (manual) manualWaiting = true;
+  if (saving && !sync){ saveAgain = true; return true; }
+  let str; try { str = snapshot(); } catch (e) { console.error(e); manualWaiting = false; if (manual) toast('Could not save the game'); return false; }
+  if (sync){ if (CTStore.writeLocal(str)){ CTStore.write(str); return true; } CTStore.write(str); return false; }
+  saving = true;
+  CTStore.write(str).then((ok) => {
+    saving = false;
+    if (saveAgain){ saveAgain = false; saveGame(false); return; }
+    if (manualWaiting || !ok){ if (manualWaiting || !saveGame.warned) toast(ok ? 'Game saved' : 'Could not save: browser storage is unavailable or full. Use "Save to file".'); saveGame.warned = !ok; manualWaiting = false; }
+  });
+  return true;
 }
-/* autosave: runs when the phone is idle, and shows "saving" on the status strip so a freeze can be pinned down */
+/* autosave waits for a quiet moment so it does not interrupt play */
 function autoSave(){
-  if (window.__noAuto || window.__noSave) return;
-  if (window.__dbg) window.__dbg.textContent = 'AUTOSAVING…';
-  setTimeout(() => { saveGame(false); }, 80);
+  if (window.__noSave) return;
+  if (window.requestIdleCallback) requestIdleCallback(() => saveGame(false), { timeout:2000 }); else setTimeout(() => saveGame(false), 80);
 }
 function makeStaffActor(s){
   const look = (s.actor && s.actor.__look) || makeLook(s.name, 'girl', 0); let A;
@@ -8959,8 +9004,9 @@ function makeStaffActor(s){
   }
   A.nextThink = gameNow + 0.5; setPresent(A, false); s.actor = A;
 }
-function restoreGame(){
-  let d; try { const raw = localStorage.getItem(SAVE_KEY); if (!raw) return false; d = JSON.parse(raw); } catch (e) { window.__ctClearSave(true); return false; }
+function restoreGame(raw){
+  if (!raw) return false;
+  let d; try { d = JSON.parse(raw); } catch (e) { window.__ctClearSave(true); return false; }
   if (!d || d.v !== 1 || !d.own){ window.__ctClearSave(true); return false; }
   try {
     Object.assign(OWN, d.own); OWN.confirmFire = null;
@@ -8983,8 +9029,8 @@ function restoreGame(){
     return true;
   } catch (e) {
     console.error('Save could not be restored', e);
-    window.__ctClearSave(true);   // keep a copy, drop the broken save so it cannot block the next start
-    try { if (!sessionStorage.getItem('ct-reload')){ sessionStorage.setItem('ct-reload', '1'); window.__noSave = true; try { localStorage.removeItem('ct-guard'); } catch (e3) {} window.__ctReload(); } } catch (e2) { /* continue with a fresh school */ }
+    const cleared = window.__ctClearSave(true);   // keep a copy, drop the broken save so it cannot block the next start
+    try { if (!sessionStorage.getItem('ct-reload')){ sessionStorage.setItem('ct-reload', '1'); window.__noSave = true; try { localStorage.removeItem('ct-guard'); } catch (e3) {} cleared.then(window.__ctReload); } } catch (e2) { /* continue with a fresh school */ }
     return false;
   }
 }
@@ -8998,32 +9044,34 @@ function rawBundleDownload(gameStr, ownerStr, label){
   } catch (e) { console.error(e); }
 }
 {
-  let froze = null, savFroze = null;
-  try { froze = localStorage.getItem('ct-guard'); savFroze = localStorage.getItem('ct-guard-save'); } catch (e) {}
-  if (savFroze){ window.__noAuto = true; try { localStorage.removeItem('ct-guard-save'); } catch (e) {} setTimeout(() => toast('Autosave is OFF because it froze last time. Use "Save to file" to keep your progress.'), 3000); }
+  let froze = null;
+  try { froze = localStorage.getItem('ct-guard'); localStorage.removeItem('ct-guard-save'); } catch (e) {}
+  await __step(0, 'Loading your saved school');
+  const raw = await CTStore.read();
   let tryRestore = true;
   if (froze){
     try { localStorage.removeItem('ct-guard'); } catch (e) {}
-    tryRestore = confirm('The game froze last time while loading your saved school.\n\nOK = try loading the save again\nCancel = start a fresh school (a copy of your old save is downloaded first)');
+    if (raw) tryRestore = confirm('The game froze last time while loading your saved school.\n\nOK = try loading the save again\nCancel = start a fresh school (a copy of your old save is downloaded first)');
     if (!tryRestore){
-      let raw = null, owner = null; try { raw = localStorage.getItem(SAVE_KEY); owner = localStorage.getItem('game-character-owner-v1'); } catch (e) {}
-      if (raw){ rawBundleDownload(raw, owner, 'old-save'); try { localStorage.setItem('campus-tycoon-save-backup', raw); localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+      let owner = null; try { owner = localStorage.getItem('game-character-owner-v1'); } catch (e) {}
+      rawBundleDownload(raw, owner, 'old-save'); await CTStore.clear(false); try { localStorage.setItem('campus-tycoon-save-backup', raw); } catch (e) {}
     }
   }
   if (tryRestore){
     try { localStorage.setItem('ct-guard', String(Date.now())); } catch (e) {}
-    await __step(0, 'Loading your saved school');
-    restoreGame();
+    restoreGame(raw);
     await __step(0, 'Saved school loaded');
   }
+  /* leaving the page normally is not a freeze (a frozen page never gets to run this) */
+  window.addEventListener('pagehide', () => { try { localStorage.removeItem('ct-guard'); } catch (e) {} });
   /* once the game has really been running for a few seconds, the start counts as healthy */
   const okT = setInterval(() => { if ((window.__fc || 0) >= 30){ try { localStorage.removeItem('ct-guard'); } catch (e) {} clearInterval(okT); } }, 1000);
 }
 saveReady = true;
 setInterval(autoSave, 30000);
-window.addEventListener('pagehide', () => saveGame(false));
-document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(false); });
-document.getElementById('savebtn').addEventListener('click', () => saveGame(true));
+window.addEventListener('pagehide', () => saveGame(false, true));
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(false, true); });
+document.getElementById('savebtn').addEventListener('click', () => { saveGame(true); try { navigator.storage.persist().catch(() => {}); } catch (e) { /* not supported */ } });   // ask the browser not to clear the save
 /* ---- Save to / load from a file on the device (works when the game is opened straight from a file) ---- */
 function exportSaveFile(){
   try {
@@ -9048,16 +9096,20 @@ function importSaveFile(file){
     if (!confirm('Load this save file? It replaces the progress currently in the game.')) return;
     try {
       window.__noSave = true;   // stop autosave from overwriting the loaded file while the page reloads
-      localStorage.setItem(SAVE_KEY, b.game);
       if (b.owner) localStorage.setItem('game-character-owner-v1', b.owner);
-    } catch (e) { window.__noSave = false; toast('Could not load: browser storage is unavailable'); return; }
-    window.__ctReload();
+    } catch (e) { /* the school itself can still load */ }
+    CTStore.clear(false).then(async () => {
+      g.at = Date.now() + 1;   // the loaded file now counts as the newest save
+      const str = JSON.stringify(g), a = CTStore.writeLocal(str), c = await CTStore.write(str);
+      if (!a && !c){ window.__noSave = false; toast('Could not load: browser storage is unavailable'); return; }
+      window.__ctReload();
+    });
   };
   fr.readAsText(file);
 }
 document.getElementById('filesavebtn').addEventListener('click', exportSaveFile);
 { const b = document.getElementById('litebtn'); b.querySelector('b').textContent = CT_LITE ? 'Lite' : 'Full';
-  b.addEventListener('click', () => { if (!confirm('Switch to ' + (CT_LITE ? 'Full' : 'Lite') + ' graphics? Your progress is saved and the game reloads.')) return; saveGame(false); window.__noSave = true; window.__ctSetLite(!CT_LITE); }); }
+  b.addEventListener('click', () => { if (!confirm('Switch to ' + (CT_LITE ? 'Full' : 'Lite') + ' graphics? Your progress is saved and the game reloads.')) return; saveGame(false, true); window.__noSave = true; window.__ctSetLite(!CT_LITE); }); }
 document.getElementById('fileloadbtn').addEventListener('click', () => document.getElementById('fileloadin').click());
 document.getElementById('fileloadin').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importSaveFile(f); });
 await __step(0,'Setting up the school (28/28)');
