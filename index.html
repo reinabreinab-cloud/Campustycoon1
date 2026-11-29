@@ -1068,6 +1068,49 @@ function lodIndex(data, lab){   // vertex-cluster decimation: same vertex buffer
   const out = []; for (let f = 0; f < idx.length; f += 3) { const a = map[idx[f]], b = map[idx[f+1]], c = map[idx[f+2]]; if (a !== b && b !== c && a !== c) out.push(a, b, c); }
   return data.__lod = new THREE.BufferAttribute(new Uint32Array(out), 1);
 }
+/* triangles sorted into small columns along an axis, built once per shape, so each ray only looks at the ones under it */
+const AXIS_CELL = 0.02, AXIS_NONE = [];
+function axisCell(g, k, u, v, ou, ov){
+  const P = g.attributes.position.array, ix = g.index.array, ver = g.attributes.position.version;
+  let c = g.axisGrids; if (!c || c.index !== ix || c.ver !== ver) c = g.axisGrids = { index:ix, ver, axis:[] };
+  let m = c.axis[k];
+  if (!m){
+    m = c.axis[k] = new Map();
+    for (let t = 0; t < ix.length; t += 3){
+      const a = ix[t] * 3, b = ix[t + 1] * 3, d = ix[t + 2] * 3;
+      const u0 = Math.floor(Math.min(P[a + u], P[b + u], P[d + u]) / AXIS_CELL), u1 = Math.floor(Math.max(P[a + u], P[b + u], P[d + u]) / AXIS_CELL);
+      const v0 = Math.floor(Math.min(P[a + v], P[b + v], P[d + v]) / AXIS_CELL), v1 = Math.floor(Math.max(P[a + v], P[b + v], P[d + v]) / AXIS_CELL);
+      for (let i = u0; i <= u1; i++) for (let j = v0; j <= v1; j++){ const key = i * 4096 + j; let l = m.get(key); if (!l) m.set(key, l = []); l.push(t); }
+    }
+  }
+  return m.get(Math.floor(ou / AXIS_CELL) * 4096 + Math.floor(ov / AXIS_CELL)) || AXIS_NONE;
+}
+/* Nearest front-facing triangle hit by a ray that runs straight along one axis (how faces and uniforms are fitted).
+   Triangles that cannot be under the ray are skipped at once, which makes building each character many times quicker. */
+function axisHit(mesh, rc){
+  const o = rc.ray.origin, d = rc.ray.direction, g = mesh.geometry, P = g.attributes.position.array, ix = g.index.array;
+  const k = Math.abs(d.x) > 0.999999 ? 0 : Math.abs(d.y) > 0.999999 ? 1 : Math.abs(d.z) > 0.999999 ? 2 : -1;
+  if (k < 0) return rc.intersectObject(mesh, false)[0];
+  const u = (k + 1) % 3, v = (k + 2) % 3, O = [o.x, o.y, o.z], s = [d.x, d.y, d.z][k] > 0 ? 1 : -1, ou = O[u], ov = O[v];
+  let best = Infinity, tri = -1;
+  const list = axisCell(g, k, u, v, ou, ov);
+  for (let j = 0; j < list.length; j++){ const t = list[j];
+    const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3;
+    const au = P[a + u] - ou, bu = P[b + u] - ou, cu = P[c + u] - ou;
+    if ((au > 0 && bu > 0 && cu > 0) || (au < 0 && bu < 0 && cu < 0)) continue;
+    const av = P[a + v] - ov, bv = P[b + v] - ov, cv = P[c + v] - ov;
+    if ((av > 0 && bv > 0 && cv > 0) || (av < 0 && bv < 0 && cv < 0)) continue;
+    const area = (bu - au) * (cv - av) - (bv - av) * (cu - au);   // sign = which way the triangle faces along the axis
+    if (area * s >= 0) continue;                                   // facing away (or edge-on)
+    const wa = (bu * cv - bv * cu) / area, wb = (cu * av - cv * au) / area, wc = 1 - wa - wb;
+    if (wa < -1e-9 || wb < -1e-9 || wc < -1e-9) continue;
+    const dist = (wa * P[a + k] + wb * P[b + k] + wc * P[c + k] - O[k]) * s;
+    if (dist >= rc.near && dist <= rc.far && dist < best){ best = dist; tri = t; }
+  }
+  if (tri < 0) return undefined;
+  const V = THREE.Vector3, p = i => new V().fromArray(P, ix[tri + i] * 3), A = p(0), n = p(2).sub(p(1)).cross(A.sub(p(1))).normalize();
+  return { distance:best, point:o.clone().addScaledVector(d, best), face:{ normal:n } };
+}
 class Avatar {
   constructor(data, face, opts = {}) {
     this.adult = !!opts.adult; this.faceKey = face; this.pose = { walk: 0, amp: 0, sit: 0, knee: 1, armFwd: 0, armOut: 0 };
@@ -1199,7 +1242,7 @@ class Avatar {
       const geo = this.mesh.geometry, keep = geo.index, ix = this.idxFull.array, P = this.posAttr.array, near = [], cx = sx * f.ex;
       for (let t = 0; t < ix.length; t += 3) { const q = ix[t]; if (P[q * 3 + 2] > 0 && Math.abs(P[q * 3] - cx) < 0.1 && Math.abs(P[q * 3 + 1] - f.ey) < 0.1) near.push(ix[t], ix[t + 1], ix[t + 2]); }
       geo.setIndex(new THREE.BufferAttribute(new Uint32Array(near), 1));
-      let hit; try { hit = ray.intersectObject(this.mesh, false)[0]; } finally { geo.setIndex(keep); }
+      let hit; try { hit = axisHit(this.mesh, ray); } finally { geo.setIndex(keep); }
       if (!hit) continue;
       const n = hit.face.normal.clone().normalize();
       const right = new V(1, 0, 0).sub(n.clone().multiplyScalar(n.x)).normalize();
@@ -1235,7 +1278,7 @@ class Avatar {
     rc.far = 4;
     const cast = (x, y, z, dir) => {
       rc.set(new V(x, y, z), dir);
-      const h = rc.intersectObject(this.torso, false)[0]; if (!h) return null;
+      const h = axisHit(this.torso, rc); if (!h) return null;
       const n = h.face.normal.clone().multiplyScalar(0.5).addScaledVector(dir, -0.5).normalize();
       return { p: h.point.clone().addScaledVector(n, OFF), n };
     };
@@ -1381,7 +1424,7 @@ class Avatar {
   lpShirt(s) {
     const V = THREE.Vector3, rc = new THREE.Raycaster(), lerp = (a, b, t) => a + (b - a) * t, FR = new V(0, 0, -1), DN = new V(0, -1, 0); rc.far = 4;
     const cast = (x, y, z, dir, off) => {
-      rc.set(new V(x, y, z), dir); const h = rc.intersectObject(this.torso, false)[0]; if (!h) return null;
+      rc.set(new V(x, y, z), dir); const h = axisHit(this.torso, rc); if (!h) return null;
       const n = h.face.normal.clone().multiplyScalar(0.5).addScaledVector(dir, -0.5).normalize(); return { p: h.point.clone().addScaledVector(n, off), n };
     };
     const surf = (rows, mat, closed) => {
@@ -1791,7 +1834,8 @@ const ROOMS = [
   { id:'ofc',  name:"Owner's Office", x:-2.4, z:16, w:4.4, d:4, color:'#6B4FD0', info:"Private, enclosed office next to Reception. Tap the desk or laptop to run the school." },
   { id:'board', name:'Boardroom', x:-5.7, z:16, w:3.3, d:4, color:'#B04A5A', info:"Furnished boardroom beside the Owner's Office. Board Members meet here to review exam results, placement lists, tuition proposals and campus finances. Tap the table to hold a board meeting." },
   { id:'home', name:"Owner's House", x:-17, z:14, w:11, d:7, color:'#2F9E8F', info:'Your home next to the school: kitchen, living area and bedroom. Walk home after hours to eat, relax and sleep.' },
-  { id:'bath', name:'Bathroom',       x:2,  z:13, w:4, d:3,  color:'#4FB6E8', info:'Child-sized toilets and sinks, attached to the classroom through an open gap.' },
+  { id:'bathb', name:"Boys' Bathroom",  x:2,  z:13,  w:4, d:1.5, color:'#3B82D6', info:"The school's boys' bathroom: child-sized toilets and sinks behind its own door. Only two bathrooms on the whole campus, one for boys and one for girls." },
+  { id:'bathg', name:"Girls' Bathroom", x:2,  z:14.5, w:4, d:1.5, color:'#E0699A', info:"The school's girls' bathroom: child-sized toilets and sinks behind its own door. Only two bathrooms on the whole campus, one for boys and one for girls." },
   { id:'wing', name:'Preschool Wing', x:6,  z:13, w:7, d:7,  color:'#E0A100', info:'One big classroom split by low colourful shelves: circle-time rug, snack tables and nap mats.' },
   { id:'play', name:'Playground',     x:14, z:12, w:6, d:10, color:C.red,    info:'Fenced side yard with a slide, swings, sandbox and seesaw.' }
 ];
@@ -1799,7 +1843,7 @@ const PLOTS = [
   { name:'Primary Wing',  sub:'Years 2–4',   x:1,  z:1,  w:9,  d:10, wing:'lp' },
   { name:'Upper Primary', sub:'Grades 4–6',   x:11, z:1,  w:9,  d:10, wing:'up' },
   { name:'Senior High',   sub:'Grades 10–12', x:22, z:1,  w:8,  d:10 },
-  { name:'Junior High',   sub:'Grades 7–9',   x:31, z:1,  w:8,  d:10 },
+  { name:'Junior High',   sub:'Years 8–9',   x:31, z:1,  w:8,  d:10 },
   { name:'Sports Field',  sub:'All grades',   x:-12, z:1,  w:11, d:10 }
 ];
 
@@ -2033,7 +2077,7 @@ function buildGround(){
 /* ---------- CLASS BLOCKS: one small building per grade and stream (Year 2 Aura, Year 2 Vibe, Year 2 Glow-Up ...) ---------- */
 const BLOCKS = [];                                              // { wing, ord, st, x, z, w, d, g }
 const BLK_ST = [['aura', 'Aura', '#6B4FD0', '#E6DEFF'], ['vibe', 'Vibe', '#1F6FD1', '#DCEBFF'], ['glow', 'Glow-Up', '#C8641E', '#FFE6CF']];
-const BLK_GRADE = o => o === 0 ? 'Reception' : o <= 7 ? 'Year ' + o : 'JHS ' + (o - 7);
+const BLK_GRADE = o => o === 0 ? 'Reception' : 'Year ' + o;
 function gableGeo(w, d, h){
   return G(`gable${w},${d},${h}`, () => {
     const sh = new THREE.Shape(); sh.moveTo(-d / 2, 0); sh.lineTo(d / 2, 0); sh.lineTo(0, h); sh.closePath();
@@ -2103,7 +2147,7 @@ function buildClassBlocks(){
   BLOCK_PAD = { x:px, z:pz, w:pw, d:pd };
 }
 let BLOCK_PAD = null;
-const WING_GRADES_B = { pre:[0, 1], lp:[2, 3, 4], up:[5, 6, 7], jhs:[8, 9, 10] };
+const WING_GRADES_B = { pre:[0, 1], lp:[2, 3, 4], up:[5, 6, 7], jhs:[8, 9] };
 
 function buildPlots(){
   for (const p of PLOTS){
@@ -2503,8 +2547,8 @@ function buildWalls(){
   addWall({ x1:13, z1:13 - E, x2:13, z2:20 + E, n:[1, 0], doors:[[15, 17, 2.2, C.yellow]], windows:[[13.5, 14.5, 1.0, 2.1], [18.0, 19.4, 1.0, 2.1]] });
   // interior partitions: always drop to half height in cutaway so you can see every room
   const IN = { type:'int', t:0.2, color:'#CDE7F7', trim:C.wood };
-  addWall(Object.assign({ x1:6, z1:13, x2:6, z2:14.8 }, IN));
-  addWall(Object.assign({ x1:6, z1:15.8, x2:6, z2:18.8 }, IN));
+  addWall(Object.assign({ x1:6, z1:13, x2:6, z2:18.8, doors:[[13.5, 14.3, 2.1, '#3B82D6'], [14.9, 15.7, 2.1, '#E0699A']] }, IN));   // Boys' and Girls' bathroom doors
+  addWall(Object.assign({ x1:2, z1:14.5, x2:6, z2:14.5 }, IN));                                                                     // divider between the two bathrooms
   addWall(Object.assign({ x1:2, z1:16, x2:6, z2:16 }, IN));
 }
 
@@ -2527,7 +2571,7 @@ function buildFloors(){
   const d = new THREE.Object3D(), col = new THREE.Color(); let n = 0;
   for (let i = 0; i < 8; i++) for (let j = 0; j < 6; j++){
     d.position.set(2 + i * 0.5 + 0.25, FLOOR / 2, 13 + j * 0.5 + 0.25); d.updateMatrix();
-    tiles.setMatrixAt(n, d.matrix); tiles.setColorAt(n, col.set((i + j) % 2 ? '#D3EEFA' : '#EAF8FF')); n++;
+    tiles.setMatrixAt(n, d.matrix); tiles.setColorAt(n, col.set(j < 3 ? ((i + j) % 2 ? '#BFD9F7' : '#DCEBFC') : ((i + j) % 2 ? '#F7C9DC' : '#FCE4EE'))); n++;
   }
   world.add(tiles);
   box(world, 1.6, 0.04, 0.5, C.red, 4, FLOOR, 19.65);                  // door mat
@@ -2591,22 +2635,29 @@ function buildFurniture(){
   cyl(world, 1.05, 1.05, 0.025, '#2B4C80', 4, FLOOR, 18.4, 40); cyl(world, 0.8, 0.8, 0.03, '#F3E6C8', 4, FLOOR, 18.4, 40); cyl(world, 0.5, 0.5, 0.035, '#D6A93E', 4, FLOOR, 18.4, 40);
   cyl(world, 0.2, 0.15, 0.3, C.terra, 5.55, FLOOR, 16.5, 14); sph(world, 0.28, '#4DB04F', 5.55, FLOOR + 0.55, 16.5, 12); sph(world, 0.2, '#68C468', 5.45, FLOOR + 0.78, 16.45, 10);
 
-  /* ---- Bathroom: three child-size toilets in stalls, two sinks ---- */
-  [[2.6, C.red], [3.55, C.blue], [4.55, C.green]].forEach(([tx, c]) => {
-    rbox(world, 0.34, 0.36, 0.14, '#fff', tx, FLOOR, 13.3, 0.05);
-    cyl(world, 0.17, 0.14, 0.26, '#fff', tx, FLOOR, 13.58, 16).scale.z = 1.25;
-    cyl(world, 0.185, 0.185, 0.03, c, tx, FLOOR + 0.26, 13.58, 16).scale.z = 1.25;
+  /* ---- Boys' and Girls' bathrooms: two child-size toilets in stalls and two sinks each ---- */
+  [[13.3, '#3B82D6'], [14.72, '#E0699A']].forEach(([wz, accent]) => {
+    [[2.6, C.red], [3.4, C.blue]].forEach(([tx, c]) => {
+      rbox(world, 0.34, 0.36, 0.14, '#fff', tx, FLOOR, wz, 0.05);
+      cyl(world, 0.17, 0.14, 0.26, '#fff', tx, FLOOR, wz + 0.28, 16).scale.z = 1.25;
+      cyl(world, 0.185, 0.185, 0.03, c, tx, FLOOR + 0.26, wz + 0.28, 16).scale.z = 1.25;
+    });
+    box(world, 0.05, 0.9, 1.0, accent, 3.0, FLOOR, wz + 0.35); box(world, 0.05, 0.9, 1.0, accent, 3.85, FLOOR, wz + 0.35);
+    [4.4, 5.0].forEach((sx, i) => {
+      rbox(world, 0.42, 0.42, 0.32, '#fff', sx, FLOOR, wz, 0.06); rbox(world, 0.52, 0.1, 0.4, '#fff', sx, FLOOR + 0.42, wz, 0.05);
+      cyl(world, 0.15, 0.15, 0.02, '#BFE3F7', sx, FLOOR + 0.52, wz, 14); cyl(world, 0.015, 0.015, 0.14, '#9FB8CC', sx, FLOOR + 0.52, wz - 0.14, 6);
+      rbox(world, 0.34, 0.16, 0.26, PRIMARY[i * 2], sx, FLOOR, wz + 0.45, 0.05);        // step stool
+    });
   });
-  box(world, 0.05, 0.9, 1.0, C.blue, 3.05, FLOOR, 13.65); box(world, 0.05, 0.9, 1.0, C.yellow, 4.05, FLOOR, 13.65);
-  [2.6, 3.5].forEach((sx, i) => {
-    rbox(world, 0.42, 0.42, 0.32, '#fff', sx, FLOOR, 15.6, 0.06); rbox(world, 0.52, 0.1, 0.4, '#fff', sx, FLOOR + 0.42, 15.6, 0.05);
-    cyl(world, 0.15, 0.15, 0.02, '#BFE3F7', sx, FLOOR + 0.52, 15.6, 14); cyl(world, 0.015, 0.015, 0.14, '#9FB8CC', sx, FLOOR + 0.52, 15.74, 6);
-    rbox(world, 0.34, 0.16, 0.26, PRIMARY[i * 2], sx, FLOOR, 15.15, 0.05);        // step stool
+  // door signs, on the classroom side of each bathroom door
+  [[13.9, "BOYS", '#3B82D6'], [15.3, "GIRLS", '#E0699A']].forEach(([dz, label, col]) => {
+    const tex = canvasTex(256, 96, (c, w, h) => { c.fillStyle = col; c.fillRect(0, 0, w, h); c.strokeStyle = '#fff'; c.lineWidth = 6; c.strokeRect(5, 5, w - 10, h - 10); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `700 46px ${FONT}`; c.fillText(label, w / 2, h / 2 + 2); });
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.3), new THREE.MeshStandardMaterial({ map:tex, roughness:0.7 }));
+    sign.position.set(6.16, 2.4, dz); sign.rotation.y = Math.PI / 2; world.add(sign);
   });
-  slab(world, 1.0, 0.6, 0.02, '#FFD76E', 4.7, FLOOR, 15.0, 0.2);
 
   /* ---- Classroom: PLAY zone ---- */
-  cubbyUnit(6.3, 13.15, 6, 2);
+  cubbyUnit(6.9, 13.15, 5, 2);
   const rug = [8.2, 15.25];
   cyl(world, 1.35, 1.35, 0.03, '#F1675A', rug[0], FLOOR, rug[1], 48);
   cyl(world, 1.05, 1.05, 0.036, '#FFD76E', rug[0], FLOOR, rug[1], 48);
@@ -3431,10 +3482,17 @@ function buildAvatar(look, adult) {
   const av = new Avatar(MODEL[look.gender], look.gender, { adult });
   av.shape(look); av.addEyes(); av.colors(look); if (!adult) av.accessories(look);
   av.mesh.castShadow = true; av.acc.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  if (av.torso) av.torso.geometry.axisGrids = null; av.mesh.geometry.axisGrids = null;
   return av;
 }
+function avatarStub(look, pose, adultLook){
+  const root = new THREE.Group(), g = look && look.gscale; if (g) root.scale.set(g[0], g[1], g[2]);
+  return { stub:true, root, pose:{ walk:0, amp:0, sit:0, knee:1, armFwd:0, armOut:0, ...(pose || {}) }, yh:adultLook ? 0.9 : yMap(0.9), ys:adultLook ? 1.33 : yMap(1.33), eyes:[], lod:0, idxLod:null, skip:true, applyPose(){} };
+}
+function disposeAvatar(av){ (av.parts || av.root.children).forEach(part => part.traverse(o => { if (o.geometry) o.geometry.dispose(); })); if (av.mesh) av.mesh.material.dispose(); }
+let crowdNext = 0;
 /* a pupil's avatar follows their grade: taller each year, and Primary pupils wear the Primary uniform */
-const GRADE_Y = [1.0, 1.06, 1.2, 1.26, 1.32, 1.38, 1.44, 1.5, 1.56, 1.62, 1.68];       // Reception, Year 1 ... Year 7, JHS 1-3
+const GRADE_Y = [1.0, 1.06, 1.2, 1.26, 1.32, 1.38, 1.44, 1.5, 1.56, 1.62, 1.68];       // Reception, Year 1 ... Year 9 (extra entries unused)
 const isPupil = n => { try { return !!(OWN.pupils && OWN.pupils[n] && OWN.kids.includes(n)); } catch (e) { return false; } };
 function gradeScaleOf(n){ try { if (!isPupil(n)) return null; const y = GRADE_Y[Math.min(gradeLevelOf(n).ord, GRADE_Y.length - 1)], xz = 1 + (y - 1) * 0.4; return [xz, y, xz]; } catch (e) { return null; } }
 function makeLook(name, gender, i, grade) {
@@ -3456,7 +3514,7 @@ const PORTALS = [
   ['OUT', 'REC', [[4, 21.4], [4, 20.0], [4, 19.2]]], ['REC', 'OFC', [[3.4, 19.15], [2.0, 19.15], [1.2, 19.15]]], ['OFC', 'BOARD', [[-1.9, 19.4], [-2.4, 19.4], [-3.0, 19.4]]],
   ['OUT', 'STREET', [[4, 21.5], [4, 22.5]]], ['STREET', 'HOME_L', [[-7.2, 22.5], [-7.2, 21.5], [-7.2, 20.4]]],
   ['HOME_L', 'HOME_K', [[-7.6, 18.1], [-8.8, 17.5], [-9.0, 16.8]]], ['HOME_L', 'HOME_B', [[-11.3, 20.45], [-12.5, 20.45], [-13.3, 20.45]]], ['REC', 'NAP', [[5.2, 19.4], [6.0, 19.4], [6.9, 19.5]]],
-  ['NAP', 'PLAY', [[9.2, 17.8], [9.4, 17.0], [9.4, 16.3]]], ['PLAY', 'BATH', [[6.8, 15.3], [6.0, 15.3], [5.2, 15.3]]],
+  ['NAP', 'PLAY', [[9.2, 17.8], [9.4, 17.0], [9.4, 16.3]]], ['PLAY', 'BATHG', [[6.8, 15.4], [6.0, 15.4], [5.2, 15.4]]], ['PLAY', 'BATHB', [[6.8, 14.1], [6.0, 14.1], [5.2, 14.1]]],
   ['PLAY', 'EAT', [[9.9, 15.05], [10.4, 15.05], [10.95, 15.05]]], ['EAT', 'YARD', [[12.75, 15.9], [13.0, 15.9], [13.6, 15.9], [14.05, 16.0], [14.7, 16.0]]],
 ];
 function route(a, b) {
@@ -3479,10 +3537,10 @@ const spots = { chair: [], cushion: [], mat: [], cubby: [], sand: [], sink: [], 
 for (const i of [0, 1, 2, 3, 4, 5, 6, 9]) { const a = i / 10 * Math.PI * 2; spots.cushion.push({ x: 8.2 + Math.cos(a) * 1.18, z: 15.25 + Math.sin(a) * 1.18, yaw: Math.atan2(-Math.cos(a), -Math.sin(a)), region: 'PLAY', seatY: FLOOR + 0.09 }); }
 [[6.3, 17.4], [7.5, 17.4], [10.3, 17.4], [11.6, 17.4], [6.3, 18.4], [7.5, 18.4], [10.3, 18.4], [11.6, 18.4]]
   .forEach(([x, z]) => spots.mat.push({ x: x + 1.04, z: z + 0.36, yaw: Math.PI / 2, region: 'NAP' }));
-[7.0, 8.35, 9.5].forEach((x) => spots.cubby.push({ x, z: 14.05, yaw: Math.PI, region: 'PLAY' }));
+[7.5, 8.5, 9.5].forEach((x) => spots.cubby.push({ x, z: 14.05, yaw: Math.PI, region: 'PLAY' }));
 [[15.25, 19.15], [16.4, 19.15], [15.8, 20.15]].forEach(([x, z]) => spots.sand.push({ x, z, yaw: Math.atan2(15.8 - x, 19.6 - z), region: 'YARD', seatY: 0.205 }));
-[2.6, 3.5].forEach((x) => spots.sink.push({ x, z: 15.15, yaw: 0, region: 'BATH', gy: FLOOR + 0.16 }));
-[2.6, 3.55, 4.55].forEach((x) => spots.toilet.push({ x, z: 14.4, yaw: Math.PI, region: 'BATH' }));
+[[4.4, 13.75, 'BATHB', 'boy'], [5.0, 13.75, 'BATHB', 'boy'], [4.4, 15.17, 'BATHG', 'girl'], [5.0, 15.17, 'BATHG', 'girl']].forEach(([x, z, region, g]) => spots.sink.push({ x, z, yaw: Math.PI, region, g, gy: FLOOR + 0.16 }));
+[[2.6, 14.05, 'BATHB', 'boy'], [3.4, 14.05, 'BATHB', 'boy'], [2.6, 15.45, 'BATHG', 'girl'], [3.4, 15.45, 'BATHG', 'girl']].forEach(([x, z, region, g]) => spots.toilet.push({ x, z, yaw: Math.PI, region, g }));
 spots.slide = { x: 15.8, z: 12.85, region: 'YARD', kind: 'slide' };
 spots.swing = [0, 1].map((i) => ({ kind: 'swing', i, x: 18.4 + (i ? 0.45 : -0.45), z: 14.2, yaw: 0, region: 'YARD' }));
 spots.seesaw = [-1, 1].map((e) => ({ kind: 'seesaw', e, x: 18.5 + e * 1.15, z: 18.9, yaw: -e * Math.PI / 2, region: 'YARD' }));
@@ -3502,7 +3560,10 @@ class Actor {
     this.lbl = new THREE.Vector3(); labels.push({ el, pos: this.lbl, cls: 'actor' }); this.el = el;
     actors.push(this);
   }
-  setAvatar(look) { if (this.av) this.h.remove(this.av.root); this.look = look; this.av = buildAvatar(look, this.adult); this.h.add(this.av.root); }
+  setAvatar(look) { const old = this.av; if (old){ this.h.remove(old.root); if (!old.stub) disposeAvatar(old); } this.look = look; this.av = avatarStub(look, old && old.pose, this.adult); this.h.add(this.av.root); crowdNext = 0; }
+  /* build the real 3D character, keeping its pose and anything it is wearing (lanyard, crest, gown) */
+  hydrate() { const stub = this.av; if (!stub.stub) return; const av = buildAvatar(this.look, this.adult); av.parts = new Set(av.root.children); Object.assign(av.pose, stub.pose); for (const o of stub.root.children.slice()) av.root.add(o); av.root.position.copy(stub.root.position); av.root.rotation.copy(stub.root.rotation); this.h.remove(stub.root); this.av = av; this.h.add(av.root); av.applyPose(true); }
+  dehydrate() { const av = this.av; if (av.stub) return; const stub = avatarStub(this.look, av.pose, this.adult); for (const o of av.root.children.slice()) if (!av.parts.has(o)) stub.root.add(o); stub.root.rotation.copy(av.root.rotation); this.h.remove(av.root); disposeAvatar(av); this.av = stub; this.h.add(stub.root); }
   faceTo(a, k) { let d = a - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); this.yaw += d * Math.min(1, k); }
   go(tg, cb) { this.path = route(this.region, tg.region).concat(tg.via || [], [{ x: tg.x, z: tg.z, region: tg.region }]); this.arriveCb = cb; }
   finish() { if (this.spot && this.spot.by === this) this.spot.by = null; Object.assign(this, { spot: null, anim: null, tp: { ...STAND }, seatY: undefined, gyO: null, pitch: 0, state: 'idle', yawT: undefined, nextThink: gameNow + 0.4 }); }
@@ -3610,7 +3671,7 @@ function think(A) {
   if (mode === 'play' && !spots.slide.by) add(2, () => doSlide(A));
   if (false && free(spots.chair).length && actors.filter((a) => a.spot && spots.chair.includes(a.spot)).length < 4) add(1.6, () => visit(A, pickOne(free(spots.chair)), { sit: 1, knee: 1, armFwd: 0.85, armWave: 0.18 }, rnd(14, 20), 'Having a snack'));
   if (false && !mat.by && naps < 3) add(1.2, () => visit(A, mat, { lie: 1 }, rnd(22, 36), 'Napping'));
-  if (free(spots.sink).length) add(0.8, () => { const sp = pickOne(free(spots.toilet)) || spots.toilet[0]; visit(A, sp, {}, 4, 'Using the bathroom'); const done = A.finish; A.after = () => visit(A, pickOne(free(spots.sink)) || spots.sink[0], { armFwd: 0.9, armWave: 0.3 }, 6, 'Washing hands'); });
+  if (free(spots.sink).length) add(0.8, () => { const gn = A.look && A.look.gender === 'girl' ? 'girl' : 'boy', TL = spots.toilet.filter((q) => q.g === gn), SK = spots.sink.filter((q) => q.g === gn); const sp = pickOne(free(TL)) || TL[0]; visit(A, sp, {}, 4, gn === 'girl' ? "Using the girls' bathroom" : "Using the boys' bathroom"); A.after = () => visit(A, pickOne(free(SK)) || SK[0], { armFwd: 0.9, armWave: 0.3 }, 6, 'Washing hands'); });
   let tot = opts.reduce((s, o) => s + o[0], 0), r = Math.random() * tot; for (const [w, fn] of opts) { if ((r -= w) <= 0) return fn(); }
   opts[0][1]();
 }
@@ -3621,16 +3682,17 @@ function think(A) {
 const STOPS = [
   { r: 'REC', x: 3.4, z: 18.6, yaw: 0, d: 'Greeting families at the door' }, { r: 'PLAY', x: 9.8, z: 15.9, yaw: -1.2, d: 'Watching the children play' },
   { r: 'NAP', x: 9.4, z: 18.5, yaw: 1.6, d: 'Checking on the nap mats' }, { r: 'EAT', x: 12.8, z: 15.05, yaw: -1.57, d: 'Helping at the snack tables' },
-  { r: 'YARD', x: 16.6, z: 16.2, yaw: 0.6, d: 'Keeping an eye on the playground' }, { r: 'BATH', x: 4.6, z: 14.7, yaw: -1.5, d: 'Helping with hand washing' },
+  { r: 'YARD', x: 16.6, z: 16.2, yaw: 0.6, d: 'Keeping an eye on the playground' }, { r: 'BATHG', x: 4.7, z: 15.4, yaw: -1.5, d: "Helping with hand washing in the girls' bathroom" }, { r: 'BATHB', x: 4.7, z: 14.05, yaw: -1.5, d: "Helping with hand washing in the boys' bathroom" },
 ];
 let stopI = 0;
 function thinkTeacher(A) {
   if (A.offWing && A.primePost){ A.nextThink = gameNow + 2; return; }   // Primary teachers stay at their classroom post
+  if (A.isAdmin) return thinkAdmin(A);
   if (A.isGuard) return thinkGuard(A);
   if (A.isMatron) return thinkMatron(A);
   if (A.isEscort) return thinkEscort(A); if (A.isCook) return thinkCook(A); if (A.isNurse) return thinkNurse(A); if (window.__facBreak && window.__facBreak(A)) return;
   if (diningOn() && !A.isReception){
-    const sh = shiftNow(), P = sh === 0 ? [{ r:'BATH', x:4.6, z:14.7, yaw:-1.5, d:'Escorting the toddlers to wash their hands' }, { r:'KIT', x:26.6, z:15.0, yaw:0, d:'Seating the toddlers at the low tables' }]
+    const sh = shiftNow(), P = sh === 0 ? [{ r:'BATHG', x:4.7, z:15.4, yaw:-1.5, d:'Escorting the toddlers to wash their hands' }, { r:'KIT', x:26.6, z:15.0, yaw:0, d:'Seating the toddlers at the low tables' }]
       : [{ r:'KIT', x:25.0, z:12.95, yaw:1.57, d:'Lining up the ' + shiftName(sh) + ' class at the tray counter' }, { r:'KIT', x:26.7, z:12.9, yaw:0, d:'Supervising ' + shiftName(sh) + ' lunch in the dining hall' }];
     const q = P[stopI++ % 2]; return visit(A, { x:q.x, z:q.z, yaw:q.yaw, region:q.r }, { armFwd:0.2 }, rnd(6, 10), q.d);
   }
@@ -3806,7 +3868,7 @@ const deskSpot = { x:OFFICE.deskX, z:OFFICE.chairZ, yaw:0, region:'OFC', seatY:O
 
 /* where each region is walkable, and the furniture to keep click-targets out of */
 const REGION_RECTS = {
-  OFC:[-2.2, 1.8, 16.2, 19.8], BOARD:[-5.4, -2.7, 16.3, 19.7], REC:[2.2, 5.8, 16.2, 19.8], BATH:[2.2, 5.8, 13.2, 15.8], PLAY:[6.2, 10.2, 13.2, 16.8],
+  OFC:[-2.2, 1.8, 16.2, 19.8], BOARD:[-5.4, -2.7, 16.3, 19.7], REC:[2.2, 5.8, 16.2, 19.8], BATHB:[2.2, 5.8, 13.2, 14.4], BATHG:[2.2, 5.8, 14.6, 15.8], PLAY:[6.2, 10.2, 13.2, 16.8],
   EAT:[10.6, 12.8, 13.2, 16.8], NAP:[6.2, 12.8, 17.2, 19.8], YARD:[14.3, 19.8, 12.3, 21.8], OUT:[1.4, 13.8, 20.7, 21.7],
   STREET:[-16.5, 12, 22.2, 22.8], HOME_L:[-12.3, -6.2, 17.7, 20.8], HOME_K:[-12.3, -6.2, 14.2, 17.3], HOME_B:[-16.8, -12.7, 14.2, 20.8],
 };
@@ -3815,7 +3877,7 @@ const OBST = {
   OFC:[[-1.9, 0.75, 16.2, 17.95], [-2.2, -1.7, 17.0, 19.0], [1.25, 1.8, 16.2, 16.9], [-2.2, -1.7, 16.2, 16.6], [-1.35, 0.3, 18.25, 18.95]],
   BOARD:[[-5.05, -3.05, 16.75, 19.05], [-4.3, -3.8, 16.3, 16.75], [-5.4, -5.1, 17.3, 19.3]],
   REC:[[2.7, 5.5, 16.3, 17.6], [2.2, 2.9, 16.5, 18.5]],
-  PLAY:[[6.2, 10.0, 13.2, 13.95]],
+  PLAY:[[6.8, 10.0, 13.2, 13.95]],
   EAT:[[10.8, 12.6, 13.6, 15.0], [10.8, 12.6, 15.3, 16.8]],
   YARD:[[14.7, 17.0, 18.8, 20.5], [14.6, 16.4, 12.3, 16.2], [17.4, 19.4, 12.9, 14.0], [17.2, 19.8, 18.5, 19.4]],
   HOME_L:[[-10.4, -9.4, 18.1, 20.1], [-8.6, -8.0, 18.5, 19.7], [-6.7, -6.2, 18.4, 19.8]],
@@ -3924,14 +3986,14 @@ const CATALOG = {
 };
 const START_CASH = 9600;
 const OWN = { firstDay:dateKey(), closed:0, cash:START_CASH, sat:70, fee:300, rep:62, kids:[], nextId:1, applicants:[], candidates:[], staff:[],
-  stock:{ snacks:24, toys:5, hygiene:16 }, toyWear:0, pending:[], hist:[], tx:[], tab:'adm', spend:{ supplies:0, staff:0 }, extraRev:0, confirmFire:null, report:null };
+  stock:{ snacks:24, toys:5, hygiene:16 }, toyWear:0, pending:[], hist:[], tx:[], tab:'adm', spend:{ supplies:0, staff:0 }, extraRev:0, confirmFire:null, report:null, rosterFull:false };
 Object.assign(OWN, { termFee:3600, feeCap:400, interest:1, pupils:{}, leaving:[], billed:{}, tuiToday:0, notes:[], bill:null });
 const WING_IDS = ['pre', 'lp', 'up', 'jhs'];
 const WINGS = {
   pre:{ name:'Preschool', short:'Preschool', grades:'Reception to Year 1', ages:[3, 5], ratio:10, phys:60, maxT:6, mult:1, pay:1, upkeep:0, mat:0 },
   lp:{ name:'Lower Primary', short:'Lower Pri.', grades:'Year 2 to Year 4', ages:[6, 8], ratio:10, phys:90, maxT:9, mult:1.25, pay:1.15, upkeep:120, mat:2.4, free:true, cost:0, minRep:70, minSat:65, minAvg:62, minKids:12, minT:2, build:7, fast:true, req:'pre' },
   up:{ name:'Upper Primary', short:'Upper Pri.', grades:'Year 5 to Year 7', ages:[9, 11], ratio:10, phys:90, maxT:9, mult:1.5, pay:1.3, upkeep:180, mat:3.6, free:true, cost:0, minRep:75, minSat:70, minAvg:66, minKids:20, minT:2, build:10, fast:true, req:'lp' },
-  jhs:{ name:'Junior High', short:'JHS', grades:'JHS 1 to 3', ages:[12, 14], ratio:10, phys:90, maxT:9, mult:1.8, pay:1.5, upkeep:280, mat:5.2, cost:48000, minRep:80, minSat:75, minAvg:70, minKids:24, minT:3, build:14, fast:true, req:'up' },
+  jhs:{ name:'Junior High', short:'JHS', grades:'Year 8 to Year 9', ages:[12, 13], ratio:10, phys:90, maxT:6, mult:1.8, pay:1.5, upkeep:280, mat:5.2, cost:48000, minRep:80, minSat:75, minAvg:70, minKids:24, minT:3, build:14, fast:true, req:'up' },
 };
 OWN.wings = { pre:{ status:'open' }, lp:{ status:'open' }, up:{ status:'open' } };   // Lower Primary and Upper Primary are open from day one
 const wingOf = n => (OWN.pupils[n] && OWN.pupils[n].wing) || 'pre';
@@ -4366,16 +4428,20 @@ function endDay(){
     }
     D.dayFx = fx; }
   const load = kids / Math.max(1, teachers().length + 0.5 * D.staff.filter(isRec).length);
+  const pressure = load <= 5 ? load - 5 : Math.max(0, load - ROOM_CAP), effort = load <= 4 ? load : 4 + Math.max(0, load - ROOM_CAP);   // 10 per teacher is a normal full class
   for (const t of D.staff.slice()){
     facStaffRoom(t);
     const gap = expectedPay(t.skill, t) - t.salary;
-    let dS = Math.round((load - 5) * 2.2) + (shortS ? 6 : 0) + (shortH ? 4 : 0) + (shortT ? 3 : 0) + SCH.stress + Math.round(rnd(-1, 2));
+    let dS = Math.round(pressure * 2.2) + (shortS ? 6 : 0) + (shortH ? 4 : 0) + (shortT ? 3 : 0) + SCH.stress + Math.round(rnd(-1, 2));
+    if (t.type === 'admin') dS = 0;
     dS += gap > 0 ? Math.ceil(gap / 60) : gap <= -120 ? -3 : 0;
+    if (t.type === 'admin') t.energy = 100;
     if (t.energy < 25) dS += 4;
     dS += tr(t, 'stress');
     if ((D.inspect || 0) >= 15) dS -= 3;
     t.stress = Math.min(100, Math.max(0, t.stress + dS));
-    t.energy = Math.min(100, Math.max(0, Math.round(t.energy - 5 - load * 1.5 + 11 - tr(t, 'drain'))));
+    t.energy = Math.min(100, Math.max(0, Math.round(t.energy - 5 - effort * 1.5 + 11 - tr(t, 'drain'))));
+    if (t.type === 'admin') t.energy = Math.max(t.energy, 90);
     if (t.stress >= 100){
       if (t.type !== 'teacher' || teachers().length > 1){ notes.push(t.short + ' burned out and resigned!'); D.staff = D.staff.filter(s => s !== t); removeActor(t.actor); continue; }
       t.stress = 99; notes.push(t.short + ' is at breaking point. Give a bonus or a break.');
@@ -5192,16 +5258,26 @@ SUP.matron = { fac:null, need:() => boardingOpen(), needMsg:'Build a dormitory o
 SUP.escort = { fac:'bus', title:'Bus Escort Teacher', role:'Bus Escort Teacher', pre:'Escort ', col:'#F2C230', home:[36.2, 19.5, Math.PI / 2],
   pool:[['Afia', 'girl'], ['Kojo', 'boy'], ['Naana', 'girl'], ['Yaw', 'boy'], ['Maame', 'girl'], ['Kwabena', 'boy'], ['Efua', 'girl'], ['Nii', 'boy'], ['Adwoa', 'girl']],
   bios:['Teaching assistant who knows every family on the morning route.', 'Organised and friendly, keeps a tidy roster and a tidy cash bag.', 'Former class teacher who loves singing on the bus.', 'Careful with money and always counts twice.'], pay:s => 280 + s * 70 };
+SUP.admin = { fac:null, max:2, title:'School Administrator', role:'School Administrator', pre:'Admin ', col:'#1F5F8B', home:[3.2, 19.1, Math.PI / 2],
+  pool:[['Akosua', 'girl'], ['Kwabena', 'boy'], ['Maame', 'girl'], ['Yaw', 'boy'], ['Efua', 'girl'], ['Kojo', 'boy'], ['Adwoa', 'girl'], ['Nii', 'boy'], ['Esi', 'girl']],
+  bios:['Keeps the school records, timetables and files in perfect order.', 'Former office manager who answers every parent query politely.', 'Quick with registers, receipts and letters home.', 'Organised and calm, even on the busiest first day of term.'], pay:s => 300 + s * 60 };
+const supMax = type => SUP[type].max || 1;
+const supCount = type => OWN.staff.filter(s => s.type === type).length;
+const ADMIN_STOPS = [
+  { x:3.2, z:19.1, yaw:Math.PI / 2, d:'Updating the school registers' }, { x:3.2, z:20.1, yaw:Math.PI / 2, d:'Filing admission forms' }, { x:3.7, z:18.7, yaw:0, d:'Preparing letters to parents' }, { x:3.9, z:20.3, yaw:Math.PI, d:'Checking attendance records' },
+];
+let adminI = 0;
+function thinkAdmin(A){ const p = ADMIN_STOPS[adminI++ % ADMIN_STOPS.length]; visit(A, { x:p.x, z:p.z, yaw:p.yaw, region:'REC' }, { armFwd:0.35 }, rnd(12, 22), p.d); }
 function genSupportCandidate(type){
   const D = SUP[type], pool = D.pool;
   const [nm0, g] = pickOne(pool), nm = freshName(g), skill = 2 + Math.floor(Math.random() * 4), ask = Math.round((D.pay(skill) + rnd(-48, 48)) / 5) * 5;
   const look = { ...DEFAULT, name:D.pre + nm, gender:g, outfit:'Long', skin:pickOne(PALETTES.skin.slice(2, 7)), hair:pickOne(PALETTES.hair.slice(0, 3)), eye:'#2b1b10',
-    top:type === 'matron' ? '#8E5AA8' : type === 'cook' ? '#F6F3EA' : type === 'driver' ? '#F2C230' : type === 'guard' ? '#2F4F6F' : '#35B8A5', bottom:type === 'cook' || type === 'driver' ? '#37474F' : type === 'guard' ? '#1E2026' : '#F6F3EA', shoes:'#ffffff', hairStyle:'Bob' };
+    top:type === 'admin' ? '#1F5F8B' : type === 'matron' ? '#8E5AA8' : type === 'cook' ? '#F6F3EA' : type === 'driver' ? '#F2C230' : type === 'guard' ? '#2F4F6F' : '#35B8A5', bottom:type === 'cook' || type === 'driver' ? '#37474F' : type === 'guard' ? '#1E2026' : '#F6F3EA', shoes:'#ffffff', hairStyle:'Bob' };
   return { id:'c' + OWN.nextId++, type, name:D.pre + nm, short:nm, skill, ask, look, traits:[], bio:pickOne(D.bios) };
 }
 function facCandidates(){
-  for (const type of ['cook', 'nurse', 'driver', 'escort', 'guard', 'matron']){
-    if ((SUP[type].fac && !facOpen(SUP[type].fac)) || (SUP[type].need && !SUP[type].need()) || OWN.staff.some(s => s.type === type)) continue;
+  for (const type of ['cook', 'nurse', 'driver', 'escort', 'guard', 'matron', 'admin']){
+    if ((SUP[type].fac && !facOpen(SUP[type].fac)) || (SUP[type].need && !SUP[type].need()) || supCount(type) >= supMax(type)) continue;
     while (OWN.candidates.filter(c => c.type === type).length < 2){ const c = genSupportCandidate(type); if (!c) break; OWN.candidates.push(c); }
   }
 }
@@ -5210,10 +5286,10 @@ function hireSupport(c){
   const D = SUP[c.type], fee = Math.round(c.ask / 2);
   if (D.fac && !facOpen(D.fac)) return toast('Build the ' + FD[D.fac].name + ' first.');
   if (D.need && !D.need()) return toast(D.needMsg);
-  if (OWN.staff.some(s => s.type === c.type)) return toast('You already have a ' + D.title.toLowerCase() + '.');
+  if (supCount(c.type) >= supMax(c.type)) return toast(supMax(c.type) > 1 ? 'You already have ' + supMax(c.type) + ' ' + D.title.toLowerCase() + 's.' : 'You already have a ' + D.title.toLowerCase() + '.');
   if (OWN.cash < fee) return toast('Not enough cash for the sign-on fee.');
   OWN.cash -= fee; OWN.spend.staff += fee; logTx('Sign-on: ' + c.short, -fee);
-  const A = new Actor(c.name, c.look, true, D.col); A.svc = D.fac ? FD[D.fac].region : undefined; A.isCook = c.type === 'cook'; A.isNurse = c.type === 'nurse'; A.isDriver = c.type === 'driver'; A.isEscort = c.type === 'escort'; A.isGuard = c.type === 'guard'; A.isMatron = c.type === 'matron'; if (A.isMatron){ A.svc = 'BRD'; A.offWing = true; }
+  const A = new Actor(c.name, c.look, true, D.col); A.svc = D.fac ? FD[D.fac].region : undefined; A.isCook = c.type === 'cook'; A.isNurse = c.type === 'nurse'; A.isDriver = c.type === 'driver'; A.isEscort = c.type === 'escort'; A.isGuard = c.type === 'guard'; A.isMatron = c.type === 'matron'; A.isAdmin = c.type === 'admin'; if (A.isMatron){ A.svc = 'BRD'; A.offWing = true; }
   A.region = D.fac ? A.svc : 'OUT'; A.x = D.home[0]; A.z = D.home[1]; A.yaw = D.home[2]; A.nextThink = gameNow + 0.5; if (!SCHOOL.staffHere || A.isMatron) setPresent(A, false);
   OWN.staff.push({ id:'t' + OWN.nextId++, name:c.name, short:c.short, type:c.type, role:D.role, skill:c.skill, traits:[], salary:c.ask, wing:null, stress:15, energy:95, actor:A });
   OWN.candidates = OWN.candidates.filter(x => x !== c); toast(c.short + ' joined as ' + D.title.toLowerCase() + '!');
@@ -5331,7 +5407,7 @@ let nurseI = 0;
 function thinkNurse(A){ const s = NURSE_STOPS[nurseI++ % NURSE_STOPS.length]; visit(A, { x:s.x, z:s.z, yaw:s.yaw, region:'SICK' }, { armFwd:0.45 }, rnd(10, 18), s.d); }
 window.__facBreak = (A) => {
   if (!facOpen('staffroom') || A.isReception || (mode !== 'nap' && mode !== 'free')) return false;
-  const T = staffList().filter(a => !a.absent && !a.isReception && !a.isCook && !a.isNurse && !a.isDriver && !a.isEscort && !a.isGuard), resting = T.filter(a => a.spot && FAC_STF_SEATS.includes(a.spot));
+  const T = staffList().filter(a => !a.absent && !a.isReception && !a.isCook && !a.isNurse && !a.isDriver && !a.isEscort && !a.isGuard && !a.isAdmin), resting = T.filter(a => a.spot && FAC_STF_SEATS.includes(a.spot));
   if (T.length < 2 || resting.length >= Math.floor(T.length / 2) || resting.includes(A)) return false;
   const seat = FAC_STF_SEATS.find(s => !s.by); if (!seat) return false;
   const st = OWN.staff.find(s => s.actor === A); if (st) st.breakToday = true;
@@ -5536,8 +5612,8 @@ let libI = 0;
 {
   const _fb = window.__facBreak;
   window.__facBreak = (A) => {
-    if (A.isCook || A.isNurse || A.isDriver || A.isEscort || A.isGuard || A.isReception) return false;
-    const T = staffList().filter(a => !a.absent && !a.isReception && !a.isCook && !a.isNurse && !a.isDriver && !a.isEscort && !a.isGuard);
+    if (A.isCook || A.isNurse || A.isDriver || A.isEscort || A.isGuard || A.isReception || A.isAdmin) return false;
+    const T = staffList().filter(a => !a.absent && !a.isReception && !a.isCook && !a.isNurse && !a.isDriver && !a.isEscort && !a.isGuard && !a.isAdmin);
     if (ceremonyToday() && mode === 'free' && T.length){
       const seat = HALL_SEATS.find(s => !s.by); if (seat){ visit(A, seat, { sit:1, knee:1, armFwd:0.2 }, 1e9, 'Watching the prize-giving'); return true; }
     }
@@ -6082,7 +6158,7 @@ function viewStaff(){
   const cands = OWN.candidates.map(c => {
     const rc = c.type === 'reception', offR = OWN.staff.filter(isRec).length >= MAX_RECEPTION, bro = fee => OWN.cash < fee;
     const sp = !!SUP[c.type];
-    const btns = sp ? `<button type="button" class="o-b g" data-act="hire" data-v="${c.id}" ${OWN.staff.some(s => s.type === c.type) || bro(Math.round(c.ask / 2)) ? 'disabled' : ''}>Hire · ${money(Math.round(c.ask / 2))} sign-on</button>` : rc ? `<button type="button" class="o-b g" data-act="hire" data-v="${c.id}" ${offR || bro(Math.round(c.ask / 2)) ? 'disabled' : ''}>Hire · ${money(Math.round(c.ask / 2))} sign-on</button>`
+    const btns = sp ? `<button type="button" class="o-b g" data-act="hire" data-v="${c.id}" ${supCount(c.type) >= supMax(c.type) || bro(Math.round(c.ask / 2)) ? 'disabled' : ''}>Hire · ${money(Math.round(c.ask / 2))} sign-on</button>` : rc ? `<button type="button" class="o-b g" data-act="hire" data-v="${c.id}" ${offR || bro(Math.round(c.ask / 2)) ? 'disabled' : ''}>Hire · ${money(Math.round(c.ask / 2))} sign-on</button>`
       : openWings().map(w => { const pay = Math.round(c.ask * WINGS[w].pay / 5) * 5, fee = Math.round(pay / 2); return `<button type="button" class="o-b g" data-act="hire" data-v="${c.id}|${w}" ${teachersIn(w).length >= WINGS[w].maxT || bro(fee) ? 'disabled' : ''}>${WINGS[w].short} · ${money(pay)}/wk · ${money(fee)} sign-on</button>`; }).join('');
     return `<div class="o-item"><div class="o-main"><b>${c.name}</b><span>${sp ? SUP[c.type].role : rc ? 'Receptionist / Nanny' : 'Teacher'} · ${stars(c.skill)} · asks ${money(c.ask)}/wk${sp || rc ? '' : ' (preschool rate)'}</span><span>${c.bio}</span>${traitBlock(c)}</div>
       <div class="o-btns">${btns}</div></div>`;
@@ -6091,7 +6167,7 @@ function viewStaff(){
   const budget = `<section class="o-sec"><h3>Budget &amp; payroll <small>Cash ${money(OWN.cash)}</small></h3>
     <div class="o-chips"><span class="o-chip">Payroll <b>${money(wk)}/wk</b></span><span class="o-chip">Per day <b>${money(salaryDay())}</b></span><span class="o-chip">Classroom tidiness <b>${OWN.tidy == null ? "–" : OWN.tidy + "%"}</b></span><span class="o-chip">Rent, utilities &amp; materials <b>${money(utilDay())}/day</b></span><span class="o-chip">Daily income <b>${money(revDay())}</b></span></div>
     <p class="o-note ${run < 7 ? 'o-warn' : ''}">Cash covers about ${run} day${run === 1 ? '' : 's'} of payroll and rent with no income. Every hire adds weekly payroll plus a sign-on fee of half a week's pay.</p></section>`;
-  return `${budget}<section class="o-sec"><h3>Your staff <small>${teachers().length} of ${openWings().reduce((a, w) => a + WINGS[w].maxT, 0)} teacher places · ${OWN.staff.filter(isRec).length} of ${MAX_RECEPTION} receptionist / nanny</small></h3>${roster}</section>
+  return `${budget}<section class="o-sec"><h3>Your staff <small>${teachers().length} of ${openWings().reduce((a, w) => a + WINGS[w].maxT, 0)} teacher places · ${OWN.staff.filter(isRec).length} of ${MAX_RECEPTION} receptionist / nanny · ${supCount('admin')} of ${supMax('admin')} administrators</small></h3>${roster}</section>
     <section class="o-sec"><h3>Candidates <small>Sign-on = half a week's pay</small></h3><p class="o-note">A receptionist / nanny greets families and helps in class, which lowers the load on your teachers. Only teachers add places for children.</p>${cands}</section>`;
 }
 
@@ -7292,7 +7368,7 @@ const LIT_TYPES = [
   { n:'banana peel', c:'#F2D14A', g:[0.17, 0.016, 0.06] }, { n:'crumpled worksheet', c:'#F6F1E3', r:0.065 }, { n:'pile of biscuit crumbs', c:'#B07A3C', g:[0.13, 0.01, 0.1] },
 ];
 const LIT_W = { dropoff:0.0002, circle:0.0001, snack:0.0008, play:0.0003, free:0.0003, pickup:0.0002 };
-const LIT_COST = 2, LIT_WHERE = { PLAY:'the classroom', YARD:'the playground', EAT:'the snack area', NAP:'the nap room', REC:'reception', BATH:'the bathroom', KIT:'the dining hall' };
+const LIT_COST = 2, LIT_WHERE = { PLAY:'the classroom', YARD:'the playground', EAT:'the snack area', NAP:'the nap room', REC:'reception', BATHB:"the boys' bathroom", BATHG:"the girls' bathroom", KIT:'the dining hall' };
 function dropLitter(A){
   if (LIT.items.length >= 200) return;
   const T = pickOne(LIT_TYPES), x = A.x + rnd(-0.3, 0.3), z = A.z + rnd(-0.3, 0.3);
@@ -8715,12 +8791,12 @@ const streamTag = id => { const s = streamBy(id); return `<span class="o-chip" s
 const ROOM_CAP = 10;
 function gradeFor(w, a){                                   // Reception (KG1), Year 1 (KG2), Years 2-7 (Primary 1-6), then JHS
   if (w === 'pre') return a <= 4 ? { n:'Reception', ord:0 } : { n:'Year 1', ord:1 };
-  if (w === 'jhs'){ const g = clampN(a - 11, 1, 3); return { n:'JHS ' + g, ord:7 + g }; }
+  if (w === 'jhs'){ const g = clampN(a - 11, 1, 2); return { n:'Year ' + (7 + g), ord:7 + g }; }
   const g = clampN(a - 4, 2, 7); return { n:'Year ' + g, ord:g };
 }
 function gradeLevelOf(n){ return gradeFor(wingOf(n), pupAge(n)); }
-const WING_GRADES = { pre:[0, 1], lp:[2, 3, 4], up:[5, 6, 7], jhs:[8, 9, 10] };
-const gradeName = o => o === 0 ? 'Reception' : o <= 7 ? 'Year ' + o : 'JHS ' + (o - 7);
+const WING_GRADES = { pre:[0, 1], lp:[2, 3, 4], up:[5, 6, 7], jhs:[8, 9] };
+const gradeName = o => o === 0 ? 'Reception' : 'Year ' + o;
 const roomKeyOf = n => gradeLevelOf(n).ord + '|' + streamOf(n);
 const roomLabel = k => { const [o, st] = k.split('|'); return gradeName(+o) + ' ' + streamBy(st).n; };
 function streamOf(n){
@@ -8792,7 +8868,7 @@ function rollRows(){
 }
 function streamSection(){
   return `<section class="o-sec"><h3>Grade Levels &amp; Streams <small>Aura · Vibe · Glow-Up</small></h3>${streamKey()}
-    <p class="o-note">Pupils are organised into grade levels (Reception, Year 1 to Year 7, then JHS) and every grade is divided into three classrooms by entrance exam score. Streams are permanent: nobody transfers between Aura, Vibe and Glow-Up, and all three streams get exactly the same curriculum and the same teaching quality. Each new academic year a class advances together to the next grade level. The number beside each name is the entrance exam score.</p>
+    <p class="o-note">Pupils are organised into grade levels (Reception, then Year 1 to Year 9) and every grade is divided into three classrooms by entrance exam score. Streams are permanent: nobody transfers between Aura, Vibe and Glow-Up, and all three streams get exactly the same curriculum and the same teaching quality. Each new academic year a class advances together to the next grade level. The number beside each name is the entrance exam score.</p>
     ${curriculumHtml()}
     ${rollRows()}
   </section>`;
@@ -9021,7 +9097,7 @@ function makeStaffActor(s){
     if (!rc && s.wing && s.wing !== 'pre') A.offWing = true;
   } else {
     const D = SUP[s.type];
-    A = new Actor(s.name, look, true, D.col); A.svc = D.fac ? FD[D.fac].region : undefined; A.isCook = s.type === 'cook'; A.isNurse = s.type === 'nurse'; A.isDriver = s.type === 'driver'; A.isEscort = s.type === 'escort'; A.isGuard = s.type === 'guard'; A.isMatron = s.type === 'matron'; if (A.isMatron){ A.svc = 'BRD'; A.offWing = true; }
+    A = new Actor(s.name, look, true, D.col); A.svc = D.fac ? FD[D.fac].region : undefined; A.isCook = s.type === 'cook'; A.isNurse = s.type === 'nurse'; A.isDriver = s.type === 'driver'; A.isEscort = s.type === 'escort'; A.isGuard = s.type === 'guard'; A.isMatron = s.type === 'matron'; A.isAdmin = s.type === 'admin'; if (A.isMatron){ A.svc = 'BRD'; A.offWing = true; }
     A.region = D.fac ? A.svc : 'OUT'; A.x = D.home[0]; A.z = D.home[1]; A.yaw = D.home[2];
   }
   A.nextThink = gameNow + 0.5; setPresent(A, false); s.actor = A;
@@ -9088,8 +9164,9 @@ function readSave(raw){
   return d;
 }
 function restoreGame(raw){
-  if (!raw || restoreGame.ran) return false;   // a school is only ever built once per page load
+  if (restoreGame.ran) return false;   // a school is only ever built once per page load
   restoreGame.ran = true;
+  if (!raw) return false;
   try {
     const d = readSave(raw);   // everything is checked before the game is touched
     Object.assign(OWN, d.own); OWN.confirmFire = null;
@@ -9262,7 +9339,7 @@ function applyCue(A){
   }
   setIcon(A, ic);
 }
-const isPlainTeacher = A => A.adult && !A.isReception && !A.isGuard && !A.isMatron && !A.isEscort && !A.isCook && !A.isNurse && !A.isDriver && !A.isAttendant && !A.isOwner && !A.isParent;
+const isPlainTeacher = A => A.adult && !A.isAdmin && !A.isReception && !A.isGuard && !A.isMatron && !A.isEscort && !A.isCook && !A.isNurse && !A.isDriver && !A.isAttendant && !A.isOwner && !A.isParent;
 function staffCue(A){
   if (!A.adult || A.state !== 'busy') return;
   const d = A.desc || '', am = clockMin() < 720;
@@ -9391,10 +9468,28 @@ window.__save = { saveGame, restoreGame, snapshot };
 
 window.__game = { actors };
 const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sp = new THREE.Sphere(new THREE.Vector3(), 2.2), _ap = new THREE.Vector3();
+const CROWD_MAX = CT_LITE ? 32 : 90, DETAIL_DIST = CT_LITE ? 11 : 18, KEEP_BUILT = CROWD_MAX + 8; const crowdList = [];
+function limitCrowd(){
+  crowdList.length = 0; const c = controls.target;
+  for (const A of actors){ if (A.absent || !A.av) continue; _sp.center.set(A.x, 1, A.z); if (!_fr.intersectsSphere(_sp)) continue; A.crowdD = A === window.__owner ? -1 : (A.x - c.x) ** 2 + (A.z - c.z) ** 2 - (A.crowded ? 0 : 4); crowdList.push(A); }
+  crowdList.sort((a, b) => a.crowdD - b.crowdD);
+  const show = new Set(crowdList.slice(0, CROWD_MAX)), seen = new Set(crowdList);
+  for (const A of actors){ const hide = seen.has(A) && !show.has(A); if (hide !== !!A.crowded || (A.av && A.av.root.visible === hide)){ A.crowded = hide; if (A.av) A.av.root.visible = !hide; A.el.style.visibility = hide ? 'hidden' : ''; } }
+  /* build the nearest missing characters a few at a time, and free the ones that have been out of view longest */
+  const now = performance.now(); let budget = CT_LITE ? 1 : 3, waiting = false;
+  for (const A of crowdList){ if (A.crowded) continue; A.shownAt = now; if (!A.av.stub) continue; if (budget-- > 0) A.hydrate(); else { waiting = true; break; } }
+  const spare = actors.filter(A => A.av && !A.av.stub && A.shownAt !== now);
+  let extra = actors.reduce((n, A) => n + (A.av && !A.av.stub ? 1 : 0), 0) - KEEP_BUILT;
+  if (extra > 0) spare.sort((a, b) => (a.shownAt || 0) - (b.shownAt || 0)).slice(0, extra).forEach(A => A.dehydrate());
+  if (waiting) crowdNext = now + 60;
+  /* eyes and lanyards are too small to see from far away, so they are only drawn close up */
+  for (const A of crowdList){ if (!A.av || A.crowded) continue; const near = camera.position.distanceToSquared(_ap.set(A.x, 1, A.z)) < DETAIL_DIST * DETAIL_DIST; for (const g of A.av.eyes || []) g.visible = near; const L = A.av.root.getObjectByName('lanyard'); if (L) L.visible = near; }
+}
 function updateActors(dt, t) {
   gameNow += dt; camera.updateMatrixWorld(); _pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _fr.setFromProjectionMatrix(_pm);
+  if (performance.now() >= crowdNext){ crowdNext = performance.now() + 400; limitCrowd(); }
   for (const A of actors) {
-    const av = A.av; if (av) { _sp.center.set(A.x, 1, A.z); av.skip = !_fr.intersectsSphere(_sp); }
+    const av = A.av; if (av) { _sp.center.set(A.x, 1, A.z); av.skip = A.crowded || !_fr.intersectsSphere(_sp); }
     A.update(dt, t);
     if (av && av.idxLod) { const d = camera.position.distanceTo(_ap.set(A.x, 1, A.z)), want = d > (av.lod ? 15 : 18) ? 1 : 0; if (want !== av.lod) { av.lod = want; av.mesh.geometry.setIndex(want ? av.idxLod : av.idxFull); } }
   }
@@ -9403,6 +9498,42 @@ window.__dbg = { camera, controls, THREE, actors, look: (x, y, z, r, phi, th) =>
 
 /* start drawing only now: every variable the frame loop reads exists, so nothing can run too early on a slow phone */
 __building = false; window.setInterval = __si; window.setTimeout = __st; window.addEventListener = __ael; try { window.dispatchEvent(new Event('resize')); } catch (e) {}
+/* ---------- full school, added once: 10 pupils in every stream class of every open wing, a class teacher for each, and 2 administrators ---------- */
+const ROSTER = { admins:2 };
+function addRoster(){
+  if (OWN.rosterFull || window.__noSave) return;
+  try {
+    const wings = openWings(), classesIn = w => WING_GRADES[w].length * STREAMS.length;
+    /* staff join with no sign-on fee */
+    const cash = OWN.cash, spent = OWN.spend.staff, nTx = OWN.tx.length;
+    const give = (c, id) => { OWN.candidates.push(c); OWN.cash = Math.max(OWN.cash, 1e6); ACT.hire(id); };
+    for (const w of wings) for (let i = teachersIn(w).length; i < Math.min(classesIn(w), WINGS[w].maxT); i++){ const c = genCandidate('teacher'); give(c, c.id + '|' + w); }
+    for (let i = supCount('admin'); i < ROSTER.admins; i++){ const c = genSupportCandidate('admin'); give(c, c.id); }
+    OWN.cash = cash; OWN.spend.staff = spent; OWN.tx.length = nTx;
+    OWN.staff.forEach(t => { t.salary = Math.max(t.salary, expectedPay(t.skill, t)); t.stress = Math.min(t.stress, 20); t.energy = Math.max(t.energy, 90); });   // everyone starts fairly paid and rested
+    /* pupils go through normal admission (families pay as usual); a try that does not fit is undone */
+    const notes = OWN.notes.length, mail = PM.list.length, unread = PM.unread;
+    for (const w of wings) for (const o of WING_GRADES[w]) for (const sm of STREAMS){
+      const key = o + '|' + sm.id, inClass = () => kidsIn(w).filter(n => roomKeyOf(n) === key).length;
+      for (let tries = 0; inClass() < ROOM_CAP && tries < 80; tries++){
+        const before = { cash:OWN.cash, extra:OWN.extraRev, tx:OWN.tx.length, n:OWN.kids.length };
+        const a = genApplicant(false, w); a.age = w === 'pre' ? (o === 0 ? 3 + (tries % 2) : 5) : o + 4; a.maxFee = 1e7; a.board = false; a.burs = 0; a.src = null;
+        for (let k = 0; k < 300; k++){ delete a.exam; a.exam = examOf(a); if (streamFor(a.exam.pct) === sm.id) break; }
+        if (streamFor(a.exam.pct) === sm.id){ OWN.applicants.push(a); ACT.approve(a.id); }
+        if (OWN.kids.length === before.n){ OWN.applicants = OWN.applicants.filter(x => x !== a); OWN.cash = before.cash; OWN.extraRev = before.extra; OWN.tx.length = before.tx; }
+      }
+    }
+    OWN.notes.length = notes; PM.list.length = Math.min(PM.list.length, mail); PM.unread = unread; try { pmBadge(unread > 0); } catch (e) { /* optional */ }
+    /* classroom supplies for about the first two school weeks */
+    const n = OWN.kids.length;
+    Object.entries({ snacks:n * 10, toys:Math.ceil(n / 3), hygiene:n * 5 }).forEach(([k, q]) => { OWN.stock[k] = Math.max(OWN.stock[k] || 0, q); });
+    if (OWN.induct && OWN.induct.placed) delete OWN.induct.placed[dateKey()];   // no welcome ceremony for pupils who are already settled
+    OWN.candidates = OWN.candidates.filter(c => !(c.type === 'admin' && supCount('admin') >= supMax('admin')));
+    OWN.rosterFull = true; assignPupils(); facCandidates(); topUpTeachers(); renderOwner(); saveGame(false);
+    toast('Your school now has ' + OWN.kids.length + ' pupils, ' + teachers().length + ' teachers and ' + supCount('admin') + ' administrators');
+  } catch (e) { console.error('Could not add the new pupils and staff', e); }
+}
+await __step(14,'Welcoming pupils and staff'); addRoster();
 await __step(14,'Compiling graphics'); try { if (renderer.compileAsync) await renderer.compileAsync(scene, camera); } catch (e) {}
 requestAnimationFrame(frame);
 }
