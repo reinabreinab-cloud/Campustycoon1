@@ -805,7 +805,13 @@ const CTStore = (() => {
       try { const q = await run('readonly', (st) => [st.get('current'), st.get('previous')]); q.forEach((r) => found.push(r.result)); } catch (e) { console.warn('IndexedDB unavailable', e); }
       const cut = cutoff(); let best = null, at = 0;
       for (const f of found){ if (typeof f !== 'string') continue; const a = stamp(f); if (a > cut && a > at){ best = f; at = a; } }
-      return best || (cut ? null : found[0]);   // an unreadable old save is still returned, so it gets backed up rather than silently lost
+      return best || found.find((f) => typeof f === 'string' && !stamp(f)) || null;   // an unreadable save is still returned, so it gets backed up rather than silently lost
+    },
+    /* set one bad save aside (a copy is kept) so the next start can use the backup instead */
+    reject(raw){
+      try { if (local() === raw) localStorage.removeItem(KEY); localStorage.setItem('campus-tycoon-save-broken', raw); } catch (e) { /* storage unavailable or full */ }
+      const move = run('readwrite', (st) => { ['current', 'previous'].forEach((k) => { const g = st.get(k); g.onsuccess = () => { if (g.result === raw) st.delete(k); }; }); st.put(raw, 'broken'); }).catch(() => {});
+      return Promise.race([move, new Promise((r) => later(r, 1500))]);
     },
     dropBroken(){ return run('readwrite', (st) => st.delete('broken')).catch(() => {}); },
     clear(keep){
@@ -4342,7 +4348,7 @@ function endDay(){
   const revenue = revDay(), salaries = salaryDay(), sup = D.spend.supplies, oth = utilDay() + D.spend.staff;
   const SCH = schedNow(), shortS = SCH.noSnack || (!FAC_DAY.fed && D.stock.snacks < u.snacks), shortH = D.stock.hygiene < u.hygiene, shortT = D.stock.toys < Math.ceil(kids / 4);
   if (!FAC_DAY.fed) D.stock.snacks = Math.max(0, D.stock.snacks - u.snacks); D.stock.hygiene = Math.max(0, D.stock.hygiene - u.hygiene);
-  D.toyWear += u.toys; while (D.toyWear >= 1){ D.toyWear -= 1; D.stock.toys = Math.max(0, D.stock.toys - 1); }
+  D.toyWear += u.toys; if (!Number.isFinite(D.toyWear) || D.toyWear < 0) D.toyWear = 0; { const worn = Math.floor(D.toyWear); D.toyWear -= worn; D.stock.toys = Math.max(0, D.stock.toys - worn); }
   D.cash -= salaries + utilDay();
   { const bs = teachers().filter(isBil), prem = bs.reduce((a, t) => a + 15, 0); logTx('Staff wages' + (bs.length ? ' (incl. ' + bs.length + ' Spanish specialist' + (bs.length > 1 ? 's' : '') + ')' : ''), -Math.round(salaries)); logTx('Running costs: utilities & upkeep', -Math.round(utilDay())); }
   SCH.warn.forEach(w => notes.push('Schedule: ' + w));
@@ -9020,34 +9026,107 @@ function makeStaffActor(s){
   }
   A.nextThink = gameNow + 0.5; setPresent(A, false); s.actor = A;
 }
+/* ---- safe hydration: every saved value is checked against the fresh game's defaults before it is used ---- */
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const SAVE_LIMIT = 8e6, LIST_LIMIT = 20000;
+function cleanValue(v, depth = 0){   // drops absurd nesting, endless lists, impossible numbers and unsafe keys
+  if (typeof v === 'number') return Number.isFinite(v) && Math.abs(v) < 1e13 ? v : 0;
+  if (!v || typeof v !== 'object') return v;
+  if (depth > 14) return null;
+  if (Array.isArray(v)) return v.slice(-LIST_LIMIT).map(x => cleanValue(x, depth + 1));
+  const o = {}; for (const k of Object.keys(v)) if (k !== '__proto__' && k !== 'constructor' && k !== 'prototype') o[k] = cleanValue(v[k], depth + 1);
+  return o;
+}
+/* saved value wins when it has the right type; otherwise (missing, outdated, damaged) the default is used */
+function hydrate(def, got){
+  if (def === null || def === undefined) return got === undefined ? def : got;
+  if (Array.isArray(def)) return Array.isArray(got) ? got : def;
+  if (isObj(def)){
+    if (!isObj(got)) return def;
+    const o = { ...got }; for (const k of Object.keys(def)) o[k] = hydrate(def[k], got[k]);
+    return o;
+  }
+  return typeof got === typeof def ? got : def;
+}
+const listOf = (v, ok) => (Array.isArray(v) ? v : []).filter(x => isObj(x) && (!ok || ok(x)));
+const uniqueBy = (list, key) => { const seen = new Set(); return list.filter(x => { const k = key(x); if (seen.has(k)) return false; seen.add(k); return true; }); };
+const num = (v, d, a = -1e13, b = 1e13) => Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d;
+const str = (v, d = '') => typeof v === 'string' ? v : d;
+const goodSched = d => isObj(d) && Number.isFinite(d.start) && d.start >= 0 && d.start < 1440 && Array.isArray(d.slots) && d.slots.length > 0 && d.slots.length <= 60
+  && d.slots.every(x => isObj(x) && Object.prototype.hasOwnProperty.call(ACT_BY, x.a) && Number.isFinite(x.dur) && x.dur > 0 && x.dur <= 1440);
+function readSave(raw){
+  if (raw.length > SAVE_LIMIT) throw new Error('save is too large');
+  const d = cleanValue(JSON.parse(raw));
+  if (!isObj(d) || d.v !== 1 || !isObj(d.own)) throw new Error('not a Campus Tycoon save');
+  SNK(); IMP();   // parts that are normally created on first use need their defaults too
+  const base = { ...OWN }; base.board = { ...OWN.board, actors:[] }; base.staff = [];
+  const own = hydrate(base, d.own);
+  own.kids = uniqueBy((own.kids || []).filter(n => typeof n === 'string' && n), n => n).slice(0, 600);
+  own.staff = uniqueBy(listOf(own.staff, t => str(t.name) && (t.type === 'teacher' || t.type === 'reception' || Object.prototype.hasOwnProperty.call(SUP, t.type))), t => t.id || t.name).slice(0, 200)
+    .map((t, i) => ({ ...t, id:t.id || 'r' + i, short:str(t.short, t.name), role:str(t.role, 'Staff'), skill:num(t.skill, 3, 1, 5), salary:num(t.salary, 300, 0), stress:num(t.stress, 15, 0, 100), energy:num(t.energy, 90, 0, 100), traits:Array.isArray(t.traits) ? t.traits : [], wing:t.wing && WINGS[t.wing] ? t.wing : t.type === 'teacher' ? 'pre' : null }));
+  const pupils = {};
+  for (const [n, p] of Object.entries(own.pupils || {})) if (isObj(p)) pupils[n] = { ...p, ab:num(p.ab, 0), lrn:num(p.lrn, 0), esl:num(p.esl, 0), days:num(p.days, 0, 0), tid:p.tid || null, wing:WINGS[p.wing] ? p.wing : 'pre', hist:listOf(p.hist) };
+  own.pupils = pupils;
+  ['applicants', 'candidates', 'pending', 'tx', 'hist', 'invs', 'leaving', 'notes'].forEach(k => { if (Array.isArray(own[k])) own[k] = own[k].filter(x => x !== null && x !== undefined); });
+  own.applicants = listOf(own.applicants, a => str(a.child)).map(a => ({ ...a, wing:WINGS[a.wing] ? a.wing : 'pre', parent:str(a.parent, 'Parent') }));
+  own.candidates = listOf(own.candidates, c => str(c.name) && (c.type === 'teacher' || c.type === 'reception' || Object.prototype.hasOwnProperty.call(SUP, c.type)));
+  own.pending = listOf(own.pending, p => str(p.key) && Number.isFinite(p.qty));
+  own.tx = listOf(own.tx); own.invs = listOf(own.invs, i => Array.isArray(i.kids));
+  own.toyWear = num(own.toyWear, 0, 0, 1000);
+  /* damaged records inside lists are dropped or repaired, so one bad entry cannot break an office screen */
+  const traits = v => (Array.isArray(v) ? v : []).filter(id => Object.prototype.hasOwnProperty.call(TRAITS, id));
+  own.staff.forEach(t => { t.traits = traits(t.traits); });
+  own.candidates = own.candidates.map(c => ({ ...c, traits:traits(c.traits) }));
+  own.invs = own.invs.map(i => ({ ...i, kids:i.kids.filter(k => typeof k === 'string'), lines:listOf(i.lines) }));
+  own.applicants.forEach(a => { if (a.exam && !(isObj(a.exam) && Array.isArray(a.exam.parts) && a.exam.parts.every(p => isObj(p) && Array.isArray(p.q)))) delete a.exam; });
+  own.snk.tops = listOf(own.snk.tops);
+  own.board.minutes = listOf(own.board.minutes);
+  if (own.report && !(isObj(own.report) && Array.isArray(own.report.notes))) own.report = null;
+  if (!TABS.some(t => t[0] === own.tab)) own.tab = 'adm';
+  d.own = own;
+  d.kids = uniqueBy(listOf(d.kids, k => own.kids.includes(k.name)), k => k.name);
+  return d;
+}
 function restoreGame(raw){
-  if (!raw) return false;
-  let d; try { d = JSON.parse(raw); } catch (e) { window.__ctClearSave(true); return false; }
-  if (!d || d.v !== 1 || !d.own){ window.__ctClearSave(true); return false; }
+  if (!raw || restoreGame.ran) return false;   // a school is only ever built once per page load
+  restoreGame.ran = true;
   try {
+    const d = readSave(raw);   // everything is checked before the game is touched
     Object.assign(OWN, d.own); OWN.confirmFire = null;
     OWN.wings = OWN.wings || {}; ['lp', 'up'].forEach(w => { if (!OWN.wings[w] || OWN.wings[w].status !== 'open') OWN.wings[w] = { status:'open' }; });
-    if (OWN.board){ OWN.board.actors = []; OWN.board.sitting = false; }
-    OWN.staff.forEach(makeStaffActor);
-    (d.kids || []).forEach(k => { const K = spawnKid(k.name); K.setAvatar(gradeScaleOf(k.name) ? { ...k.look, gscale:gradeScaleOf(k.name) } : k.look); if (k.idx !== undefined) K.kidIdx = k.idx; setPresent(K, false); });
-    kidSeq = Math.max(kidSeq, d.seq || 0);
-    if (d.kn){ KN.seen = d.kn.seen || {}; KN.next = d.kn.next || 18; }
-    if (d.pm){ PM.list = d.pm.list || []; PM.reqs = d.pm.reqs || {}; PM.unread = d.pm.unread || 0; PM.nextId = d.pm.nextId || 1; }
-    if (d.hic){ HIC.list = d.hic.list || []; HIC.nextId = d.hic.nextId || 1; HIC.today = d.hic.today || {}; HIC.lastInsp = d.hic.lastInsp === undefined ? -99 : d.hic.lastInsp; }
-    if (d.sched && d.sched.active){ ['active', 'draft', 'pending'].forEach(k => { if (d.sched[k] && d.sched[k].start === 450) d.sched[k].start = 540; if (d.sched[k]) extendDrop(d.sched[k]); }); applySchedule(d.sched.active); if (d.sched.draft) SCHED.draft = d.sched.draft; SCHED.pending = d.sched.pending || null; SCHED.pendingKey = d.sched.pendingKey || null; }
-    if (d.exams) Object.assign(EXAMS, d.exams);
-    if (d.needs) Object.assign(NEEDS, d.needs);
-    if (d.school){ SCHOOL.closedKey = d.school.closedKey; SCHOOL.deliveredKey = d.school.deliveredKey; }
-    if (d.facDay) FAC_DAY = d.facDay;
-    try { syncPlots(); } catch (e) {} try { facSync3D(); } catch (e) {} try { pmBadge(PM.unread > 0); } catch (e) {}
-    try { renderOwner(); } catch (e) {}
+    OWN.board.actors = []; OWN.board.sitting = false;
+    OWN.staff.forEach(s => { if (!(isObj(s.actor) && isObj(s.actor.__look))) delete s.actor; makeStaffActor(s); });
+    const saved = new Map(d.kids.map(k => [k.name, k]));
+    OWN.kids.forEach(name => { const k = saved.get(name) || {}, K = spawnKid(name), sc = gradeScaleOf(name); if (isObj(k.look)){ const look = { ...K.look, ...k.look }; K.setAvatar(sc ? { ...look, gscale:sc } : look); } if (Number.isInteger(k.idx) && k.idx >= 0) K.kidIdx = k.idx; setPresent(K, false); });
+    kidSeq = Math.max(kidSeq, num(d.seq, 0, 0, 1e6));
+    if (isObj(d.kn)){ KN.seen = isObj(d.kn.seen) ? d.kn.seen : {}; KN.next = num(d.kn.next, 18); }
+    if (isObj(d.pm)){ PM.list = listOf(d.pm.list); PM.reqs = isObj(d.pm.reqs) ? d.pm.reqs : {}; PM.unread = num(d.pm.unread, 0, 0, PM.list.length); PM.nextId = num(d.pm.nextId, PM.list.length + 1, 1); }
+    if (isObj(d.hic)){ HIC.list = listOf(d.hic.list, h => str(h.type)); HIC.nextId = num(d.hic.nextId, 1, 1); HIC.today = isObj(d.hic.today) ? d.hic.today : {}; HIC.lastInsp = num(d.hic.lastInsp, -99); }
+    if (isObj(d.sched)){
+      const fix = v => { if (!goodSched(v)) return null; if (v.start === 450) v.start = 540; return extendDrop(v); };
+      const active = fix(d.sched.active), draft = fix(d.sched.draft), pending = fix(d.sched.pending);
+      if (active) applySchedule(active);
+      SCHED.draft = draft || cloneD(SCHED.active); SCHED.pending = pending && str(d.sched.pendingKey) ? pending : null; SCHED.pendingKey = SCHED.pending ? d.sched.pendingKey : null;
+    }
+    if (isObj(d.exams)) Object.assign(EXAMS, hydrate({ ...EXAMS }, d.exams));
+    EXAMS.results = listOf(EXAMS.results);
+    if (isObj(d.needs)) ['energy', 'hunger', 'fun'].forEach(k => { NEEDS[k] = num(d.needs[k], NEEDS[k], 0, 100); });
+    if (isObj(d.school)){ SCHOOL.closedKey = d.school.closedKey; SCHOOL.deliveredKey = d.school.deliveredKey; }
+    if (isObj(d.facDay)) FAC_DAY = hydrate({ ...FAC_DAY }, d.facDay);
+    try { syncPlots(); } catch (e) { console.error(e); } try { facSync3D(); } catch (e) { console.error(e); } try { pmBadge(PM.unread > 0); } catch (e) { console.error(e); }
+    try { renderOwner(); } catch (e) { console.error(e); }
     toast('Welcome back: your saved progress has been restored');
     return true;
   } catch (e) {
     console.error('Save could not be restored', e);
-    const cleared = window.__ctClearSave(true);   // keep a copy, drop the broken save so it cannot block the next start
-    try { if (!sessionStorage.getItem('ct-reload')){ sessionStorage.setItem('ct-reload', '1'); window.__noSave = true; try { localStorage.removeItem('ct-guard'); } catch (e3) {} cleared.then(window.__ctReload); } } catch (e2) { /* continue with a fresh school */ }
-    return false;
+    window.__noSave = true;   // never write a half-loaded school over a save
+    let tries = 0;
+    try { tries = Number(sessionStorage.getItem('ct-reload')) || 0; sessionStorage.setItem('ct-reload', String(tries + 1)); }
+    catch (e2) { tries = Number((/^ct-reload:(\d+)$/.exec(window.name) || [])[1]) || 0; window.name = 'ct-reload:' + (tries + 1); }
+    const aside = CTStore.reject(raw);
+    if (tries >= 3) return 'stop';
+    aside.then(() => { try { localStorage.removeItem('ct-guard'); } catch (e3) {} window.__ctReload(); });
+    return 'reload';
   }
 }
 /* ---- safe start: if the last start froze while loading the save, ask before trying again, and keep a copy ---- */
@@ -9063,7 +9142,7 @@ function rawBundleDownload(gameStr, ownerStr, label){
   let froze = null;
   try { froze = localStorage.getItem('ct-guard'); localStorage.removeItem('ct-guard-save'); } catch (e) {}
   await __step(0, 'Loading your saved school');
-  const raw = await CTStore.read();
+  let raw = null; try { raw = await CTStore.read(); } catch (e) { console.error('Could not read saved data', e); }
   let tryRestore = true;
   if (froze){
     try { localStorage.removeItem('ct-guard'); } catch (e) {}
@@ -9075,7 +9154,9 @@ function rawBundleDownload(gameStr, ownerStr, label){
   }
   if (tryRestore){
     try { localStorage.setItem('ct-guard', String(Date.now())); } catch (e) {}
-    restoreGame(raw);
+    const result = restoreGame(raw);
+    if (result === 'stop') throw new Error('The saved school is damaged. Tap "Try again", or start a fresh school.');
+    if (result === 'reload'){ await new Promise((r) => __st.call(window, r, 6000)); throw new Error('The saved school is damaged. Tap "Try again".'); }   // the page reloads during this wait
     await __step(0, 'Saved school loaded');
   }
   /* leaving the page normally is not a freeze (a frozen page never gets to run this) */
@@ -9124,6 +9205,7 @@ function importSaveFile(file){
   fr.readAsText(file);
 }
 document.getElementById('filesavebtn').addEventListener('click', exportSaveFile);
+{ const _render = renderOwner; renderOwner = function(){ try { _render(); } catch (e) { console.error('office screen', e); bodyEl.innerHTML = '<p class="o-empty">Part of this screen could not be shown because some saved details are damaged. The other tabs still work.</p>'; } }; }
 { const b = document.getElementById('litebtn'); b.querySelector('b').textContent = CT_LITE ? 'Lite' : 'Full';
   b.addEventListener('click', () => { if (!confirm('Switch to ' + (CT_LITE ? 'Full' : 'Lite') + ' graphics? Your progress is saved and the game reloads.')) return; saveGame(false, true); window.__noSave = true; window.__ctSetLite(!CT_LITE); }); }
 document.getElementById('fileloadbtn').addEventListener('click', () => document.getElementById('fileloadin').click());
@@ -9330,6 +9412,7 @@ document.getElementById('start').addEventListener('click', async (ev) => {
   const btn = ev.currentTarget; if (btn.dataset.busy) return; btn.dataset.busy = '1'; const label = btn.textContent; btn.textContent = 'Starting…';
   document.getElementById('creator').style.display = 'none'; window.__creatorOn = false;
   try {
+    if (window.__mapFailed) { window.__ctReload(); return; }   // building twice in one page would duplicate the 3D school
     if (window.__mapOn) { window.__applyPlayerLook && window.__applyPlayerLook(); return; }
     window.__mapOn = true;
     const lm = document.getElementById('loadmsg'); if (lm) lm.textContent = 'Building the school, this can take a few seconds on a phone';
@@ -9346,7 +9429,8 @@ document.getElementById('start').addEventListener('click', async (ev) => {
       if (m) m.textContent = Math.round((performance.now() - t0) / 1000) + 's · ' + window.__stage + (window.__lastErr ? ' · ERROR: ' + window.__lastErr : ''); }, 500);
     await initMap(); window.__stage = 'preparing first frame';
   } catch (e) {   // never fail silently: go back to the creator and say why
-    window.__mapOn = false; console.error(e);
+    window.__mapFailed = true; console.error(e);
+    window.__mapOn = false;
     window.__loadFail(String(e && e.message || e), 'hard');
   } finally { delete btn.dataset.busy; btn.textContent = label; }
 });
