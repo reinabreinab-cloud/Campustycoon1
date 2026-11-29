@@ -807,6 +807,7 @@ const CTStore = (() => {
       for (const f of found){ if (typeof f !== 'string') continue; const a = stamp(f); if (a > cut && a > at){ best = f; at = a; } }
       return best || (cut ? null : found[0]);   // an unreadable old save is still returned, so it gets backed up rather than silently lost
     },
+    dropBroken(){ return run('readwrite', (st) => st.delete('broken')).catch(() => {}); },
     clear(keep){
       const raw = local();
       try { localStorage.setItem(CUT, String(Date.now())); localStorage.removeItem(KEY); if (raw && keep) localStorage.setItem('campus-tycoon-save-broken', raw); } catch (e) { /* storage unavailable */ }
@@ -816,6 +817,12 @@ const CTStore = (() => {
   };
 })();
 window.__ctStore = CTStore;
+/* one-time reset: removes saves made by earlier versions; saves made from now on are kept */
+try { if (localStorage.getItem('ct-save-reset') !== '2'){
+  localStorage.setItem('ct-save-reset', '2'); CTStore.clear(false);
+  ['campus-tycoon-save-broken', 'campus-tycoon-save-backup', 'game-character-owner-v1', 'ct-guard', 'ct-guard-save', 'ct-lite'].forEach((k) => localStorage.removeItem(k));
+  CTStore.dropBroken();
+} } catch (e) { /* storage unavailable */ }
 window.__ctClearSave = (keepCopy) => CTStore.clear(keepCopy);
 window.__ctReload = () => { try { location.replace(location.pathname + location.search); } catch (e) { location.reload(); } };
 window.__loadFail = (msg, kind) => {   // kind: 'hard' (build stopped), 'error' (a problem was reported), 'slow' (still going)
@@ -3315,8 +3322,17 @@ const PERF = { mode:'auto', n:0, acc:0, f:0, dpr:DPR_MAX, cap:DPR_MAX, shEvery:C
 qb.onclick = () => { PERF.mode = { auto:'high', high:'low', low:'auto' }[PERF.mode]; PERF.apply(); };
 const clock = new THREE.Clock(), v3 = new THREE.Vector3();
 let roofS = 0, lightAz = Math.PI / 4 + 0.5;
-function frame(){ if (CT_LITE){ const nw = performance.now(); if (nw - (frame.last || 0) < 30){ requestAnimationFrame(frame); return; } frame.last = nw; }   // Lite: about 30 frames a second, half the load
-  window.__fc = (window.__fc || 0) + 1; try { frame0(); } catch (e) { window.__lastErr = e && e.message || String(e); console.error(e); if (!frame.once && ++frame.errs >= 3 && window.__loadFail) window.__loadFail(window.__lastErr, 'hard'); } requestAnimationFrame(frame); }
+/* Pacing: after each picture the game rests for part of the time the picture took, so taps are handled even on a slow phone.
+   It also eases off while a button is being tapped or the office screen is open. */
+function frame(){ const start = performance.now();
+  if (start < (frame.next || 0)){ requestAnimationFrame(frame); return; }
+  window.__fc = (window.__fc || 0) + 1; try { frame0(); } catch (e) { window.__lastErr = e && e.message || String(e); console.error(e); if (!frame.once && ++frame.errs >= 3 && window.__loadFail) window.__loadFail(window.__lastErr, 'hard'); }
+  requestAnimationFrame(() => {   // the next screen refresh shows how long the picture really took, graphics chip included
+    const end = performance.now(), cost = end - start, base = window.__ownerUIOpen ? 250 : CT_LITE ? 30 : 0;
+    frame.next = Math.max(frame.next || 0, end + Math.min(200, cost > 24 ? cost * 0.35 : 0), start + base);
+    frame();
+  }); }
+window.addEventListener('pointerdown', (e) => { if (e.target && e.target.id !== 'map') frame.next = performance.now() + 250; }, true);
 frame.errs = 0;
 function frame0(){
   const dt = Math.min(0.05, clock.getDelta()), t = clock.elapsedTime; PERF.tick(dt);
