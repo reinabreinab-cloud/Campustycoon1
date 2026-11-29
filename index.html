@@ -9533,7 +9533,7 @@ function addRoster(){
     toast('Your school now has ' + OWN.kids.length + ' pupils, ' + teachers().length + ' teachers and ' + supCount('admin') + ' administrators');
   } catch (e) { console.error('Could not add the new pupils and staff', e); }
 }
-await __step(14,'Welcoming pupils and staff'); addRoster();
+await __step(14,'Preparing the school'); /* the school now starts empty: the owner admits applicants and hires teachers and administrators personally (addRoster() is no longer called) */ try { facCandidates(); topUpTeachers(); renderOwner(); } catch (e) { console.warn(e); }
 await __step(14,'Compiling graphics'); try { if (renderer.compileAsync) await renderer.compileAsync(scene, camera); } catch (e) {}
 requestAnimationFrame(frame);
 }
