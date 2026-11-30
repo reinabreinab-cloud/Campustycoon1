@@ -3683,7 +3683,11 @@ function think(A) {
   if (!A.adult && mode === 'snack' && snackBreakOn() && snackKid(A)) return;
   if (A.adult) return thinkTeacher(A);
   if (diningOn()) return thinkDine(A);
-  if (mode === 'circle') return visit(A, spots.cushion[k], { sit: 1, knee: 0.3, armFwd: 0.15 }, 1e9, 'Circle time: listening to the story');
+  if (mode === 'circle'){
+    const p = curPeriod(), half = p ? p.from + p.dur / 2 : 0, now = clockMin();   // Preschool: a short seated block, then play-based learning centres
+    if (p && p.name !== 'Homeroom & Morning Prep' && now >= half){ const q = pickOne(WANDER.PLAY); return visit(A, { x: q[0] + rnd(-.3, .3), z: q[1] + rnd(-.3, .3), region: 'PLAY' }, {}, rnd(6, 12), 'Play-based learning: exploring the classroom centres'); }
+    return visit(A, spots.cushion[k], { sit: 1, knee: 0.3, armFwd: 0.15 }, p && p.name !== 'Homeroom & Morning Prep' ? Math.max(4, (half - now) * 60) : 1e9, 'Circle time: listening to the story');
+  }
   if (mode === 'snack') return visit(A, spots.chair[k], { sit: 1, knee: 1, armFwd: 0.85, armWave: 0.18 }, 1e9, 'Having a snack');
   if (mode === 'nap') return visit(A, spots.mat[k], { lie: 1 }, 1e9, 'Napping');
   const naps = actors.filter((a) => a.spot && spots.mat.includes(a.spot)).length, mat = spots.mat[k];
@@ -4413,15 +4417,15 @@ Object.assign(ACT, {
     else { const d = clockDate(); d.setDate(d.getDate() + W.build); OWN.wings[w] = { status:'building', opens:keyOf(d) }; toast(W.name + ' wing is under construction. It opens ' + labelOf(OWN.wings[w].opens) + '.'); }
     syncPlots();
   },
-  sstart(v){ SCHED.draft.start = clampN(SCHED.draft.start + (+v), 390, 570); },
+  sstart(v){ SCHED.draft.start = clampN(SCHED.draft.start + (+v), 330, 570); },
   sdur(v){
     const [i, d] = v.split(':').map(Number), x = SCHED.draft.slots[i], last = i === 0 || i === SCHED.draft.slots.length - 1, nd = clampN(x.dur + d, 15, last ? 90 : 180);
-    if (d > 0 && schedEnd(SCHED.draft) - SCHED.draft.start + (nd - x.dur) > 600) return toast('The school day cannot be longer than 10 hours.');
+    if (d > 0 && schedEnd(SCHED.draft) - SCHED.draft.start + (nd - x.dur) > 660) return toast('The school day cannot be longer than 11 hours.');
     x.dur = nd;
   },
   smv(v){ const [i, d] = v.split(':').map(Number), a = SCHED.draft.slots, j = i + d; if (j < 1 || j > a.length - 2) return; [a[i], a[j]] = [a[j], a[i]]; },
   sdel(v){ const a = SCHED.draft.slots, i = +v; if (i < 1 || i > a.length - 2) return; if (a.length <= 3) return toast('Keep at least one activity between drop-off and pick-up.'); a.splice(i, 1); },
-  sadd(){ const a = SCHED.draft.slots; if (schedEnd(SCHED.draft) - SCHED.draft.start + 30 > 600) return toast('The school day cannot be longer than 10 hours.'); a.splice(a.length - 1, 0, { a:'free', dur:30 }); },
+  sadd(){ const a = SCHED.draft.slots; if (schedEnd(SCHED.draft) - SCHED.draft.start + 30 > 660) return toast('The school day cannot be longer than 11 hours.'); a.splice(a.length - 1, 0, { a:'free', dur:30 }); },
   spre(v){ SCHED.draft = mkDraft(v); },
   sdiscard(){ SCHED.draft = cloneD(SCHED.pending || SCHED.active); },
   spub(){
@@ -6238,7 +6242,7 @@ function viewSched(){
     <section class="o-sec"><h3>Activities <small>${sl.length} slots</small></h3>${rows}
     <div class="o-btns" style="justify-content:flex-start;margin-top:8px"><button type="button" class="o-b p" data-act="sadd">+ Add activity</button></div>
     <p class="o-note">Lessons (circle time, phonics, numbers, arts) seat the children with their teacher. Snack and lunch need supplies. Nap rests everyone. Playground uses the yard. Free play lets children roam the indoor centres. Drop-off and pick-up are fixed at each end of the day.</p></section>
-    <section class="o-sec"><h3>Presets</h3><div class="o-btns" style="justify-content:flex-start"><button type="button" class="o-b" data-act="spre" data-v="default">Standard day</button><button type="button" class="o-b" data-act="spre" data-v="half">Half day</button><button type="button" class="o-b" data-act="spre" data-v="full">Full day</button></div></section>`;
+    <section class="o-sec"><h3>Presets</h3><div class="o-btns" style="justify-content:flex-start"><button type="button" class="o-b" data-act="spre" data-v="default">Standard day (06:00 gate)</button><button type="button" class="o-b" data-act="spre" data-v="classic">Classic 9–5</button><button type="button" class="o-b" data-act="spre" data-v="half">Half day</button><button type="button" class="o-b" data-act="spre" data-v="full">Full day</button></div></section>`;
 }
 modal.addEventListener('change', e => {
   const sel = e.target.closest && e.target.closest('select[data-slot]'); if (!sel) return;
@@ -7107,13 +7111,16 @@ function boardersHomeAt(d, m){ try { const t = termOn(d); if (!t) return false; 
 function periodAt(m){ if (!schoolDayNow() || m < OPEN_MIN || m >= CLOSE_MIN) return null; let p = BELLS[0]; for (const b of BELLS) if (m >= b.from) p = b; return p; }
 /* ---------- custom schedule: the owner builds the day from activities; each one drives what children and staff do ---------- */
 const ACTIVITIES = [
-  { id:'dropoff', k:'dropoff', n:'Drop-off & Welcome' }, { id:'circle', k:'circle', n:'Circle Time' }, { id:'phonics', k:'circle', n:'Phonics & Reading' },
+  { id:'dropoff', k:'dropoff', n:'Drop-off & Welcome' }, { id:'homeroom', k:'circle', n:'Homeroom & Morning Prep' }, { id:'assembly', k:'play', n:'Morning Assembly (Weekly Rota)' }, { id:'circle', k:'circle', n:'Circle Time' }, { id:'phonics', k:'circle', n:'Phonics & Reading' },
   { id:'numbers', k:'circle', n:'Numbers & Counting' }, { id:'arts', k:'circle', n:'Arts & Crafts' }, { id:'spanish', k:'circle', n:'Spanish / Español' }, { id:'snack', k:'snack', n:'Snack' }, { id:'break', k:'snack', n:'Break Time' }, { id:'lunch', k:'snack', n:'Lunch' },
   { id:'nap', k:'nap', n:'Nap & Quiet Time' }, { id:'play', k:'play', n:'Playground' }, { id:'free', k:'free', n:'Free Play' }, { id:'pickup', k:'pickup', n:'Pick-up' },
 ];
 const ACT_BY = Object.fromEntries(ACTIVITIES.map(a => [a.id, a]));
 const SCHED_PRESETS = {
-  default:{ start:540, slots:[['dropoff', 80], ['circle', 60], ['break', 45], ['nap', 75], ['phonics', 45], ['play', 75], ['spanish', 45], ['free', 10], ['pickup', 45]] },
+  /* Ghana British-Spanish day: gate opens 06:00 (fee collection + bus handovers to 07:30), homeroom 07:30, assembly 08:15, lessons to 10:30, break 10:30-11:00,
+     lessons to 12:00, staggered canteen lunch 12:00-13:30 (Preschool, Aura, Vibe, Glow-Up), afternoon block, 15:30 dismissal / bus / gate-PIN handover and Level 2 detention to 16:15 */
+  default:{ start:360, slots:[['dropoff', 90], ['homeroom', 45], ['assembly', 20], ['numbers', 40], ['phonics', 40], ['circle', 35], ['break', 30], ['spanish', 30], ['arts', 30], ['lunch', 90], ['nap', 30], ['play', 30], ['circle', 30], ['free', 30], ['pickup', 45]] },
+  classic:{ start:540, slots:[['dropoff', 80], ['circle', 60], ['break', 45], ['nap', 75], ['phonics', 45], ['play', 75], ['spanish', 45], ['free', 10], ['pickup', 45]] },
   half:{ start:540, slots:[['dropoff', 80], ['circle', 60], ['phonics', 30], ['break', 30], ['play', 60], ['pickup', 30]] },
   full:{ start:540, slots:[['dropoff', 80], ['circle', 60], ['phonics', 45], ['break', 30], ['play', 50], ['lunch', 40], ['nap', 45], ['spanish', 30], ['arts', 15], ['free', 20], ['pickup', 45]] },
 };
@@ -7122,16 +7129,16 @@ const cloneD = d => JSON.parse(JSON.stringify(d));
 const schedEnd = d => d.start + d.slots.reduce((a, x) => a + x.dur, 0);
 function slotsFrom(d){ let t = d.start; return d.slots.map((x, i) => { const A = ACT_BY[x.a], o = { id:'s' + i, kind:A.k, name:A.n, from:t, dur:x.dur }; t += x.dur; return o; }); }
 function schedStats(d){
-  const m = { dropoff:0, circle:0, snack:0, nap:0, play:0, free:0, pickup:0, spanish:0 }; d.slots.forEach(x => { m[ACT_BY[x.a].k] += x.dur; if (x.a === 'spanish') m.spanish += x.dur; });
+  const m = { dropoff:0, circle:0, snack:0, nap:0, play:0, free:0, pickup:0, spanish:0 }; d.slots.forEach(x => { m[x.a === 'homeroom' ? 'free' : ACT_BY[x.a].k] += x.dur; if (x.a === 'spanish') m.spanish += x.dur; });   // homeroom is registration and prep, not teaching time
   const len = schedEnd(d) - d.start, warn = [];
-  let lf = m.circle >= 90 ? (m.circle <= 180 ? 1 : m.circle <= 240 ? 0.95 : 0.85) : 0.5 + 0.5 * m.circle / 90;
-  if (m.circle < 90) warn.push('Only ' + m.circle + ' minutes of lessons: children learn more slowly (aim for 90 to 180).');
+  let lf = m.circle >= 90 ? (m.circle <= 240 ? 1 : m.circle <= 300 ? 0.95 : 0.85) : 0.5 + 0.5 * m.circle / 90;
+  if (m.circle < 90) warn.push('Only ' + m.circle + ' minutes of lessons: children learn more slowly (aim for 90 to 240).');
   if (m.circle > 240) warn.push('Too much seated learning for young children.');
   if (m.play < 30){ lf *= 0.95; warn.push('Under 30 minutes of outdoor play: children get restless.'); }
   if (len >= 300 && m.nap < 30){ lf *= 0.92; warn.push('A long day with no nap or quiet time: afternoon learning suffers.'); }
   if (m.spanish < 30) warn.push('Only ' + m.spanish + ' minutes of Spanish: pupils will score lower in the Spanish part of every exam (aim for 30 to 60).');
   const noSnack = m.snack < 15; if (noSnack) warn.push('No real snack or lunch time: children go hungry and parents notice.');
-  const over = Math.max(0, Math.ceil((len - 480) / 60)), ot = 1 + 0.1 * over, stress = over * 2;
+  const dd = d.slots[0] && d.slots[0].a === 'dropoff' ? d.slots[0].dur : 0, staffLen = len - Math.max(0, dd - 15), over = Math.max(0, Math.ceil((staffLen - 480) / 60)), ot = 1 + 0.1 * over, stress = over * 2;   // the 06:00 gate rota is shared; contracts start 15 min before homeroom
   if (over) warn.push('Days over 8 hours cost ' + Math.round((ot - 1) * 100) + '% overtime on payroll and tire your teachers.');
   const demand = len < 300 ? 0.8 : 1; if (len < 300) warn.push('Short days suit fewer working families, so fewer will enquire.');
   return { m, len, lf, ot, noSnack, stress, demand, warn };
@@ -7199,7 +7206,9 @@ function deliverDue(key){
   OWN.pending = OWN.pending.filter(p => p.due > key);
   toast('Deliveries arrived: ' + due.map(p => p.name).join(', ')); renderOwner();
 }
+const level2 = n => { try { return chrOf(n).dem >= 1; } catch (e) { return false; } };   // Level 2 infraction = a Disciplinary Demerit on record
 function closeSchool(key){
+  try { kidsList().forEach(a => { if (a.detain){ a.detain = false; const c = chrOf(a.name); if (c.dem > 0) c.dem--; } }); } catch (e) { /* detention served: the demerit is cleared */ }
   resolveKnock(); try { recordArrivals(key); } catch (e) { /* optional */ } try { litterDayEnd(key); } catch (e) { /* optional */ }
   kidsList().forEach(a => { if (!a.absent) { a.leaveAt = undefined; leaveSchool(a); } });
   SCHOOL.kidsHere = false;
@@ -7211,7 +7220,9 @@ function changePeriod(id, p, key){
   if (p){
     playBell(); deliverDue(key);
     if (!SCHOOL.kidsHere){ try { parentMorningMsgs(); } catch (e) { /* optional */ } try { hicMorning(); } catch (e) { /* optional */ } SCHOOL.kidsHere = true; kidsList().forEach(a => { if (a.absent) a.arriveAt = gameNow + Math.max(4, (arriveMin(a.name) - clockMin()) * 60); }); }
-    if (p.kind === 'pickup') kidsList().forEach((a, i) => { if (!a.absent) a.leaveAt = gameNow + 90 + i * 150 + rnd(0, 40); });
+    if (p.kind === 'pickup'){ const det = []; kidsList().forEach((a, i) => { if (a.absent) return; a.detain = false; if (isPriKid(a) && level2(a.name)){ a.detain = true; a.leaveAt = undefined; det.push(a.name); return; } a.leaveAt = gameNow + 90 + i * 150 + rnd(0, 40); });
+      if (det.length){ OWN.notes.push('Detention ' + fmtTime(p.from) + ' to ' + fmtTime(p.from + p.dur) + ': ' + det.length + ' pupil' + (det.length === 1 ? '' : 's') + ' with a Level 2 infraction stay in their classroom while everyone else is collected.'); toast('Detention: ' + det.length + ' pupil' + (det.length === 1 ? '' : 's') + ' held in class'); } }
+    if (/^Morning Assembly/.test(p.name)){ try { const ks = Object.keys(ttRooms()).sort(); if (ks.length){ const d = clockDate(), lead = ks[(isoWeek(d) + d.getFullYear()) % ks.length]; OWN.notes.push('Weekly rota: ' + roomLabel(lead) + ' leads this week\'s morning assembly.'); toast('Assembly: ' + roomLabel(lead) + ' leads this week'); } } catch (e) { /* optional */ } }
     toast('Bell: ' + p.name);
     try { const pb = BELLS.find(b => b.id === prev); if (pb && pb.kind === 'dropoff' && p.kind !== 'dropoff') arrivalReport(); } catch (e) { /* optional */ }
   } else if (prev !== 'closed'){ playBell(); toast('Bell: School day ends'); closeSchool(key); }
@@ -7241,7 +7252,7 @@ function syncPrimaryPosts(){
       A.abort(); setPresent(A, true); A.leaving = false; A.region = 'PRI'; A.primePost = true; A.postKey = key;
       A.x = x; A.z = z; A.gy = 0.045; A.yaw = 0; A.yawT = 0; A.state = 'busy'; A.until = Infinity;
     }
-    try { A.desc = 'Teaching ' + BLK_GRADE(b.ord) + ' ' + BLK_ST.find(a => a[0] === b.st)[1] + ': ' + lessonNow(key); } catch (e) { /* optional */ }
+    try { A.desc = 'Teaching ' + BLK_GRADE(b.ord) + ' ' + BLK_ST.find(a => a[0] === b.st)[1] + ': ' + roomLessonNow(key); } catch (e) { /* optional */ }
   }
 }
 setInterval(() => { try { syncPrimaryPosts(); } catch (e) {} }, 700);
@@ -7279,9 +7290,10 @@ function recordArrivals(key){
 const TT_SPAN = 'Spanish / Español';
 const TT_POOL = {
   pre:{ core:['Circle Time & Stories', 'Phonics & Letters', 'Numbers & Counting'], more:['Arts & Crafts', 'Music & Movement', 'Show and Tell', 'Nature & Discovery', 'Shapes & Colours'] },
-  pri:{ core:['Mathematics', 'English Language', 'Science'], more:['Social Studies', 'ICT', 'Creative Arts', 'Physical Education', 'Religious & Moral Education', 'Reading & Phonics', 'Music & Drama'] },
+  pri:{ core:['Mathematics', 'English Language', 'Reading & Phonics'], more:['Science', 'Handwriting & Writing', 'Social Studies', 'Creative Arts', 'Physical Education', 'Religious & Moral Education', 'Music & Drama'] },          // Lower Primary: foundational core blocks
+  up:{ core:['Mathematics', 'English Language', 'Science Lab'], more:['Computing Lab', 'History & Geography', 'Design & Technology', 'Creative Arts', 'Physical Education', 'Religious & Moral Education', 'Music & Drama'], dbl:2 },   // Upper Primary / KS3: specialist, lab and language double blocks
 };
-const lessonSlotsOf = () => SCHED.active.slots.map((x, i) => ({ x, i })).filter(o => ACT_BY[o.x.a].k === 'circle');
+const lessonSlotsOf = () => SCHED.active.slots.map((x, i) => ({ x, i })).filter(o => ACT_BY[o.x.a].k === 'circle' && o.x.a !== 'homeroom');
 function ttShuffle(a){ for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function ttDay(P, li){
   const out = li.map(o => o.x.a === 'spanish' ? TT_SPAN : null), freeI = ttShuffle(out.map((v, i) => v ? -1 : i).filter(i => i >= 0));
@@ -7292,12 +7304,15 @@ function ttDay(P, li){
     do { s = all[Math.floor(Math.random() * all.length)]; tries++; } while (tries < 12 && (out[i - 1] === s || out[i + 1] === s || cnt(s) >= 2));
     out[i] = s;
   }
+  for (let q = 0, i = 0; P.dbl && q < P.dbl && i < out.length - 1; i += 2){   // longer double blocks for labs and specialist subjects
+    if (out[i] !== TT_SPAN && out[i + 1] !== TT_SPAN && /Lab|Technology|Computing|Education|Arts/.test(out[i])){ out[i + 1] = out[i]; q++; }
+  }
   return out;
 }
 function ttRooms(){ const m = {}; OWN.kids.forEach(n => { const k = roomKeyOf(n); (m[k] = m[k] || []).push(n); }); return m; }
 const ttTeacherOf = k => OWN.staff.find(t => t.type === 'teacher' && t.room === k) || null;
 function ttGen(k, kids, t, wk, sig, li, prev){
-  const P = wingOf(kids[0]) === 'pre' ? TT_POOL.pre : TT_POOL.pri;
+  const wg = wingOf(kids[0]), P = wg === 'pre' ? TT_POOL.pre : (wg === 'up' || wg === 'jhs') ? TT_POOL.up : TT_POOL.pri;
   return { wk, sig, by:t.name, ver:(prev ? prev.ver : 0) + 1, days:[0, 1, 2, 3, 4].map(() => ttDay(P, li)) };
 }
 function ensureTT(){
@@ -7311,7 +7326,7 @@ function ensureTT(){
   }
   for (const k of Object.keys(T.rooms)) if (!rooms[k]) delete T.rooms[k];
 }
-function lessonNow(k){
+function roomLessonNow(k){
   const m = clockMin(), p = periodAt(m); if (!p) return 'School closed'; if (p.kind !== 'circle') return p.name;
   const li = lessonSlotsOf(), idx = li.findIndex(o => 's' + o.i === p.id), dow = clockDate().getDay(), r = OWN.tt && OWN.tt.rooms && OWN.tt.rooms[k];
   return (r && idx >= 0 && dow >= 1 && dow <= 5 && r.days[dow - 1] && r.days[dow - 1][idx]) || p.name;
@@ -7342,7 +7357,7 @@ function viewTT(){
       if (A.k !== 'circle') return `<tr><td style="${cell}white-space:nowrap">${tm}</td><td colspan="5" style="${cell}text-align:center;opacity:.65">${A.n}</td></tr>`;
       const idx = li++; return `<tr><td style="${cell}white-space:nowrap">${tm}</td>${days.map((_, d) => `<td style="${cell}${d + 1 === dow ? 'background:rgba(61,170,74,.2);font-weight:700;' : ''}">${(r.days[d] && r.days[d][idx]) || ''}</td>`).join('')}</tr>`;
     }).join('');
-    tbl = `<p class="o-note">Set by <b>${t.name}</b> for this week (version ${r.ver}). Right now: <b>${lessonNow(k)}</b>. Teachers write a new timetable every week, and each day of the week is different.</p>
+    tbl = `<p class="o-note">Set by <b>${t.name}</b> for this week (version ${r.ver}). Right now: <b>${roomLessonNow(k)}</b>. Teachers write a new timetable every week, and each day of the week is different.</p>
       <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="${cell}"></th>${days.map((d, i) => `<th style="${cell}${i + 1 === dow ? 'background:rgba(61,170,74,.2);' : ''}">${d}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
       <div class="o-btns" style="justify-content:flex-start;margin-top:8px"><button type="button" class="o-b p" data-act="ttnew" data-v="${k}">Ask ${t.short} for a new timetable</button></div>`;
   }
@@ -7362,7 +7377,7 @@ function priEnter(A){
 function priLeave(A){
   const P = priPlot(A); A.abort(); A.leaving = true; A.state = 'busy'; A.until = Infinity; A.desc = 'Heading home';
   A.path = P ? [{ x:P.x + P.w / 2 + rnd(-1, 1), z:P.z + P.d + 0.7, region:'PRI' }] : [];
-  A.arriveCb = () => { A.leaving = false; setPresent(A, false); }; if (!A.path.length){ A.leaving = false; setPresent(A, false); }
+  A.detain = false; A.arriveCb = () => { A.leaving = false; setPresent(A, false); }; if (!A.path.length){ A.leaving = false; setPresent(A, false); }
 }
 function priWander(P, wing){
   const cols = 3, rows = WING_GRADES_B[wing].length, cw = P.w / cols, cd = P.d / rows, cl = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -7374,10 +7389,10 @@ function thinkPri(A){
   const P = priPlot(A), wing = wingOf(A.name); if (!P){ A.nextThink = gameNow + 3; return; }
   if (A.region !== 'PRI'){ A.abort(); A.region = 'PRI'; A.x = P.x + P.w / 2; A.z = P.z + P.d + 0.4; A.gy = 0.045; }
   const b = priBlock(A), room = roomKeyOf(A.name);
-  if ((mode === 'circle' || mode === 'nap' || mode === 'dropoff') && b){
+  if ((mode === 'circle' || mode === 'nap' || mode === 'dropoff' || (mode === 'pickup' && A.detain)) && b){
     const idx = Math.max(0, OWN.kids.filter(n => roomKeyOf(n) === room).indexOf(A.name)), bd = b.d - 0.5, col = idx % 5, row = Math.floor(idx / 5) % 3;
     const x = b.g.position.x + (col - 2) * 0.42, z = b.g.position.z - bd / 2 + 1.0 + row * 0.45;
-    return visit(A, { x, z, yaw:Math.PI, region:'PRI' }, { armFwd:0.1 }, 1e9, mode === 'nap' ? 'Quiet time at their desk' : mode === 'dropoff' ? 'Morning registration at their desk' : 'In class: ' + lessonNow(room));
+    return visit(A, { x, z, yaw:Math.PI, region:'PRI' }, { armFwd:0.1 }, 1e9, mode === 'pickup' ? 'Detention (Level 2 infraction): working silently at their desk' : mode === 'nap' ? 'Quiet time at their desk' : mode === 'dropoff' ? 'Morning registration at their desk' : 'In class: ' + roomLessonNow(room));
   }
   const w = priWander(P, wing), d = mode === 'snack' ? 'Having a snack' : mode === 'play' ? 'Playing outside' : mode === 'pickup' ? 'Waiting to be collected' : mode === 'dropoff' ? 'Settling in' : 'Free play with friends';
   visit(A, { x:w.x, z:w.z, yaw:rnd(-3, 3), region:'PRI' }, {}, rnd(5, 11), d);
@@ -8998,6 +9013,18 @@ function stripBadge(key, why){
 }
 
 /* ---- daily upkeep: character drift, monthly honours, termly election, badge checks ---- */
+function interimPrefects(){
+  const P = OWN.pref, out = [], rooms = {}; OWN.kids.forEach(n => { (rooms[roomKeyOf(n)] = rooms[roomKeyOf(n)] || []).push(n); });
+  for (const k of Object.keys(rooms)){
+    const R = prefRoom(k); if (R.prefect) continue; const room = rooms[k].filter(n => wingOf(n) !== 'pre'); if (!room.length) continue;
+    const ranked = room.map(n => { const c = chrOf(n); return { n, v:acadOf(n) * 0.5 + c.disc * 0.3 + c.rel * 0.2 }; }).sort((a, b) => b.v - a.v);
+    R.prefect = ranked[0].n; R.deputy = ranked[1] ? ranked[1].n : null; R.since = dateKey(); R.interim = true; out.push(roomLabel(k) + ': ' + R.prefect + (R.deputy ? ' (deputy ' + R.deputy + ')' : ''));
+    chrOf(R.prefect).morale = clampN(chrOf(R.prefect).morale + 5, 0, 100);
+  }
+  P.interimDone = true; if (!out.length) return; P.council = true;
+  const txt = 'Interim Prefect rollout at 12:00: class teachers named interim prefects until the termly Mesa Electoral. ' + out.join(' · ') + '.'; prefLog(txt); prefMail('Interim Prefect rollout', txt, 'good'); toast('Interim prefects named in ' + out.length + ' classes');
+}
+setInterval(() => { try { const P = OWN.pref; if (P && window.__schoolOpen && !P.interimDone && dateKey() >= '2026-11-30' && clockMin() >= 720 && OWN.kids.length) interimPrefects(); } catch (e) {} }, 5000);
 function prefDay(){
   const P = OWN.pref, d = clockDate(), mk = d.getFullYear() + '-' + (d.getMonth() + 1), tn = termNow();
   OWN.kids.forEach(n => {
@@ -9530,7 +9557,7 @@ function restoreGame(raw){
     if (isObj(d.pm)){ PM.list = listOf(d.pm.list); PM.reqs = isObj(d.pm.reqs) ? d.pm.reqs : {}; PM.unread = num(d.pm.unread, 0, 0, PM.list.length); PM.nextId = num(d.pm.nextId, PM.list.length + 1, 1); }
     if (isObj(d.hic)){ HIC.list = listOf(d.hic.list, h => str(h.type)); HIC.nextId = num(d.hic.nextId, 1, 1); HIC.today = isObj(d.hic.today) ? d.hic.today : {}; HIC.lastInsp = num(d.hic.lastInsp, -99); }
     if (isObj(d.sched)){
-      const fix = v => { if (!goodSched(v)) return null; if (v.start === 450) v.start = 540; return extendDrop(v); };
+      const OLDDEF = JSON.stringify(mkDraft('classic')), fix = v => { if (!goodSched(v)) return null; if (v.start === 450) v.start = 540; if (JSON.stringify(v) === OLDDEF || JSON.stringify(extendDrop(cloneD(v))) === OLDDEF) return mkDraft('default'); return extendDrop(v); };   // saves still on the old standard day move to the new 06:00 timetable
       const active = fix(d.sched.active), draft = fix(d.sched.draft), pending = fix(d.sched.pending);
       if (active) applySchedule(active);
       SCHED.draft = draft || cloneD(SCHED.active); SCHED.pending = pending && str(d.sched.pendingKey) ? pending : null; SCHED.pendingKey = SCHED.pending ? d.sched.pendingKey : null;
@@ -9652,6 +9679,7 @@ const rqServeSec = () => recHere() ? 3 : 4.5;      // a receptionist on duty che
 const RQ_MAXWAIT = 25;                              // nobody waits in the line longer than this: they go to class with a late slip
 const recSlot = i => ({ x:6.1 + 0.6 * i, z:19.2, yaw:-Math.PI / 2, region:'REC' });
 const CUES = {
+  'Homeroom & Morning Prep':['📝', 'Homeroom: answering the register, uniform check and morning prep', 'Taking the register and leading homeroom'],
   'Circle Time':['📖', 'Circle time: listening to the story and singing the morning song', 'Leading circle time: reading the story'],
   'Phonics & Reading':['🔤', 'Phonics: sounding out letters and blends (British English)', 'Teaching Phonics & Reading (British EYFS) with Spanish word cards'],
   'Numbers & Counting':['🔢', 'Numeracy: counting, sorting and shapes', 'Leading Numeracy: counting rhymes and the number line'],
@@ -9694,7 +9722,7 @@ function applyCue(A){
   let ic = '';
   if (kidLike(A) && A.state === 'busy'){
     if (RQ.list.includes(A)) ic = '🧾';
-    else if (mode === 'circle'){ const p = curPeriod(), c = p && CUES[p.name]; if (c){ A.desc = c[1]; ic = c[0]; } }
+    else if (mode === 'circle' && !/^Play-based/.test(A.desc || '')){ const p = curPeriod(), c = p && CUES[p.name]; if (c){ A.desc = c[1]; ic = c[0]; } }
     else if (mode === 'dropoff' && A.mw) ic = A.mw[0];
   }
   setIcon(A, ic);
