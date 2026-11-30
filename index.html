@@ -2078,6 +2078,31 @@ function buildGround(){
 const BLOCKS = [];                                              // { wing, ord, st, x, z, w, d, g }
 const BLK_ST = [['aura', 'Aura', '#6B4FD0', '#E6DEFF'], ['vibe', 'Vibe', '#1F6FD1', '#DCEBFF'], ['glow', 'Glow-Up', '#C8641E', '#FFE6CF']];
 const BLK_GRADE = o => o === 0 ? 'Reception' : 'Year ' + o;
+/* ---------- the 10 classroom assessment types, and the framed reference chart hung in every classroom ---------- */
+const ASSESS = [
+  { n:1,  nm:'Formative',         c:'#2E9E6B', d:'Quick checks during learning (questions, exit tickets) that steer the next lesson.' },
+  { n:2,  nm:'Summative',         c:'#B04A5A', d:'Judges what was learned at the end of a unit or term (the Trial Exams and the Main Exam).' },
+  { n:3,  nm:'Diagnostic',        c:'#2D7FEA', d:'Finds starting points and gaps before teaching begins.' },
+  { n:4,  nm:'Placement',         c:'#6B4FD0', d:'Places a pupil in the right stream and group when they join.' },
+  { n:5,  nm:'Authentic',         c:'#C8641E', d:'Real-world tasks, such as a market-day budget or a school garden plan.' },
+  { n:6,  nm:'Performance-Based', c:'#D6A93E', d:'Pupils demonstrate skills: lab practicals, presentations, recitals.' },
+  { n:7,  nm:'Portfolio',         c:'#2F9E8F', d:'A collection of work that shows growth over time.' },
+  { n:8,  nm:'Peer',              c:'#E0699A', d:'Classmates give structured feedback against shared success criteria.' },
+  { n:9,  nm:'Self-Assessment',   c:'#7A8B2E', d:'Pupils judge their own work against the criteria and set targets.' },
+  { n:10, nm:'Standardized',      c:'#243230', d:'The same test, conditions and marking for every stream (the Main End-of-Term Exam).' },
+];
+let _assessPosterTex = null;
+function assessPosterMesh(w, h){
+  _assessPosterTex = _assessPosterTex || canvasTex(300, 440, (c, tw, th) => {
+    c.fillStyle = '#FFFDF4'; c.fillRect(0, 0, tw, th); c.fillStyle = '#2B4C80'; c.fillRect(0, 0, tw, 62);
+    c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `700 22px ${FONT}`; c.fillText('Types of Classroom', tw / 2, 20); c.fillText('Assessments (1–10)', tw / 2, 46);
+    ASSESS.forEach((a, i) => { const y = 82 + i * 35.5; c.fillStyle = a.c; c.beginPath(); c.arc(30, y, 14, 0, 6.3); c.fill(); c.fillStyle = '#fff'; c.font = `700 15px ${FONT}`; c.fillText(a.n, 30, y + 1); c.fillStyle = '#243230'; c.textAlign = 'left'; c.font = `600 20px ${FONT}`; c.fillText(a.nm, 54, y + 1); c.textAlign = 'center'; });
+  });
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(w + 0.05, h + 0.05, 0.02), new THREE.MeshStandardMaterial({ color:'#8E5B33', roughness:0.7 })));          // wooden frame
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map:_assessPosterTex, roughness:0.6 })); m.position.z = 0.012; g.add(m);
+  return g;
+}
 function gableGeo(w, d, h){
   return G(`gable${w},${d},${h}`, () => {
     const sh = new THREE.Shape(); sh.moveTo(-d / 2, 0); sh.lineTo(d / 2, 0); sh.lineTo(0, h); sh.closePath();
@@ -2097,7 +2122,8 @@ function classBlock(parent, cx, cz, bw, bd, ord, st){
   box(g, bw + 0.1, 0.07, 0.08, col, 0, 1.3, -bd / 2 + 0.04);                    // header beam
   // whiteboard with the class name
   const wb = canvasTex(256, 96, (c, w, h) => { c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); c.strokeStyle = col; c.lineWidth = 8; c.strokeRect(4, 4, w - 8, h - 8); c.fillStyle = col; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `700 34px ${FONT}`; c.fillText(BLK_GRADE(ord) + ' ' + nm, w / 2, h / 2); });
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 0.5), new THREE.MeshStandardMaterial({ map:wb, roughness:0.6 })); board.position.set(0, 0.78, -bd / 2 + T + 0.01); g.add(board);
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.5), new THREE.MeshStandardMaterial({ map:wb, roughness:0.6 })); board.position.set(0, 0.78, -bd / 2 + T + 0.01); g.add(board);
+  { const ap = assessPosterMesh(0.34, 0.5); ap.position.set(bw / 2 - 0.31, 0.78, -bd / 2 + T + 0.015); g.add(ap); }   // framed 'Types of Classroom Assessments (1–10)' chart
   // teacher's desk and chair
   box(g, 0.6, 0.3, 0.26, '#8E5B33', 0, 0.13, -bd / 2 + 0.42); box(g, 0.18, 0.2, 0.18, '#C4623A', 0, 0.13, -bd / 2 + 0.72);
   // ten pupil desks (two rows of five); pupils sit down as children join this class
@@ -2656,6 +2682,7 @@ function buildFurniture(){
     sign.position.set(6.16, 2.4, dz); sign.rotation.y = Math.PI / 2; world.add(sign);
   });
 
+  { const ap = assessPosterMesh(0.56, 0.82); ap.position.set(6.55, 1.75, 13.17); world.add(ap); }   // framed assessment chart in the Preschool Wing classroom
   /* ---- Classroom: PLAY zone ---- */
   cubbyUnit(6.9, 13.15, 5, 2);
   const rug = [8.2, 15.25];
@@ -6031,7 +6058,7 @@ const modal = mk(`<div id="own-ui" role="dialog" aria-modal="true" aria-label="O
   <div class="o-tabs" role="tablist" aria-label="Management tabs"></div><div class="o-body" id="own-body"></div>
   <div class="o-foot"><span id="own-foot"></span></div></div></div>`);
 stageEl.append(hudEl, modal, mk('<div id="own-toast" role="status" aria-live="polite"></div>'));
-const TABS = [['ops', 'Live Actions'], ['adm', 'Admissions & Fees'], ['staff', 'Staff'], ['social', 'Social Media'], ['sup', 'Supplies'], ['fin', 'Finance Ledger'], ['exam', 'Exams & Terms'], ['grow', 'Expansion'], ['fac', 'Campus'], ['sched', 'Schedule'], ['tt', 'Class Life'], ['snack', 'Snack Cards & Crates'], ['pass', 'Pick-Up Passes']];
+const TABS = [['ops', 'Live Actions'], ['adm', 'Admissions & Fees'], ['staff', 'Staff'], ['social', 'Social Media'], ['sup', 'Supplies'], ['fin', 'Finance Ledger'], ['exam', 'Exams & Terms'], ['asmt', 'Assessments & Reports'], ['grow', 'Expansion'], ['fac', 'Campus'], ['sched', 'Schedule'], ['tt', 'Class Life'], ['snack', 'Snack Cards & Crates'], ['pass', 'Pick-Up Passes']];
 const tabsEl = modal.querySelector('.o-tabs'), bodyEl = modal.querySelector('#own-body');
 tabsEl.innerHTML = TABS.map(([id, nm]) => `<button type="button" role="tab" class="o-tab" data-act="tab" data-v="${id}">${nm}</button>`).join('');
 
@@ -6295,7 +6322,7 @@ function renderOwner(){
   tabsEl.querySelectorAll('.o-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.v === OWN.tab)));
   if (modal.classList.contains('open')){
     const top = bodyEl.scrollTop, same = bodyEl.dataset.tab === OWN.tab;
-    bodyEl.innerHTML = { ops:viewOps, adm:viewAdm, staff:viewStaff, social:viewSocial, sup:viewSup, fin:viewFin, exam:viewExam, grow:viewGrow, fac:viewFac, sched:viewSched, tt:viewTT, snack:viewSnack, pass:viewPass, board:viewBoard }[OWN.tab](); bodyEl.dataset.tab = OWN.tab; bodyEl.scrollTop = same ? top : 0;
+    bodyEl.innerHTML = { ops:viewOps, adm:viewAdm, staff:viewStaff, social:viewSocial, sup:viewSup, fin:viewFin, exam:viewExam, asmt:viewAsmt, grow:viewGrow, fac:viewFac, sched:viewSched, tt:viewTT, snack:viewSnack, pass:viewPass, board:viewBoard }[OWN.tab](); bodyEl.dataset.tab = OWN.tab; bodyEl.scrollTop = same ? top : 0;
   }
   modal.querySelector('#own-sub').textContent = dateFull() + ' · Cash ' + money(OWN.cash);
   modal.querySelector('#own-foot').textContent = OWN.kids.length + ' children · ' + teachers().length + ' teacher' + (teachers().length === 1 ? '' : 's') + ' · ' + OWN.staff.filter(isRec).length + ' reception/nanny · Reputation ' + OWN.rep;
@@ -8829,7 +8856,15 @@ function classRoll(){
 }
 /* joint British-Spanish curriculum: every exam result also carries a mark for each subject */
 const SUBJ_PRE = [['British Phonics & Literacy','b'], ['Spanish Immersion & Songs','e'], ['Early Numeracy & Shapes','b'], ['Creative Arts & Movement','b'], ['World & Etiquette','b']];
-const SUBJ_PRI = [['English Language & Literature','b'], ['Spanish Language & Culture','e'], ['Mathematics','b'], ['Integrated Science','b'], ['ICT & Digital Literacy','b'], ['Global Humanities & Ghanaian Heritage','b'], ['PE / Music / Arts','b']];
+/* UK–Spanish curriculum by Key Stage. Entry: [subject, 'b' British / 'e' Spanish, first year, last year, optional] */
+const SUBJ_KS = {
+  ks1:{ name:'Years 1–2 · Key Stage 1', es:'Infantil 5 años – 1º de Primaria', ages:'5–7', list:[['English: Phonics','b'], ['English: Reading','b'], ['English: Writing','b'], ['Mathematics','b'], ['Science','b'], ['Lengua Castellana y Literatura','e'], ['Conocimiento del Medio / Sociales','e'], ['Computing / ICT','b'], ['Art & Design','b'], ['Design & Technology','b'], ['Music','b'], ['PE','b'], ['PSHE / Valores','b']] },
+  ks2:{ name:'Years 3–6 · Key Stage 2', es:'2º a 5º de Primaria', ages:'7–11', list:[['English','b'], ['Mathematics','b'], ['Science','b'], ['Lengua Castellana y Literatura','e'], ['Ciencias Sociales','e'], ['World & British History','b'], ['Geography','b'], ['Modern Foreign Language (French or German)','b',4,6], ['Computing','b'], ['Art & Design','b'], ['Design & Technology','b'], ['Music','b'], ['PE','b'], ['PSHE / Citizenship & Valores Éticos','b']] },
+  ks3:{ name:'Years 7–9 · Key Stage 3', es:'6º de Primaria – 2º de ESO', ages:'11–14', list:[['English Language & Literature','b'], ['Mathematics','b'], ['Science','b',7,7], ['Biology','b',8,9], ['Chemistry','b',8,9], ['Physics','b',8,9], ['Lengua Castellana y Literatura','e'], ['Geografía e Historia','e'], ['MFL 1 (French / German)','b'], ['MFL 2 / Classics (optional Latin or second language)','b',8,9,true], ['History','b'], ['Geography','b'], ['Religious Studies / Ethics (Religión / Valores Éticos)','e'], ['Computer Science / ICT','b'], ['Art & Design','b'], ['Drama / Theatre','b'], ['Music','b'], ['D&T (Food Tech, Product Design, Graphics)','b'], ['PE','b'], ['PSHE / Citizenship','b']] },
+};
+const SUBJ_PRI = SUBJ_KS.ks2.list;
+const stageOfOrd = o => o <= 0 ? 'eyfs' : o <= 2 ? 'ks1' : o <= 6 ? 'ks2' : 'ks3';
+const subjectsFor = (o, optIn) => stageOfOrd(o) === 'eyfs' ? SUBJ_PRE : SUBJ_KS[stageOfOrd(o)].list.filter(q => (q[2] == null || o >= q[2]) && (q[3] == null || o <= q[3]) && (!q[4] || optIn));
 {
   const _se = sitExam;
   sitExam = function(ex){
@@ -8837,17 +8872,20 @@ const SUBJ_PRI = [['English Language & Literature','b'], ['Spanish Language & Cu
     const r = EXAMS.results[EXAMS.results.length - 1]; if (EXAMS.results.length === n0 || !r || r.id !== ex.id) return;
     r.scores.forEach(x => {
       const g = gradeLevelOf(x.n); x.gr = g.n; x.go = g.ord; x.st = streamOf(x.n);
-      x.sj = {}; (wingOf(x.n) === 'pre' ? SUBJ_PRE : SUBJ_PRI).forEach(([nm, k]) => { x.sj[nm] = clampN(Math.round(x[k] + rnd(-4, 4)), 5, 100); });
+      const pp = pupilOf(x.n); if (pp.opt2 == null) pp.opt2 = Math.random() < 0.5;   // MFL 2 / Classics is optional
+      x.sj = {}; subjectsFor(g.ord, pp.opt2).forEach(([nm, k]) => { x.sj[nm] = clampN(Math.round(x[k] + rnd(-4, 4)), 5, 100); });
     });
   };
 }
 { const _ec = examChip; examChip = a => _ec(a) + `<span class="o-chip" style="background:${streamBy(streamFor(examOf(a).pct)).bg};color:${streamBy(streamFor(examOf(a).pct)).col}">${streamBy(streamFor(examOf(a).pct)).icon} Would join <b>${streamBy(streamFor(examOf(a).pct)).n}</b></span>`; }
 
-const curriculumHtml = () => `<p class="o-note"><b>Preschool (EYFS + Spanish):</b> ${SUBJ_PRE.map(x => x[0]).join(', ')}.</p><p class="o-note"><b>Primary+ (British National + Spanish Dual-Language):</b> ${SUBJ_PRI.map(x => x[0]).join(', ')}.</p><p class="o-note">These subjects are taught across the schedule and tested in the 2 Trial Exams and the 1 Main End-of-Term Exam each term.</p>`;
+const curriculumHtml = () => `<p class="o-note"><b>Reception (EYFS + Spanish):</b> ${SUBJ_PRE.map(x => x[0]).join(', ')}.</p>${Object.values(SUBJ_KS).map(k => `<p class="o-note"><b>${k.name} / ${k.es} (ages ${k.ages}):</b> ${k.list.map(q => q[0] + (q[2] != null ? ' (Year' + (q[2] === q[3] ? ' ' + q[2] : 's ' + q[2] + '–' + q[3]) + (q[4] ? ', optional' : '') + ')' : '')).join(', ')}.</p>`).join('')}<p class="o-note">Spanish-curriculum subjects are marked from the Spanish exam score and British subjects from the British score. They are taught across the schedule and tested in the 2 Trial Exams and the 1 Main End-of-Term Exam each term.</p>`;
 function subjAvgHtml(r){
-  return [['Preschool', SUBJ_PRE], ['Primary+', SUBJ_PRI]].map(([lab, L]) => {
+  const groups = [['Reception', SUBJ_PRE]].concat(Object.values(SUBJ_KS).map(k => [k.name.split(' · ')[1], k.list]));
+  return groups.map(([lab, L]) => {
     const sc = r.scores.filter(x => x.sj && L.some(q => q[0] in x.sj)); if (!sc.length) return '';
-    return `<p class="o-note"><b>${lab} subject averages:</b> ${L.map(q => q[0] + ' ' + Math.round(sc.reduce((t, x) => t + x.sj[q[0]], 0) / sc.length) + '%').join(', ')}</p>`;
+    const rows = L.map(q => { const v = sc.filter(x => q[0] in x.sj); return v.length ? q[0] + ' ' + Math.round(v.reduce((t, x) => t + x.sj[q[0]], 0) / v.length) + '%' : null; }).filter(Boolean);
+    return `<p class="o-note"><b>${lab} subject averages:</b> ${rows.join(', ')}</p>`;
   }).join('');
 }
 const streamKey = () => `<div class="o-chips">${STREAMS.map(s => `<span class="o-chip" style="background:${s.bg};color:${s.col}">${s.icon} <b>${s.n}</b> ${s.band}</span>`).join('')}</div>`;
@@ -8874,6 +8912,280 @@ function streamSection(){
   </section>`;
 }
 { const _ve = viewExam; viewExam = function(){ return _ve() + streamSection(); }; }
+
+/* ======================================================================
+   PUPIL CHARACTER · CLASS LEADER OF THE MONTH · CLASS PREFECT ELECTIONS (Mesa Electoral) · STRIPPED OF BADGE
+   ====================================================================== */
+Object.assign(OWN, { pref:{ monthKey:'', honours:[], rooms:{}, elTerm:'', council:false, log:[] } });
+const MANIFESTOS = [
+  { id:'study',    n:'Study Group Buff',   d:'+3% study speed for the whole class' },
+  { id:'clean',    n:'Cleanliness Boost',  d:'a tidier class: discipline creeps up faster' },
+  { id:'homework', n:'Homework Reduction', d:'less pressure: class stress eases each day' },
+];
+const manifestoBy = id => MANIFESTOS.find(m => m.id === id);
+/* each pupil's hidden character stats, rolled once and then moved day by day */
+function chrOf(n){
+  const p = pupilOf(n); if (p.chr) return p.chr;
+  const ab = p.ab || 0, r = () => rnd(-1, 1), roll = Math.random();
+  const traits = roll < 0.06 ? ['Bully'] : roll < 0.14 ? ['Selfish'] : [];
+  const bad = traits.length > 0;
+  return p.chr = {
+    disc:clampN(Math.round(82 + ab * 0.5 + r() * 14 - (bad ? 12 : 0)), 35, 100), civic:clampN(Math.round((bad ? 52 : 76) + r() * 16), 25, 100),
+    help:bad ? Math.round(rnd(-6, 0)) : Math.round(rnd(1, 9)), traits, cha:Math.round(rnd(20, 95)), pop:Math.round(rnd(20, 95)), spk:Math.round(rnd(20, 95)),
+    rel:Math.round(rnd(42, 96)), sr:Math.round(rnd(8, 55)), dem:0, tardy:0, uni:Math.random() < 0.7 ? 100 : Math.round(rnd(82, 99)), morale:70,
+    manifesto:Math.random() < 0.85 ? pickOne(MANIFESTOS).id : null,
+  };
+}
+function acadOf(n){ const p = pupilOf(n), h = p.hist || []; return h.length ? h[h.length - 1].s : clampN(Math.round(56 + (p.ab || 0) + (p.days ? (p.lrn / p.days / EXP_RATE - 1) * 34 : 0)), 5, 100); }
+const classmatesOf = n => OWN.kids.filter(k => roomKeyOf(k) === roomKeyOf(n));
+function classRankOf(n){ const cm = classmatesOf(n).slice().sort((a, b) => acadOf(b) - acadOf(a)), i = cm.indexOf(n); return { i, size:cm.length, top:i < Math.max(1, Math.ceil(cm.length * 0.15)) }; }
+const prefRoom = key => (OWN.pref.rooms[key] = OWN.pref.rooms[key] || { prefect:null, deputy:null, policy:null, since:'' });
+const activeHonour = n => OWN.pref.honours.find(h => h.n === n && dateKey() < h.until);
+function prefLog(t){ OWN.pref.log.unshift({ d:labelOf(dateKey()), t }); OWN.pref.log.length = Math.min(OWN.pref.log.length, 14); }
+function prefMail(from, text, mood){ try { pmPush({ from, when:'billing', mood:mood || 'good', text, time:fmtTime(clockMin()) }); pmBadge(true); } catch (e) { /* mail is optional */ } OWN.notes.push(text); }
+
+/* ---- 1. Class Leader of the Month (appointed by criteria) ---- */
+function honourPick(room){
+  return room.filter(n => {
+    const c = chrOf(n);
+    return classRankOf(n).top && acadOf(n) >= 80 && c.disc >= 85 && c.tardy === 0 && c.uni >= 100 && c.civic >= 70 && c.help > 0 && !c.traits.some(t => t === 'Bully' || t === 'Selfish');
+  }).sort((a, b) => chrOf(a).sr - chrOf(b).sr)[0] || null;   // tie-breaker: lowest stress / rebelliousness
+}
+function awardHonours(){
+  const d = clockDate(), until = keyOf(new Date(d.getFullYear(), d.getMonth() + 1, 1, 12)), rooms = {};
+  OWN.kids.forEach(n => { (rooms[roomKeyOf(n)] = rooms[roomKeyOf(n)] || []).push(n); });
+  OWN.pref.honours = OWN.pref.honours.filter(h => dateKey() < h.until && OWN.kids.includes(h.n));
+  const won = [];
+  for (const k of Object.keys(rooms)){
+    const w = honourPick(rooms[k]); if (!w) continue;
+    const c = chrOf(w), pet = c.cha < 40; if (pet) c.morale = clampN(c.morale - 5, 0, 100);
+    OWN.pref.honours.push({ n:w, room:k, from:dateKey(), until, pet });
+    won.push(w + ' (' + roomLabel(k) + ')' + (pet ? ", a Teacher's Pet morale debuff of -5% applies" : ''));
+  }
+  const txt = won.length ? 'Class Leader of the Month: ' + won.join('; ') + '. +15% Classroom Order & Focus until ' + shortOf(until) + '.' : 'Class Leader of the Month: no pupil met every leadership standard this month (Academics 80+ and top 15% of class, Discipline 85+ with zero tardiness and full uniform, Civic 70+ with no Bully or Selfish trait).';
+  prefLog(txt); if (won.length) prefMail('Class Teachers · Class Leader of the Month', txt, 'good'); else OWN.notes.push(txt);
+}
+
+/* ---- 3. Class Prefect election: the Mesa Electoral ---- */
+function runElection(){
+  const rooms = {}; OWN.kids.forEach(n => { (rooms[roomKeyOf(n)] = rooms[roomKeyOf(n)] || []).push(n); });
+  const out = [];
+  for (const k of Object.keys(rooms)){
+    const room = rooms[k], R = prefRoom(k); room.forEach(n => { chrOf(n).dem = 0; });   // demerits wipe clean each term
+    const cands = room.filter(n => { const c = chrOf(n); return acadOf(n) >= 75 && c.disc >= 80 && c.rel >= 60 && c.manifesto; });
+    const t = staffById(pupilOf(room[0]).tid), age = n => pupAge(n);
+    const oldest = room.slice().sort((a, b) => age(b) - age(a) || a.localeCompare(b))[0], youngest = room.slice().sort((a, b) => age(a) - age(b) || a.localeCompare(b))[0];
+    const panel = (t ? t.short : 'Class teacher') + ' + ' + oldest.split(' ')[0] + ' (oldest) + ' + youngest.split(' ')[0] + ' (youngest)';
+    const ranked = cands.map(n => { const c = chrOf(n); return { n, v:Math.round((c.pop * 0.4 + c.cha * 0.3 + c.spk * 0.3 + rnd(-3, 3)) * 10) / 10 }; }).sort((a, b) => b.v - a.v);
+    R.prefect = ranked[0] ? ranked[0].n : null; R.deputy = ranked[1] ? ranked[1].n : null; R.policy = R.prefect ? chrOf(R.prefect).manifesto : null; R.since = dateKey(); R.panel = panel; R.ballot = ranked.slice(0, 4);
+    if (R.prefect){ chrOf(R.prefect).morale = clampN(chrOf(R.prefect).morale + 10, 0, 100); OWN.pref.council = true; }
+    out.push(roomLabel(k) + ': ' + (R.prefect ? R.prefect + ' elected Prefect (Delegado/a)' + (R.deputy ? ', ' + R.deputy + ' Deputy (Subdelegado/a)' : '') + ' on "' + manifestoBy(R.policy).n + '"' : 'no eligible candidate stood'));
+  }
+  const txt = 'Mesa Electoral: secret ballots held in every class, run by the class teacher with the oldest and youngest pupils. ' + out.join(' · ') + '.';
+  prefLog(txt); prefMail('Mesa Electoral', txt, 'good');
+}
+
+/* ---- 4. Stripped of Badge: Class Teacher reports to the Owner ---- */
+function stripBadge(key, why){
+  const R = OWN.pref.rooms[key], n = R.prefect, c = chrOf(n), t = staffById(pupilOf(n).tid), dep = R.deputy;
+  c.sr = clampN(c.sr + 25, 0, 100); c.morale = clampN(c.morale - 20, 0, 100);
+  R.prefect = dep; R.deputy = null; R.policy = dep ? chrOf(dep).manifesto : null; if (dep) chrOf(dep).morale = clampN(chrOf(dep).morale + 5, 0, 100);
+  const txt = (t ? t.short : 'The class teacher') + ' reports to the Owner: ' + n + ' (' + roomLabel(key) + ') has been Stripped of the Prefect Badge (' + why + '). The class buff ends and ' + n.split(' ')[0] + "'s stress has spiked." + (dep ? ' Deputy ' + dep + ' is promoted to Class Prefect.' : ' There is no Deputy, so the class has no Prefect until the next election.');
+  prefLog(txt); prefMail('Class Teacher · Stripped of Badge', txt, 'warn'); toast('Stripped of Badge: ' + n);
+}
+
+/* ---- daily upkeep: character drift, monthly honours, termly election, badge checks ---- */
+function prefDay(){
+  const P = OWN.pref, d = clockDate(), mk = d.getFullYear() + '-' + (d.getMonth() + 1), tn = termNow();
+  OWN.kids.forEach(n => {
+    const p = pupilOf(n), c = chrOf(n), R = OWN.pref.rooms[roomKeyOf(n)] || {}, t = staffById(p.tid), pol = R.policy;
+    const order = (R.prefect ? 0.1 : 0) + (R.deputy ? 0.05 : 0) + (pol === 'clean' ? 0.15 : 0);
+    c.disc = clampN(c.disc + rnd(-0.7, 0.55) + order, 30, 100);
+    if (Math.random() < (100 - c.disc) / 100 * 0.12){ c.tardy++; c.disc = clampN(c.disc - 0.4, 30, 100); }
+    c.uni = Math.random() < (100 - c.disc) / 100 * 0.06 ? Math.max(60, Math.round(c.uni - rnd(1, 5))) : Math.min(100, c.uni + 2);
+    if (Math.random() < Math.max(0, 82 - c.disc) / 100 * 0.04 + c.sr / 100 * 0.004) c.dem++;
+    c.sr = clampN(c.sr + ((t ? t.stress : 30) - 40) / 200 + rnd(-0.4, 0.4) - (pol === 'homework' ? 0.35 : 0) - (R.prefect === n ? 0.1 : 0), 0, 100);
+    c.civic = clampN(c.civic + rnd(-0.3, 0.35), 20, 100); c.help = clampN(c.help + (Math.random() < 0.5 ? 0 : rnd(-0.3, 0.35)), -10, 15);
+    c.morale = clampN(c.morale + (c.morale < 70 ? 0.4 : c.morale > 80 ? -0.3 : 0), 0, 100);
+  });
+  /* leavers lose their badge; a Deputy steps up */
+  for (const k of Object.keys(P.rooms)){ const R = P.rooms[k]; if (R.deputy && !OWN.kids.includes(R.deputy)) R.deputy = null; if (R.prefect && !OWN.kids.includes(R.prefect)){ R.prefect = R.deputy; R.deputy = null; R.policy = R.prefect ? chrOf(R.prefect).manifesto : null; } }
+  for (const k of Object.keys(P.rooms)){ const R = P.rooms[k]; if (R.prefect){ const why = acadOf(R.prefect) < 75 ? 'Academics fell below 75' : chrOf(R.prefect).dem >= 2 ? '2 Disciplinary Demerits' : ''; if (why) stripBadge(k, why); } }
+  if (P.monthKey !== mk){
+    const first = !P.monthKey; P.monthKey = mk;
+    OWN.kids.forEach(n => { chrOf(n).tardy = 0; });                       // tardiness is counted per month
+    if (!first || OWN.kids.some(n => pupilOf(n).days >= 5)) awardHonours(); else P.monthKey = '';
+  }
+  if (tn.active && P.elTerm !== tn.term.id && (noon(d.getFullYear(), d.getMonth(), d.getDate()) - tn.term.start) / DAY_MS >= 7 && OWN.kids.some(n => pupilOf(n).days >= 5)){ P.elTerm = tn.term.id; runElection(); }
+}
+{ const _ed = endDay; endDay = function(){ _ed(); try { if (OWN.kids.length) prefDay(); } catch (e) { console.warn('prefDay', e); } }; }
+/* classroom effects on learning: Class Leader of the Month, Class Prefect and the manifesto policy */
+{ const _ld = learnDay; learnDay = function(f){
+  const before = {}; OWN.kids.forEach(n => { before[n] = pupilOf(n).lrn; });
+  _ld.call(this, f);
+  try { OWN.kids.forEach(n => {
+    const p = pupilOf(n), R = OWN.pref.rooms[roomKeyOf(n)] || {}, hon = activeHonour(n); let m = 0;
+    if (R.prefect) m += 0.10; if (R.policy === 'study') m += 0.03;
+    if (hon){ m += 0.15; if (hon.pet) m -= 0.05; }
+    if (m) p.lrn += (p.lrn - before[n]) * m;
+  }); } catch (e) { console.warn('prefLearn', e); }
+}; }
+
+/* ---- Owner panel section ---- */
+function prefectSection(){
+  const P = OWN.pref, tn = termNow(), roll = sf(classRoll, []);
+  const chip = (a, b) => `<span class="o-chip">${a} <b>${b}</b></span>`;
+  const honours = P.honours.filter(h => dateKey() < h.until && OWN.kids.includes(h.n));
+  const hRows = honours.map(h => { const c = chrOf(h.n); return `<div class="o-item"><div class="o-main"><b>🏅 ${h.n}</b><span>${roomLabel(h.room)} · Academics ${acadOf(h.n)} · Discipline ${Math.round(c.disc)} · Civic ${Math.round(c.civic)}</span></div><div class="o-main" style="text-align:right"><b>+15% Order &amp; Focus</b><span>until ${shortOf(h.until)}${h.pet ? " · Teacher's Pet −5% morale" : ''}</span></div></div>`; }).join('');
+  const rows = []; roll.forEach(r => STREAMS.forEach(s => { if (r[s.id].length){ const k = r.g.ord + '|' + s.id, R = P.rooms[k] || {}; rows.push({ k, R, name:gradeName(r.g.ord) + ' ' + s.n, st:s }); } }));
+  const cRows = rows.map(x => `<tr><td>${x.st.icon} ${x.name}</td><td>${x.R.prefect ? '<b>' + x.R.prefect + '</b>' : '<span>none</span>'}</td><td>${x.R.deputy || '<span>none</span>'}</td><td>${x.R.policy ? manifestoBy(x.R.policy).n : '<span>none</span>'}</td></tr>`).join('');
+  const ballots = rows.filter(x => x.R.ballot && x.R.ballot.length).slice(0, 6).map(x => `<p class="o-note"><b>${x.name}</b> · ${x.R.panel}: ${x.R.ballot.map((b, i) => (i + 1) + '. ' + b.n + ' ' + b.v).join(' · ')}</p>`).join('');
+  const pRows = OWN.kids.slice().sort((a, b) => roomKeyOf(a).localeCompare(roomKeyOf(b), undefined, { numeric:true }) || acadOf(b) - acadOf(a)).slice(0, 300).map(n => { const c = chrOf(n), rk = classRankOf(n); return `<tr><td>${n}</td><td>${roomLabel(roomKeyOf(n))}</td><td>${acadOf(n)}${rk.top ? ' ⭐' : ''}</td><td>${Math.round(c.disc)}</td><td>${Math.round(c.civic)}</td><td>${Math.round(c.help)}</td><td>${Math.round(c.sr)}</td><td>${c.tardy}</td><td>${c.dem}</td><td>${c.traits.join(', ') || '·'}</td></tr>`; }).join('');
+  const log = P.log.map(l => `<p class="o-note"><b>${l.d}</b> · ${l.t}</p>`).join('');
+  return `<section class="o-sec"><h3>Classroom Leadership <small>Class Leader · Prefect (Delegado/a) · Deputy (Subdelegado/a)</small></h3>
+    <div class="o-chips">${chip('Student Council', P.council ? 'unlocked' : 'locked until a Prefect is elected')}${chip('Next Class Leader appointment', 'start of next month')}${chip('Next election', tn.active && P.elTerm === tn.term.id ? 'next term' : 'a week into the term')}</div>
+    <p class="o-note"><b>Class Leader of the Month</b> is appointed by the class teacher, one pupil per class, from the pupils who meet every leadership standard: Academics 80+ and top 15% of the class in core subjects; Discipline 85+ with zero tardiness and 100% uniform compliance; Civic 70+ with positive Peer Helpfulness and no Bully or Selfish trait. Ties go to the lowest Stress/Rebelliousness. The Class Leader brings +15% Classroom Order &amp; Focus until the 1st of next month, with a −5% Teacher's Pet morale debuff if their Charisma is low.</p>
+    ${hRows || '<p class="o-empty">No Class Leader is appointed right now.</p>'}
+    <p class="o-note"><b>Class Prefect elections</b> need Academics 75+, Discipline 80+, Teacher Relationship 60+ and a manifesto (Study Group Buff, Cleanliness Boost or Homework Reduction). The Homeroom Teacher, the oldest pupil and the youngest pupil run the Mesa Electoral secret ballot: Votes = Popularity×0.4 + Charisma×0.3 + Speech Quality×0.3. 1st place is Class Prefect (+10% class morale and +10% study speed, unlocks Student Council policies); 2nd is Deputy Prefect (+5% backup order). A Prefect whose Academics drop below 75, or who collects 2 Disciplinary Demerits, is Stripped of the Badge and the Deputy steps up.</p>
+    ${cRows ? `<div class="o-scroll"><table><thead><tr><th>Class</th><th>Prefect</th><th>Deputy</th><th>Policy</th></tr></thead><tbody>${cRows}</tbody></table></div>` : '<p class="o-empty">No classes yet. Admit pupils first.</p>'}
+    ${ballots}${log ? '<h4 style="margin:10px 0 4px">Recent events</h4>' + log : ''}
+    ${pRows ? `<details><summary><b>Pupil character sheet</b> (Academics, Discipline, Civic, Peer Helpfulness, Stress/Rebelliousness, tardies this month, demerits, traits)</summary><div class="o-scroll"><table><thead><tr><th>Pupil</th><th>Class</th><th>Acad</th><th>Disc</th><th>Civic</th><th>Help</th><th>Str/Reb</th><th>Tardy</th><th>Dem</th><th>Traits</th></tr></thead><tbody>${pRows}</tbody></table></div></details>` : ''}
+  </section>`;
+}
+{ const _vp = viewExam; viewExam = function(){ return _vp() + prefectSection(); }; }
+
+/* ======================================================================
+   ASSESSMENTS & REPORTS: every teacher write-up goes to the Owner's Laptop inbox, tagged with the 10 assessment types
+   ====================================================================== */
+Object.assign(OWN, { asmt:{ items:[], nextId:1, f:'pending', dayN:0, diagTerm:'' } });
+const ASM_KIND = { 1:'Assessment log', 2:'Exam remark', 3:'Diagnostic note', 4:'Placement note', 5:'Assessment log', 6:'Assessment log', 7:'Portfolio feedback', 8:'Assessment log', 9:'Assessment log', 10:'Exam remark' };
+const asmBy = n => ASSESS.find(a => a.n === n);
+const firstName = n => String(n).split(' ')[0];
+const escH = x => String(x == null ? '' : x).replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[c]));
+function markOf(n, subj){
+  const last = EXAMS.results[EXAMS.results.length - 1], x = last && last.scores.find(y => y.n === n && y.sj && subj in y.sj);
+  return x ? x.sj[subj] : clampN(Math.round(acadOf(n) + rnd(-6, 6)), 5, 100);
+}
+/* the teacher's write-up is submitted to the Owner automatically */
+function submitAsm(t, key, type, ctx, subj, kids, text){
+  const A = OWN.asmt, [o, st] = key.split('|'), s = streamBy(st);
+  A.items.unshift({ id:A.nextId++, d:dateKey(), time:fmtTime(clockMin()), teacher:t ? t.name : 'Class teacher', short:t ? t.short : 'Class teacher', tid:t ? t.id : null, role:t ? t.role : 'Class Teacher',
+    key, grade:gradeName(+o), stream:s.n, icon:s.icon, type, kind:ASM_KIND[type], ctx, subj, kids:kids.slice(0, 4), text, status:'pending', fb:'', chk:false });
+  if (A.items.length > 500){ const i = A.items.map(x => x.status).lastIndexOf('signed'); A.items.splice(i >= 0 ? i : A.items.length - 1, 1); }
+}
+function asmText(type, ctx, subj, kids){
+  const m = kids.map(n => ({ n, v:markOf(n, subj) })).sort((a, b) => a.v - b.v), N = m.length, avg = Math.round(m.reduce((s, x) => s + x.v, 0) / N), ok = m.filter(x => x.v >= 60).length;
+  const hi = m[N - 1], lo = m.slice(0, Math.min(2, N)).filter(x => x !== hi), L = lo.length ? lo.map(x => firstName(x.n) + ' (' + x.v + '%)').join(' and ') : 'the rest of the class', H = firstName(hi.n) + ' (' + hi.v + '%)';
+  const task = pickOne(['planned a class market-stall budget', 'designed a layout for the school garden', 'wrote to a local business with a real request', 'surveyed families about a favourite school lunch']);
+  switch (type){
+    case 1: return `${ctx} in ${subj}. Exit-ticket check: ${ok} of ${N} pupils secured today's objective (class average ${avg}%). ${H} worked independently and extended the task. ${L} needed a re-teach, so tomorrow opens with a five-minute recap in small groups before we move on.`;
+    case 3: return `Diagnostic baseline in ${subj}. Class starting average ${avg}%. Gaps found: ${L} are below the expected starting point; ${H} is ready for extension. Groupings and starter tasks for the next two weeks are planned from these results.`;
+    case 5: return `${ctx} in ${subj} (authentic task): pupils ${task}. Average rubric score ${avg}%. ${H} showed the strongest real-world reasoning; ${L} need help turning ideas into steps. Photos of the work are filed in the project folder.`;
+    case 6: return `${ctx} in ${subj} (performance-based): pupils carried out the practical or presentation while I observed against the checklist. ${ok} of ${N} met every criterion (class average ${avg}%). ${H} was clear and confident; ${L} need to rehearse the sequence and speak up. Safety and teamwork were good.`;
+    case 7: return `Portfolio feedback in ${subj}. I reviewed this fortnight's collection of work. ${H} shows clear growth since the last review. ${L} have too few finished pieces; the target is two new entries before the next review. Class portfolio average ${avg}%.`;
+    case 8: return `${ctx} in ${subj} (peer assessment): pupils swapped work in pairs and gave "two stars and a wish" feedback against the success criteria. The comments were kind and specific; ${H} gave the most useful feedback. ${L} needed prompts, so sentence starters go on the tables.`;
+    case 9: return `${ctx} in ${subj} (self-assessment): pupils rated their own work against the criteria and wrote one target each. ${ok} of ${N} judged themselves accurately compared with my marking (class average ${avg}%). ${L} were too hard on themselves; ${H} set an ambitious target.`;
+  }
+  return '';
+}
+function asmtDay(){
+  assignPupils();
+  const A = OWN.asmt, d = clockDate(), fri = d.getDay() === 5, tn = termNow(), rooms = {}; A.dayN++;
+  OWN.kids.forEach(n => { (rooms[roomKeyOf(n)] = rooms[roomKeyOf(n)] || []).push(n); });
+  let made = 0; const before = A.items.length, newTerm = tn.active && A.diagTerm !== tn.term.id;
+  for (const key of Object.keys(rooms)){
+    const kids = rooms[key], t = staffById(pupilOf(kids[0]).tid), ord = +key.split('|')[0], subs = subjectsFor(ord, true).map(q => q[0]);
+    if (!subs.length) continue;
+    const hash = key.split('').reduce((a, c) => a + c.charCodeAt(0), 0), subj = () => subs[(A.dayN + hash + Math.floor(Math.random() * 3)) % subs.length];
+    const sub = subj(), r = Math.random();
+    if (newTerm){ submitAsm(t, key, 3, 'Term-start check', sub, kids, asmText(3, 'Term-start check', sub, kids)); continue; }
+    const type = r < 0.7 ? 1 : r < 0.8 ? 8 : r < 0.9 ? 9 : 3;
+    submitAsm(t, key, type, 'Lesson', sub, kids, asmText(type, 'Lesson', sub, kids));
+    if (fri){
+      const s2 = subj(), sci = /Science|Biology|Chemistry|Physics|Conocimiento|Design|D&T/.test(s2), ty = sci && ord >= 2 ? 6 : pickOne([5, 7, 5, 6]);
+      submitAsm(t, key, ty, sci && ty === 6 ? 'Lab' : 'Project', s2, kids, asmText(ty, sci && ty === 6 ? 'Lab' : 'Project', s2, kids));
+    }
+  }
+  if (newTerm) A.diagTerm = tn.term.id;
+  /* teachers answer the Owner's "add more detail" requests a day later */
+  A.items.filter(x => x.status === 'feedback' && x.fbDay && x.fbDay < dateKey() && !x.rev).forEach(x => { x.rev = true; x.status = 'pending'; x.chk = false; x.text += `\n\nTeacher's reply to the Owner's feedback (${shortOf(dateKey())}): thank you. I have added next steps for each tagged pupil, set a date to re-check them, and shared the update with the families where needed.`; });
+  /* administrators pre-check the queue so the Owner can sign off faster */
+  const adm = OWN.staff.filter(s => s.type === 'admin');
+  adm.forEach(a => { A.items.filter(x => x.status === 'pending' && !x.chk).slice(-6).forEach(x => { x.chk = true; x.chkBy = a.short; }); });
+  /* sign-off backlog stresses teachers */
+  const old = keyOf(addDays(d, -5)); OWN.staff.filter(s => s.type === 'teacher').forEach(t => { const c = A.items.filter(x => x.tid === t.id && x.status === 'pending' && x.d <= old).length; if (c >= 5){ t.stress = Math.min(99, t.stress + 1); if (fri) OWN.notes.push(t.short + ' has ' + c + ' assessment reports waiting for your sign-off (Assessments & Reports tab).'); } });
+  made = A.items.length - before; if (made) OWN.notes.push('Teachers submitted ' + made + ' assessment report' + (made === 1 ? '' : 's') + ' to your Assessments & Reports inbox.');
+}
+{ const _ea = endDay; endDay = function(){ _ea(); try { if (OWN.kids.length) asmtDay(); } catch (e) { console.warn('asmtDay', e); } }; }
+
+/* Trial and Main exams: each class teacher's written remarks go straight to the Owner */
+function examRemarks(ex, r){
+  const by = {}; r.scores.forEach(x => { if (x.go == null) return; (by[x.go + '|' + x.st] = by[x.go + '|' + x.st] || []).push(x); });
+  for (const key of Object.keys(by)){
+    const sc = by[key], t = staffById(sc[0].tid), N = sc.length, avg = Math.round(sc.reduce((a, x) => a + x.s, 0) / N), kids = sc.map(x => x.n);
+    const subj = {}; sc.forEach(x => Object.entries(x.sj || {}).forEach(([k, v]) => { (subj[k] = subj[k] || []).push(v); }));
+    const rows = Object.entries(subj).map(([k, v]) => [k, Math.round(v.reduce((a, b) => a + b, 0) / v.length)]).sort((a, b) => b[1] - a[1]), best = rows[0], worst = rows[rows.length - 1];
+    const ord = sc.slice().sort((a, b) => a.s - b.s), hi = ord[N - 1], lo = ord.slice(0, Math.min(3, N)).filter(x => x !== hi);
+    const remarks = `Pupil remarks: ${firstName(hi.n)} (${hi.s}%) ${hi.s >= 70 ? 'is excellent and ready for extension' : hi.s >= 50 ? 'is working steadily' : 'needs urgent small-group support and a call home'}` + (lo.length ? '; ' + lo.map(x => `${firstName(x.n)} (${x.s}%) needs ${x.s < 50 ? 'urgent small-group support and a call home' : 'targeted practice'}`).join('; ') : '') + '.';
+    const subjLine = best ? ` Strongest subject: ${best[0]} (${best[1]}%). Weakest: ${worst[0]} (${worst[1]}%).` : '';
+    submitAsm(t, key, 2, ex.name, worst ? worst[0] : 'All subjects', kids, `${ex.name} (summative): the class averaged ${avg}% against a school average of ${r.avg}%.${subjLine} ${remarks}`);
+    if (ex.kind === 'main'){
+      submitAsm(t, key, 10, ex.name, 'All subjects', kids, `${ex.name} (standardized): every stream sat the same paper under identical conditions and the same marking scheme, so the results compare fairly across Aura, Vibe and Glow-Up. This class scored ${avg}% (school average ${r.avg}%). ${remarks}`);
+      submitAsm(t, key, 7, 'Term portfolio review', 'All subjects', kids, `Portfolio feedback at the end of term. I reviewed each pupil's collected work against their exam result. ${firstName(hi.n)}'s portfolio shows the clearest growth across the term; ${lo.length ? lo.map(x => firstName(x.n)).join(' and ') : 'The rest of the class'} need more finished pieces next term. Portfolios go home with the report.`);
+      submitAsm(t, key, 9, 'Exam reflection', 'All subjects', kids, `Self-assessment after the Main Exam: pupils filled in an exam-reflection sheet, naming one thing they did well and one target for next term. Most targets matched the marking (class average ${avg}%). ${lo.length ? lo.map(x => firstName(x.n)).join(' and ') : 'The rest of the class'} need help choosing realistic targets.`);
+    }
+    if (ex.n === 1) submitAsm(t, key, 3, ex.name, worst ? worst[0] : 'All subjects', kids, `Diagnostic use of ${ex.name}: the early-term check shows where this class starts (average ${avg}%).${subjLine} Groups for the next three weeks are set from these results; ${lo.length ? lo.map(x => firstName(x.n)).join(', ') : 'No one'} start on the support group.`);
+  }
+  OWN.notes.push('Teachers submitted their ' + ex.name + ' remarks to your Assessments & Reports inbox.');
+}
+{ const _sx = sitExam; sitExam = function(ex){
+  const n0 = EXAMS.results.length; _sx(ex);
+  try { const r = EXAMS.results[EXAMS.results.length - 1]; if (EXAMS.results.length !== n0 && r && r.id === ex.id) examRemarks(ex, r); } catch (e) { console.warn('examRemarks', e); }
+}; }
+/* a new pupil's placement note */
+{ const _pa = ACT.approve; ACT.approve = function(id){
+  const a = OWN.applicants.find(x => x.id == id), n0 = OWN.kids.length; _pa.call(ACT, id);
+  try { if (a && OWN.kids.length > n0 && OWN.kids.includes(a.child)){
+    assignPupils(); const p = pupilOf(a.child), key = roomKeyOf(a.child), t = staffById(p.tid), g = gradeLevelOf(a.child), s = streamBy(streamOf(a.child));
+    submitAsm(t, key, 4, 'Admission', 'Entrance exam', [a.child], `Placement note: ${a.child} scored ${p.ent != null ? p.ent : '?'}% in the entrance exam, which places them in ${g.n} ${s.n}. I have checked the result against the stream bands, set their seat and desk, and noted their starting level so the first diagnostic can be targeted.`);
+  } } catch (e) { console.warn('placement note', e); }
+}; }
+
+/* ---- Owner sign-off and feedback ---- */
+const asmFind = id => OWN.asmt.items.find(x => x.id == id);
+const FB_TEXT = { praise:'Well done. Thank you for the clear write-up.', detail:'Please add more detail and next steps, then resubmit.', parents:'Please follow up with the family and report back to me.' };
+function asmEase(x, d){ const t = staffById(x.tid); if (t) t.stress = clampN(t.stress + d, 0, 100); }
+ACT.asmtfilter = v => { OWN.asmt.f = v; };
+ACT.asmtsign = id => { const x = asmFind(id); if (x && x.status !== 'signed'){ x.status = 'signed'; x.signedOn = labelOf(dateKey()); asmEase(x, -1); } };
+ACT.asmtall = () => { let n = 0; OWN.asmt.items.forEach(x => { if (x.status === 'pending' && x.chk){ x.status = 'signed'; x.signedOn = labelOf(dateKey()); asmEase(x, -1); n++; } }); toast(n ? n + ' pre-checked reports signed off' : 'No pre-checked reports to sign (hire an administrator to pre-check the queue).'); };
+ACT.asmtfb = v => {
+  const [id, kind] = String(v).split(':'), x = asmFind(id); if (!x) return;
+  let txt = FB_TEXT[kind];
+  if (kind === 'custom'){ try { txt = (window.prompt('Your feedback to ' + x.short + ':', '') || '').trim(); } catch (e) { txt = ''; } if (!txt) return; }
+  x.fb = txt.slice(0, 400); x.fbOn = labelOf(dateKey());
+  if (kind === 'praise'){ x.status = 'signed'; x.signedOn = labelOf(dateKey()); asmEase(x, -2); }
+  else { x.status = 'feedback'; x.fbDay = dateKey(); x.rev = false; asmEase(x, kind === 'detail' ? 1 : 0); }
+};
+function viewAsmt(){
+  const A = OWN.asmt, it = A.items, cnt = s => it.filter(x => x.status === s).length, f = A.f || 'pending';
+  const list = it.filter(x => f === 'all' ? true : /^T\d+$/.test(f) ? x.type === +f.slice(1) : x.status === f);
+  const fb = (v, nm) => `<button type="button" class="o-b ${f === v ? 'g' : ''}" data-act="asmtfilter" data-v="${v}">${nm}</button>`;
+  const typeBtns = ASSESS.map(a => `<button type="button" class="o-b ${f === 'T' + a.n ? 'g' : ''}" style="border-left:4px solid ${a.c}" data-act="asmtfilter" data-v="T${a.n}" title="${escH(a.d)}">${a.n}. ${a.nm} <small>${it.filter(x => x.type === a.n).length}</small></button>`).join(' ');
+  const rows = list.slice(0, 40).map(x => { const a = asmBy(x.type);
+    return `<div class="o-item col" style="border-left:5px solid ${a.c}"><div class="o-main"><b>${x.kind} · Type ${a.n}: ${a.nm}</b><span>#${x.id} · ${shortOf(x.d)} ${x.time} · ${escH(x.teacher)} (${escH(x.role)}) · ${x.icon} ${x.grade} ${x.stream} · ${escH(x.subj)} · ${escH(x.ctx)}${x.chk ? ' · ✔ pre-checked by ' + escH(x.chkBy) : ''}</span>
+      <span>Pupils: ${x.kids.map(escH).join(', ')}${x.kids.length < 1 ? '·' : ''}</span>
+      <p class="o-note" style="white-space:pre-wrap">${escH(x.text)}</p>${x.fb ? `<p class="o-note"><b>Your feedback (${x.fbOn}):</b> ${escH(x.fb)}</p>` : ''}</div>
+      <div class="o-btns">${x.status === 'signed' ? `<span class="o-ok">Signed off ${x.signedOn}</span>` : `<button type="button" class="o-b g" data-act="asmtsign" data-v="${x.id}">Sign off</button><button type="button" class="o-b" data-act="asmtfb" data-v="${x.id}:praise">Sign + praise</button><button type="button" class="o-b" data-act="asmtfb" data-v="${x.id}:detail">Needs more detail</button><button type="button" class="o-b" data-act="asmtfb" data-v="${x.id}:parents">Call the family</button><button type="button" class="o-b" data-act="asmtfb" data-v="${x.id}:custom">Write feedback…</button>`}${x.status === 'feedback' ? '<span>Awaiting the teacher</span>' : ''}</div></div>`; }).join('');
+  return `<section class="o-sec"><h3>Assessments &amp; Reports <small>Inbox · sign-off · feedback</small></h3>
+    <div class="o-chips"><span class="o-chip">Awaiting sign-off <b>${cnt('pending')}</b></span><span class="o-chip">Feedback sent <b>${cnt('feedback')}</b></span><span class="o-chip">Signed off <b>${cnt('signed')}</b></span><span class="o-chip">Administrators <b>${OWN.staff.filter(s => s.type === 'admin').length}</b></span></div>
+    <p class="o-note">Everything a class teacher writes (assessment logs, diagnostic notes, portfolio feedback, placement notes and Trial and Main exam remarks) is submitted here automatically, in full, tagged with the pupils, grade and stream, and one of the 10 assessment types. Sign it off, send feedback, or ask for more detail. Teachers reply to feedback the next school day, and a backlog of unsigned reports stresses them. Administrators pre-check the queue for you.</p>
+    <div class="o-btns" style="justify-content:flex-start">${fb('pending', 'Awaiting sign-off')}${fb('feedback', 'Feedback sent')}${fb('signed', 'Signed off')}${fb('all', 'All')}<button type="button" class="o-b p" data-act="asmtall">Sign off all pre-checked</button></div>
+    <div class="o-btns" style="justify-content:flex-start;margin-top:6px">${typeBtns}</div>
+    <details><summary><b>Types of Classroom Assessments (1–10)</b>, the chart on every classroom wall</summary>${ASSESS.map(a => `<p class="o-note"><b style="color:${a.c}">${a.n}. ${a.nm}</b>: ${a.d}</p>`).join('')}<p class="o-note">Daily lessons use Formative, Peer, Self-Assessment and Diagnostic checks. Friday projects use Authentic, Portfolio and Performance-Based tasks, and science and technology labs are Performance-Based. New pupils get a Placement note. Trial exams are Summative (Trial 1 also serves as a Diagnostic), and the Main exam is Summative and Standardized, with a Portfolio review and a Self-Assessment reflection.</p></details></section>
+    <section class="o-sec">${rows || '<p class="o-empty">Nothing here yet. Reports arrive after each school day once classes are running.</p>'}${list.length > 40 ? `<p class="o-note">Showing the newest 40 of ${list.length}.</p>` : ''}</section>`;
+}
+{ const _vo = viewOps; viewOps = function(){ const n = OWN.asmt.items.filter(x => x.status === 'pending').length; return (n ? `<section class="o-sec"><p class="o-note o-warn">📥 ${n} teacher report${n === 1 ? '' : 's'} awaiting your sign-off.</p><div class="o-btns" style="justify-content:flex-start"><button type="button" class="o-b g" data-act="tab" data-v="asmt">Open Assessments &amp; Reports</button></div></section>` : '') + _vo(); }; }
+{ const _ro = renderOwner; renderOwner = function(){ _ro(); try { const b = tabsEl.querySelector('[data-v="asmt"]'), n = OWN.asmt.items.filter(x => x.status === 'pending').length; if (b) b.textContent = 'Assessments & Reports' + (n ? ' (' + n + ')' : ''); } catch (e) { /* tab label only */ } }; }
 
 /* ---------- School Board: three working officers, live reports and Owner-chaired votes ---------- */
 const BOARD_ROLES = ['Academic Director', 'Finance Auditor', 'Welfare & Standards Inspector'], BOARD_MEMBER_SEATS = [2, 5, 3];
@@ -9163,6 +9475,41 @@ function readSave(raw){
   d.kids = uniqueBy(listOf(d.kids, k => own.kids.includes(k.name)), k => k.name);
   return d;
 }
+/* ---------- the school keeps running while you are away: missed school days are played through when you come back ---------- */
+const AWAY_MIN_MS = 20 * 60 * 1000, AWAY_MAX_DAYS = 30;
+function awayCatchUp(from, live){
+  if (!from || window.__noSave || !OWN.kids.length && !OWN.staff.length) return 0;
+  const now = Date.now(); if (now - from < AWAY_MIN_MS) return 0;
+  const real = CLOCK.offset, startOf = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0), A0 = { cash:OWN.cash, rep:OWN.rep, sat:OWN.sat, kids:OWN.kids.length, staff:OWN.staff.length };
+  const days = []; for (let d = startOf(new Date(from)); d.getTime() <= now; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)){ days.push(d); }
+  const todayKey = keyOf(new Date(now)); let played = 0, schoolDays = 0;
+  try {
+    for (const D of days.slice(-AWAY_MAX_DAYS)){
+      const k = keyOf(D), isToday = k === todayKey;
+      if (isToday && live) continue;                                   // today is still in progress, the live clock handles it
+      if (SCHOOL.closedKey && SCHOOL.closedKey >= k) continue;         // that day already finished
+      const at = min => { CLOCK.offset = D.getTime() + min * 60000 - Date.now(); };
+      if (isToday && clockMin() < CLOSE_MIN) continue;                  // school has not closed yet today
+      try { at(isToday ? CLOSE_MIN + 5 : OPEN_MIN); TERMS.t = 0; tickTerms(); } catch (e) { console.warn('away terms', e); }
+      try {
+        at(CLOSE_MIN + 5);
+        if (schoolDayNow()){ endDay(); schoolDays++; }
+        EXAMS.t = 0; tickExams(); gradTick();
+        SCHOOL.closedKey = k; played++;
+      } catch (e) { console.warn('away day', k, e); }
+    }
+  } finally { CLOCK.offset = real; }
+  if (played){
+    const dc = Math.round(OWN.cash - A0.cash), txt = 'While you were away the school kept running for ' + played + ' day' + (played === 1 ? '' : 's') + ' (' + schoolDays + ' school day' + (schoolDays === 1 ? '' : 's') + '). Cash ' + (dc >= 0 ? '+' : '') + money(dc).replace(/^-/, '−') + ', reputation ' + A0.rep + ' to ' + OWN.rep + ', parent satisfaction ' + Math.round(A0.sat) + ' to ' + Math.round(OWN.sat) + ', ' + OWN.kids.length + ' pupils, ' + OWN.staff.length + ' staff.' + (OWN.asmt && OWN.asmt.items.some(x => x.status === 'pending') ? ' Teacher reports are waiting in Assessments & Reports.' : '');
+    OWN.notes.push(txt); try { pmPush({ from:'School Office · while you were away', when:'billing', mood:dc >= 0 ? 'good' : 'warn', text:txt, time:fmtTime(clockMin()) }); pmBadge(true); } catch (e) { /* mail is optional */ }
+    toast('While you were away: ' + schoolDays + ' school day' + (schoolDays === 1 ? '' : 's') + ' played through'); try { saveGame(false); renderOwner(); } catch (e) { /* optional */ }
+  }
+  return played;
+}
+{ let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else if (hiddenAt){ const h = hiddenAt; hiddenAt = 0; try { awayCatchUp(h, true); } catch (e) { console.warn('awayCatchUp', e); } } });
+}
+
 function restoreGame(raw){
   if (restoreGame.ran) return false;   // a school is only ever built once per page load
   restoreGame.ran = true;
@@ -9189,6 +9536,7 @@ function restoreGame(raw){
     EXAMS.results = listOf(EXAMS.results);
     if (isObj(d.needs)) ['energy', 'hunger', 'fun'].forEach(k => { NEEDS[k] = num(d.needs[k], NEEDS[k], 0, 100); });
     if (isObj(d.school)){ SCHOOL.closedKey = d.school.closedKey; SCHOOL.deliveredKey = d.school.deliveredKey; }
+    window.__awayFrom = num(d.at, 0, 0, 4e12);
     if (isObj(d.facDay)) FAC_DAY = hydrate({ ...FAC_DAY }, d.facDay);
     try { syncPlots(); } catch (e) { console.error(e); } try { facSync3D(); } catch (e) { console.error(e); } try { pmBadge(PM.unread > 0); } catch (e) { console.error(e); }
     try { renderOwner(); } catch (e) { console.error(e); }
@@ -9235,6 +9583,7 @@ function rawBundleDownload(gameStr, ownerStr, label){
     if (result === 'stop') throw new Error('The saved school is damaged. Tap "Try again", or start a fresh school.');
     if (result === 'reload'){ await new Promise((r) => __st.call(window, r, 6000)); throw new Error('The saved school is damaged. Tap "Try again".'); }   // the page reloads during this wait
     await __step(0, 'Saved school loaded');
+    try { awayCatchUp(window.__awayFrom, false); } catch (e) { console.warn('awayCatchUp', e); }   // play through the days the owner was away
   }
   /* leaving the page normally is not a freeze (a frozen page never gets to run this) */
   window.addEventListener('pagehide', () => { try { localStorage.removeItem('ct-guard'); } catch (e) {} });
