@@ -3344,7 +3344,8 @@ function tap(px, py){
     const bl = BLOCKS.find(q => q.g.parent && q.g.parent.visible && hit.x >= q.x && hit.x < q.x + q.w && hit.z >= q.z && hit.z < q.z + q.d);
     if (bl && !(OWN.wings[bl.wing] && OWN.wings[bl.wing].status === 'building')){
       try { assignPupils(); const key = bl.ord + '|' + bl.st, kids = OWN.kids.filter(n => roomKeyOf(n) === key), t = OWN.staff.find(x => x.type === 'teacher' && x.room === key), S = BLK_ST.find(a => a[0] === bl.st);
-        return showTip(BLK_GRADE(bl.ord) + ' ' + S[1] + ' · classroom', kids.length + ' of ' + ROOM_CAP + ' pupils · ' + (t ? 'Class teacher: ' + t.name : 'No class teacher yet. Hire one in the Staff tab.'), S[2]); } catch (e) {}
+        const here = bl.wing === 'pre' ? 0 : actors.filter(a => !a.absent && a.region === 'PRI' && !a.pwalk && isPriKid(a) && wingOf(a.name) === bl.wing && roomKeyOf(a.name) === key).length;
+        return showTip(BLK_GRADE(bl.ord) + ' ' + S[1] + ' · classroom', kids.length + ' of ' + ROOM_CAP + ' pupils' + (bl.wing === 'pre' ? '' : ' · ' + here + ' here now') + ' · ' + (t ? 'Class teacher: ' + t.name : 'No class teacher yet. Hire one in the Staff tab.'), S[2]); } catch (e) {}
     }
   }
   { /* tap a building site to cancel its construction */
@@ -3650,6 +3651,7 @@ class Actor {
 
 /* ---------- activities ---------- */
 function visit(A, sp, tp, dur, desc, snap) {
+  if (A.snapIn){ snap = true; A.snapIn = false; }   // joined after the school day began: appear already in place instead of walking in from the gate
   if (sp.by !== undefined || sp.kind) sp.by = A; A.spot = sp;
   const begin = () => {
     A.state = 'busy'; A.until = gameNow + dur; A.desc = desc; A.tp = { ...STAND, ...tp }; A.seatY = sp.seatY; A.gyO = sp.gy === undefined ? null : sp.gy; if (sp.yaw !== undefined) A.yawT = sp.yaw;
@@ -7369,13 +7371,29 @@ const isPriKid = A => !A.adult && !A.isParent && !A.isBoarder && !A.isVisitor &&
 const priPlot = A => PLOTS.find(q => q.wing === wingOf(A.name));
 const priBlock = A => BLOCKS.find(b => b.wing === wingOf(A.name) && b.ord + '|' + b.st === roomKeyOf(A.name));
 function priEnter(A){
-  const P = priPlot(A); A.abort(); setPresent(A, true); A.leaving = false; A.region = 'PRI';
-  if (P){ A.x = P.x + P.w / 2 + rnd(-1.4, 1.4); A.z = P.z + P.d + 0.7; A.path = [{ x:A.x, z:P.z + P.d - 0.5, region:'PRI' }]; }
-  A.gy = 0.045; A.yaw = Math.PI; A.state = 'going'; A.desc = 'Arriving at school';
+  /* Primary pupils arrive like everyone else: in through the main gate to Reception, where they join the queue and sign in.
+     priToClass() then walks them to their own classroom (e.g. Year 3 Aura), so each class fills one pupil at a time. */
+  A.abort(); setPresent(A, true); A.leaving = false; A.pwalk = false; A.region = 'OUT'; A.x = 4 + rnd(-0.5, 0.5); A.z = 21.9; A.gy = 0.045; A.yaw = Math.PI;
+  A.state = 'going'; A.desc = 'Arriving at school';
+  A.path = route('OUT', 'REC').concat([{ x:rnd(3.1, 5.0), z:rnd(18.5, 19.0), region:'REC' }]);
   A.arriveCb = () => { A.state = 'idle'; A.nextThink = gameNow + 0.3; };
 }
+/* after signing in at Reception: out of the gate, along the street and round the back of the compound to the pupil's own plot, then to their desk */
+function priToClass(A){
+  const P = priPlot(A); if (!P) return false;
+  const cx = P.x + P.w / 2 + rnd(-1.2, 1.2);
+  const W = [{ x:4, z:22.5, region:'STREET' }, { x:-18.5, z:22.5 }, { x:-18.5, z:11.7 }, { x:cx, z:11.7 }, { x:cx, z:P.z + P.d - 0.5, region:'PRI' }];
+  let path;
+  if (A.pwalk){   // a bell cleared the path part-way: carry on from the nearest point of the same walk
+    let j = 0, best = 1e9; W.forEach((w, i) => { const d = Math.hypot(w.x - A.x, w.z - A.z); if (d < best){ best = d; j = i; } });
+    path = W.slice(j); if (A.region === 'REC') path = route('REC', 'OUT').concat(path);
+  } else path = route(A.region, 'OUT').concat(W);
+  A.pwalk = true; A.state = 'going'; try { A.desc = 'Walking to class: ' + roomLabel(roomKeyOf(A.name)); } catch (e) { A.desc = 'Walking to class'; }
+  A.path = path; A.arriveCb = () => { A.pwalk = false; A.state = 'idle'; A.nextThink = gameNow + 0.3; };
+  return true;
+}
 function priLeave(A){
-  const P = priPlot(A); A.abort(); A.leaving = true; A.state = 'busy'; A.until = Infinity; A.desc = 'Heading home';
+  const P = priPlot(A); A.abort(); A.pwalk = false; A.leaving = true; A.state = 'busy'; A.until = Infinity; A.desc = 'Heading home';
   A.path = P ? [{ x:P.x + P.w / 2 + rnd(-1, 1), z:P.z + P.d + 0.7, region:'PRI' }] : [];
   A.detain = false; A.arriveCb = () => { A.leaving = false; setPresent(A, false); }; if (!A.path.length){ A.leaving = false; setPresent(A, false); }
 }
@@ -7387,7 +7405,7 @@ function priWander(P, wing){
 function thinkPri(A){
   if (A.leaving || A.absent){ A.nextThink = gameNow + 2; return; }
   const P = priPlot(A), wing = wingOf(A.name); if (!P){ A.nextThink = gameNow + 3; return; }
-  if (A.region !== 'PRI'){ A.abort(); A.region = 'PRI'; A.x = P.x + P.w / 2; A.z = P.z + P.d + 0.4; A.gy = 0.045; }
+  if (A.region !== 'PRI'){ A.abort(); A.pwalk = false; A.region = 'PRI'; A.x = P.x + P.w / 2; A.z = P.z + P.d + 0.4; A.gy = 0.045; }
   const b = priBlock(A), room = roomKeyOf(A.name);
   if ((mode === 'circle' || mode === 'nap' || mode === 'dropoff' || (mode === 'pickup' && A.detain)) && b){
     const idx = Math.max(0, OWN.kids.filter(n => roomKeyOf(n) === room).indexOf(A.name)), bd = b.d - 0.5, col = idx % 5, row = Math.floor(idx / 5) % 3;
@@ -7464,7 +7482,7 @@ function tickClock(){
   } else {
     if (staffTime !== SCHOOL.staffHere){
       SCHOOL.staffHere = staffTime;
-      staffList().forEach((a, i) => { if (staffTime){ if (a.absent) a.arriveAt = gameNow + i * 18; } else if (!a.absent) a.leaveAt = gameNow + i * 12; });
+      staffList().forEach((a, i) => { if (staffTime){ if (a.absent) a.arriveAt = gameNow + i * (clockMin() > OPEN_MIN + 10 ? 0.3 : 18); } else if (!a.absent) a.leaveAt = gameNow + i * 12; });
     }
     if (id !== SCHOOL.periodId) changePeriod(id, p, key);
     for (const A of actors){
@@ -9695,22 +9713,36 @@ function rqReset(){ const day = dateKey(); if (RQ.day !== day){ RQ.day = day; RQ
   _es(A);
   if (kidLike(A)){
     const T = OWN.feed && OWN.feed.today, unpaid = !!(T && T.desk && T.desk.unpaid.includes(A.name)) && !feedCleared(A.name);
-    A.chk = false; A.fee = unpaid; A.needChk = !isPriKid(A) && (unpaid || clockMin() >= OPEN_MIN + 8); A.mw = null;
+    A.chk = false; A.fee = unpaid; A.lateIn = clockMin() >= OPEN_MIN + 8; A.needChk = isPriKid(A) || unpaid || A.lateIn; A.mw = null; A.pwalk = false;   // Primary pupils always sign in at Reception first
   }
+  /* the school day is already under way (game opened mid-morning, new pupil, returning staff): go straight to class or post */
+  try {
+    const late = window.__schoolOpen && mode !== 'closed' && mode !== 'pickup' && !A.svc && !A.isOwner && !A.isParent && !A.isVisitor && !A.isBoarder && !A.isAttendant;
+    if (late && ((kidLike(A) && clockMin() >= OPEN_MIN + dropDur()) || (A.adult && clockMin() >= OPEN_MIN + 5))){
+      if (kidLike(A)){ A.needChk = false; A.chk = true; }
+      A.abort(); A.path = []; A.arriveCb = null; A.leaving = false; A.state = 'idle'; A.snapIn = true; A.nextThink = 0;
+    }
+  } catch (e) { /* optional */ }
 }; }
 function setIcon(A, ic){ if (A.cueIc === ic) return; A.cueIc = ic; if (A.el && kidLike(A)) A.el.textContent = A.name + (ic ? ' ' + ic : ''); }
 /* pupils: late / feeding-fee check queue at Reception, then orderly seating for morning work */
 function morningKid(A){
-  if (diningOn() || !kidLike(A) || isPriKid(A)) return false;   // Primary pupils register in their own classroom, not at the Preschool reception desk
+  if (diningOn() || !kidLike(A)) return false;
+  const pri = isPriKid(A);   // Primary pupils: gate -> Reception queue -> walk to their own classroom
   rqReset();
   if (A.srv){ A.srv = false; A.chk = true; RQ.list = RQ.list.filter(a => a !== A); RQ.served++; }
   if (A.needChk && !A.chk && mode !== 'pickup' && mode !== 'closed' && mode !== 'nap'){
     let i = RQ.list.indexOf(A); if (i < 0){ RQ.list.push(A); i = RQ.list.length - 1; A.rqSince = gameNow; if (A.fee) RQ.flagged++; }
     const nd = rqDesks(), taken = RQ.list.filter(a => a.srv && a !== A).map(a => a.deskIx), freeD = []; for (let j = 0; j < nd; j++) if (!taken.includes(j)) freeD.push(j);
     const pos = RQ.list.filter(a => !a.srv).indexOf(A);
-    if (pos < freeD.length){ A.srv = true; A.deskIx = freeD[pos]; visit(A, RQ_DESKS[A.deskIx], { armFwd:0.5 }, rqServeSec(), A.fee ? 'At the Reception desk: daily feeding-fee check with the receptionist' : 'At the Reception desk: signing in late with the receptionist'); return true; }
+    if (pos < freeD.length){ A.srv = true; A.deskIx = freeD[pos]; visit(A, RQ_DESKS[A.deskIx], { armFwd:0.5 }, rqServeSec(), A.fee ? 'At the Reception desk: daily feeding-fee check with the receptionist' : pri && !A.lateIn ? 'At the Reception desk: signing in for the day with the receptionist' : 'At the Reception desk: signing in late with the receptionist'); return true; }
     if (gameNow - (A.rqSince || 0) > RQ_MAXWAIT){ A.chk = true; RQ.list = RQ.list.filter(a => a !== A); RQ.served++; }   // waited long enough: off to class
-    else { visit(A, recSlot(Math.max(0, pos - freeD.length)), { armFwd:0.1 }, 2.5, 'Waiting in the Reception queue (late / feeding-fee check), place ' + (i + 1)); return true; }
+    else { visit(A, recSlot(Math.max(0, pos - freeD.length)), { armFwd:0.1 }, 2.5, 'Waiting in the Reception queue (' + (pri && !A.fee && !A.lateIn ? 'morning sign-in' : 'late / feeding-fee check') + '), place ' + (i + 1)); return true; }
+  }
+  if (pri){
+    if (A.snapIn) return false;   // the school day was already under way when they joined: thinkPri places them straight in class
+    if (A.region !== 'PRI' && mode !== 'pickup' && mode !== 'closed') return priToClass(A);
+    return false;
   }
   if (mode === 'dropoff'){
     const k = (A.kidIdx || 0) % 8; A.mw = A.mw || MORNING_WORK[(A.kidIdx || 0) % MORNING_WORK.length];
@@ -9818,7 +9850,7 @@ function viewOps(){
   const ph = !schoolDayNow() ? (isWeekendDay(clockDate()) ? 'Weekend: day pupils at home' : 'Term break') : S.p ? S.p.name : m < OPEN_MIN ? 'Before school' : 'After hours';
   const q = `<section class="o-sec"><h3>${fmtTime(m)} Campus Actions &amp; Queues <small>${ph} · updates live</small></h3>
     <div class="o-chips"><span class="o-chip">Reception queue <b>${RQ.list.length}</b></span><span class="o-chip">Checked in today <b>${RQ.served}</b></span><span class="o-chip">Fee flags <b>${RQ.flagged}</b></span><span class="o-chip">Snack Cart / lunch line <b>${S.lines}</b></span><span class="o-chip">Children seated &amp; learning <b>${S.seated}</b></span><span class="o-chip">Walking to class <b>${S.moving}</b></span></div>
-    <p class="o-note">${RQ.list.length ? '<b>Reception:</b> ' + 'at the desk: ' + RQ.list[0].name + (RQ.list[0].fee ? ' (fee pending)' : ' (late)') + (RQ.list.length > 1 ? ' · waiting: ' + RQ.list.slice(1).map(a => a.name + (a.fee ? ' (fee pending)' : '')).join(', ') : '') : 'No one waiting at Reception. Late arrivals and unpaid-feeding-fee pupils line up here for a quick check.'}</p>
+    <p class="o-note">${RQ.list.length ? '<b>Reception:</b> ' + 'at the desk: ' + RQ.list[0].name + (RQ.list[0].fee ? ' (fee pending)' : ' (late)') + (RQ.list.length > 1 ? ' · waiting: ' + RQ.list.slice(1).map(a => a.name + (a.fee ? ' (fee pending)' : '')).join(', ') : '') : 'No one waiting at Reception. Primary pupils sign in here on arrival, then walk to their own class; late arrivals and unpaid-feeding-fee pupils are checked here too.'}</p>
     <div class="o-btns" style="justify-content:flex-start"><button type="button" class="o-b g" data-act="rqclear" ${RQ.list.length ? '' : 'disabled'}>Clear the queue</button><button type="button" class="o-b" data-act="opsgo" data-v="staff">Staff tab</button><button type="button" class="o-b" data-act="opsgo" data-v="snack">Snack Cards</button></div></section>`;
   const rooms = `<section class="o-sec"><h3>Classrooms <small>${S.live} in lesson · ${S.full} full · ${S.wait} waiting for a teacher</small></h3>${S.rows.filter(r => r.n || r.t).map(r => `<div class="o-item"><div class="o-main"><b>${gradeName(r.o)} <span style="color:${r.sm.col}">${r.sm.icon} ${r.sm.n}</span></b><span>${r.n}/${ROOM_CAP} pupils · ${r.t ? 'Teacher: ' + r.t.name : 'no teacher'}</span><div class="o-chips">${roomBadge(r.k, r.n, r.t)}</div></div><div class="o-btns">${r.wait ? '<button type="button" class="o-b p" data-act="opsgo" data-v="staff">Hire teacher</button>' : r.full ? '<button type="button" class="o-b" data-act="opsgo" data-v="adm">Admissions</button>' : ''}</div></div>`).join('') || '<p class="o-empty">No classrooms in use yet.</p>'}</section>`;
   const mart = facOpen('mart') ? 'Campus Mart: stocked, opens for break' : 'Campus Mart: not built yet', kit = facOpen('kitchen') ? (cookOn() ? 'Canteen &amp; cafeteria: cook on morning prep' : 'Canteen: hire a cook') : 'Canteen: not built yet';
