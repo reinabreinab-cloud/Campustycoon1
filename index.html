@@ -3689,7 +3689,7 @@ function think(A) {
   const naps = actors.filter((a) => a.spot && spots.mat.includes(a.spot)).length, mat = spots.mat[k];
   const opts = [];
   const add = (w, fn) => opts.push([w, fn]);
-  add(2, () => { const r = mode === 'play' ? 'YARD' : pickOne(['PLAY', 'PLAY', 'REC']), p = pickOne(WANDER[r]); visit(A, { x: p[0] + rnd(-.3, .3), z: p[1] + rnd(-.3, .3), region: r }, {}, rnd(3, 6), r === 'YARD' ? 'Running around outside' : 'Wandering and looking around'); });
+  add(2, () => { const r = mode === 'play' ? 'YARD' : 'PLAY', p = pickOne(WANDER[r]); visit(A, { x: p[0] + rnd(-.3, .3), z: p[1] + rnd(-.3, .3), region: r }, {}, rnd(3, 6), r === 'YARD' ? 'Running around outside' : 'Wandering and looking around'); });
   if (mode !== 'play' && free(spots.cubby).length) add(1.5, () => visit(A, pickOne(free(spots.cubby)), { armFwd: 0.9 }, rnd(8, 14), 'Looking in the cubbies'));
   if (mode !== 'play' && free(spots.cushion).length) add(1.5, () => visit(A, pickOne(free(spots.cushion)), { sit: 1, knee: 0.35, armFwd: 0.7, armWave: 0.15 }, rnd(10, 18), 'Playing with blocks on the rug'));
   if (mode === 'play' && free(spots.sand).length) add(2, () => visit(A, pickOne(free(spots.sand)), { sit: 1, knee: 0.3, armFwd: 0.9, armWave: 0.4 }, rnd(12, 20), 'Digging in the sandbox'));
@@ -3724,7 +3724,10 @@ function thinkTeacher(A) {
     const q = P[stopI++ % 2]; return visit(A, { x:q.x, z:q.z, yaw:q.yaw, region:q.r }, { armFwd:0.2 }, rnd(6, 10), q.d);
   }
   let s, arm = 0;
-  if (A.isReception && (mode === 'dropoff' || mode === 'pickup')) { s = { r: 'REC', x: 4.6, z: 18.9, yaw: 0.3, d: mode === 'dropoff' ? 'Collecting the daily feeding fees at the Reception desk and clearing children for lunch' : 'Handing children to their parents' }; return visit(A, { x: s.x, z: s.z, yaw: s.yaw, region: s.r }, {}, rnd(6, 10), s.d); }
+  const _ri = A.isReception ? Math.max(0, OWN.staff.filter(isRec).findIndex(t => t.actor === A)) : 0;   // 2nd receptionist stands beside the 1st
+  if (A.isReception && (mode === 'dropoff' || mode === 'pickup')) { s = { r: 'REC', x: 4.6 - 0.9 * _ri, z: 18.9 + 0.4 * _ri, yaw: 0.3, d: mode === 'dropoff' ? 'Collecting the daily feeding fees at the Reception desk and clearing children for lunch' : 'Handing children to their parents' }; return visit(A, { x: s.x, z: s.z, yaw: s.yaw, region: s.r }, {}, rnd(6, 10), s.d); }
+  if (A.isReception) { s = { r:'REC', x:4.6 - 0.9 * _ri, z:18.9 + 0.4 * _ri, yaw:0.3, d: mode === 'closed' ? 'At the Reception desk' : 'At the Reception desk: welcoming visitors, answering parents and phones' }; return visit(A, { x:s.x, z:s.z, yaw:s.yaw, region:s.r }, {}, rnd(8, 14), s.d); }   // receptionists stay at their desk all day
+  if (mode === 'dropoff' && !A.isReception) { s = { r:'PLAY', x:8.2 + 0.7 * (stopI++ % 3), z:14.4, yaw:0, d:'In the classroom: taking the morning register and welcoming pupils to class' }; return visit(A, { x:s.x, z:s.z, yaw:s.yaw, region:s.r }, {}, rnd(8, 14), s.d); }   // class teachers wait in their classroom at drop-off
   if (mode === 'circle') { s = { r: 'PLAY', x: 8.2, z: 14.15, yaw: 0, d: 'Reading the story at circle time' }; arm = 0.8; }
   else if (mode === 'snack' && snackBreakOn()) s = { r:'EAT', x:11.35, z:16.75, yaw:1.57, d:'Guiding the children in an orderly line to the Snack Cart' };
   else if (mode === 'snack') { s = [{ r: 'EAT', x: 12.8, z: 14.3, yaw: -1.57 }, { r: 'EAT', x: 12.8, z: 16.2, yaw: -1.57 }, { r: 'EAT', x: 10.9, z: 15.05, yaw: 1.2 }][stopI++ % 3]; s.d = 'Handing out snacks'; }
@@ -3733,7 +3736,7 @@ function thinkTeacher(A) {
   else if (mode === 'dropoff' || mode === 'pickup') s = [{ r: 'REC', x: 3.4, z: 18.6, yaw: 0, d: mode === 'dropoff' ? 'Welcoming families at the door' : 'Handing children to their parents' }, { r: 'REC', x: 5.0, z: 19.0, yaw: 0.4, d: mode === 'dropoff' ? 'Greeting the children' : 'Waiting with the children' }][stopI++ % 2];
   else s = STOPS[stopI++ % STOPS.length];
   const hold = mode === 'snack' || mode === 'dropoff' || mode === 'play' || mode === 'pickup' ? rnd(6, 10) / (1 + 0.6 * (window.__boostK || 0)) : 1e9;
-  if (A.isReception) { s = { ...s, x: s.x + 0.9, z: s.z + 0.5, d: 'Nanny: ' + s.d.charAt(0).toLowerCase() + s.d.slice(1) }; }
+  if (A.isReception) { s = { ...s, x: s.x + 0.9 - 1.6 * _ri, z: s.z + 0.5, d: 'Nanny: ' + s.d.charAt(0).toLowerCase() + s.d.slice(1) }; }
   visit(A, { x: s.x, z: s.z, yaw: s.yaw, region: s.r }, { armFwd: arm }, hold, s.d);
 }
 
@@ -4195,7 +4198,7 @@ const traitBlock = t => traitsOf(t).length ? `<div class="o-chips">${traitsOf(t)
   <span class="o-note">Exam prep ${fxN(tr(t, 'exam'))} · Tidiness ${fxN(tr(t, 'tidy'))} · Schedule ${fxN(tr(t, 'sched'))} · Pay ${fxN(tr(t, 'pay'))}/wk</span>` : '';
 const expectedPay = (s, t) => t && t.type && t.type !== 'teacher' ? (t.type === 'reception' ? 220 + s * 70 : SUP[t.type].pay(s)) : Math.round((350 + s * 100 + tr(t, 'pay')) * WINGS[(t && t.wing) || 'pre'].pay / 5) * 5;
 const teachers = () => OWN.staff.filter(t => t.type === 'teacher');
-const MAX_RECEPTION = 1, REC_POOL = [['Abena', 'girl'], ['Kojo', 'boy'], ['Serwaa', 'girl'], ['Nii', 'boy'], ['Esi', 'girl'], ['Kobina', 'boy'], ['Dede', 'girl'], ['Fiifi', 'boy'], ['Afia', 'girl'], ['Kweku', 'boy']];
+const MAX_RECEPTION = 2, REC_POOL = [['Abena', 'girl'], ['Kojo', 'boy'], ['Serwaa', 'girl'], ['Nii', 'boy'], ['Esi', 'girl'], ['Kobina', 'boy'], ['Dede', 'girl'], ['Fiifi', 'boy'], ['Afia', 'girl'], ['Kweku', 'boy']];
 const REC_BIOS = ['Warm and organised, greets every family by name.', 'Former nursery assistant, great at settling tearful children.', 'Friendly front-desk pro who keeps the records tidy.', 'Gentle nanny with first-aid training.'];
 /* Admissions: preschool intake is only in September and January (plus the school's opening day) */
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -4305,7 +4308,7 @@ const ACT = {
     const [cid, wid] = String(id).split('|'), c = OWN.candidates.find(x => x.id === cid); if (!c) return;
     const w = wingOpen(wid) ? wid : 'pre', pay = c.type === 'reception' ? c.ask : Math.round(c.ask * WINGS[w].pay / 5) * 5, fee = Math.round(pay / 2);
     const rc = c.type === 'reception';
-    if (rc ? OWN.staff.filter(isRec).length >= MAX_RECEPTION : teachersIn(w).length >= WINGS[w].maxT) return toast(rc ? 'You already have a receptionist / nanny.' : 'The ' + WINGS[w].name + ' wing has room for ' + WINGS[w].maxT + ' teachers.');
+    if (rc ? OWN.staff.filter(isRec).length >= MAX_RECEPTION : teachersIn(w).length >= WINGS[w].maxT) return toast(rc ? 'You already have the maximum of ' + MAX_RECEPTION + ' receptionists / nannies.' : 'The ' + WINGS[w].name + ' wing has room for ' + WINGS[w].maxT + ' teachers.');
     if (OWN.cash < fee) return toast('Not enough cash for the sign-on fee.');
     OWN.cash -= fee; OWN.spend.staff += fee; logTx('Sign-on: ' + c.short, -fee);
     const A = new Actor(c.name, c.look, true, rc ? '#8E24AA' : '#E5453D'); A.isReception = rc; A.region = 'REC'; A.x = 3.4; A.z = 19.3; A.yaw = Math.PI; A.nextThink = gameNow + 0.5; if (!SCHOOL.staffHere) setPresent(A, false);
@@ -7371,10 +7374,10 @@ function thinkPri(A){
   const P = priPlot(A), wing = wingOf(A.name); if (!P){ A.nextThink = gameNow + 3; return; }
   if (A.region !== 'PRI'){ A.abort(); A.region = 'PRI'; A.x = P.x + P.w / 2; A.z = P.z + P.d + 0.4; A.gy = 0.045; }
   const b = priBlock(A), room = roomKeyOf(A.name);
-  if ((mode === 'circle' || mode === 'nap') && b){
+  if ((mode === 'circle' || mode === 'nap' || mode === 'dropoff') && b){
     const idx = Math.max(0, OWN.kids.filter(n => roomKeyOf(n) === room).indexOf(A.name)), bd = b.d - 0.5, col = idx % 5, row = Math.floor(idx / 5) % 3;
     const x = b.g.position.x + (col - 2) * 0.42, z = b.g.position.z - bd / 2 + 1.0 + row * 0.45;
-    return visit(A, { x, z, yaw:Math.PI, region:'PRI' }, { armFwd:0.1 }, 1e9, mode === 'nap' ? 'Quiet time at their desk' : 'In class: ' + lessonNow(room));
+    return visit(A, { x, z, yaw:Math.PI, region:'PRI' }, { armFwd:0.1 }, 1e9, mode === 'nap' ? 'Quiet time at their desk' : mode === 'dropoff' ? 'Morning registration at their desk' : 'In class: ' + lessonNow(room));
   }
   const w = priWander(P, wing), d = mode === 'snack' ? 'Having a snack' : mode === 'play' ? 'Playing outside' : mode === 'pickup' ? 'Waiting to be collected' : mode === 'dropoff' ? 'Settling in' : 'Free play with friends';
   visit(A, { x:w.x, z:w.z, yaw:rnd(-3, 3), region:'PRI' }, {}, rnd(5, 11), d);
@@ -9642,6 +9645,11 @@ await __step(0,'Setting up the school (28/28)');
    ====================================================================== */
 const RQ = { list:[], served:0, flagged:0, day:'' };
 const RQ_DESK = { x:5.3, z:19.35, yaw:-Math.PI / 2, region:'REC' };
+const RQ_DESKS = [RQ_DESK, { x:5.3, z:18.65, yaw:-Math.PI / 2, region:'REC' }];   // one check-in desk per receptionist (at least one)
+const recHere = () => actors.filter(a => a.isReception && !a.absent).length;
+const rqDesks = () => Math.min(RQ_DESKS.length, Math.max(1, recHere()));
+const rqServeSec = () => recHere() ? 3 : 4.5;      // a receptionist on duty checks children in faster
+const RQ_MAXWAIT = 25;                              // nobody waits in the line longer than this: they go to class with a late slip
 const recSlot = i => ({ x:6.1 + 0.6 * i, z:19.2, yaw:-Math.PI / 2, region:'REC' });
 const CUES = {
   'Circle Time':['📖', 'Circle time: listening to the story and singing the morning song', 'Leading circle time: reading the story'],
@@ -9659,19 +9667,22 @@ function rqReset(){ const day = dateKey(); if (RQ.day !== day){ RQ.day = day; RQ
   _es(A);
   if (kidLike(A)){
     const T = OWN.feed && OWN.feed.today, unpaid = !!(T && T.desk && T.desk.unpaid.includes(A.name)) && !feedCleared(A.name);
-    A.chk = false; A.fee = unpaid; A.needChk = unpaid || clockMin() >= OPEN_MIN + 8; A.mw = null;
+    A.chk = false; A.fee = unpaid; A.needChk = !isPriKid(A) && (unpaid || clockMin() >= OPEN_MIN + 8); A.mw = null;
   }
 }; }
 function setIcon(A, ic){ if (A.cueIc === ic) return; A.cueIc = ic; if (A.el && kidLike(A)) A.el.textContent = A.name + (ic ? ' ' + ic : ''); }
 /* pupils: late / feeding-fee check queue at Reception, then orderly seating for morning work */
 function morningKid(A){
-  if (diningOn() || !kidLike(A)) return false;
+  if (diningOn() || !kidLike(A) || isPriKid(A)) return false;   // Primary pupils register in their own classroom, not at the Preschool reception desk
   rqReset();
   if (A.srv){ A.srv = false; A.chk = true; RQ.list = RQ.list.filter(a => a !== A); RQ.served++; }
   if (A.needChk && !A.chk && mode !== 'pickup' && mode !== 'closed' && mode !== 'nap'){
-    let i = RQ.list.indexOf(A); if (i < 0){ RQ.list.push(A); i = RQ.list.length - 1; if (A.fee) RQ.flagged++; }
-    if (i === 0){ A.srv = true; visit(A, RQ_DESK, { armFwd:0.5 }, 4.5, A.fee ? 'At the Reception desk: daily feeding-fee check with the receptionist' : 'At the Reception desk: signing in late with the receptionist'); return true; }
-    visit(A, recSlot(i - 1), { armFwd:0.1 }, 2.5, 'Waiting in the Reception queue (late / feeding-fee check), place ' + (i + 1)); return true;
+    let i = RQ.list.indexOf(A); if (i < 0){ RQ.list.push(A); i = RQ.list.length - 1; A.rqSince = gameNow; if (A.fee) RQ.flagged++; }
+    const nd = rqDesks(), taken = RQ.list.filter(a => a.srv && a !== A).map(a => a.deskIx), freeD = []; for (let j = 0; j < nd; j++) if (!taken.includes(j)) freeD.push(j);
+    const pos = RQ.list.filter(a => !a.srv).indexOf(A);
+    if (pos < freeD.length){ A.srv = true; A.deskIx = freeD[pos]; visit(A, RQ_DESKS[A.deskIx], { armFwd:0.5 }, rqServeSec(), A.fee ? 'At the Reception desk: daily feeding-fee check with the receptionist' : 'At the Reception desk: signing in late with the receptionist'); return true; }
+    if (gameNow - (A.rqSince || 0) > RQ_MAXWAIT){ A.chk = true; RQ.list = RQ.list.filter(a => a !== A); RQ.served++; }   // waited long enough: off to class
+    else { visit(A, recSlot(Math.max(0, pos - freeD.length)), { armFwd:0.1 }, 2.5, 'Waiting in the Reception queue (late / feeding-fee check), place ' + (i + 1)); return true; }
   }
   if (mode === 'dropoff'){
     const k = (A.kidIdx || 0) % 8; A.mw = A.mw || MORNING_WORK[(A.kidIdx || 0) % MORNING_WORK.length];
