@@ -6235,15 +6235,15 @@ function viewSched(){
       <div class="o-stepper"><button type="button" class="o-sm" data-act="sdur" data-v="${i}:-5" aria-label="Shorter by 5 minutes">−</button><div class="v" style="font-size:18px;min-width:7ch">${x.dur} min</div><button type="button" class="o-sm" data-act="sdur" data-v="${i}:5" aria-label="Longer by 5 minutes">+</button></div>${ctl}</div>`;
   }).join('');
   const hrs = m => (m / 60).toFixed(1).replace('.0', '') + ' h';
+  const outline = sl.map(x => `<div class="o-tx"><span>${fmtTime(x.from)} to ${fmtTime(x.from + x.dur)}</span><span>${perName(x, sl)} · ${x.dur} min</span></div>`).join('');
   return `<section class="o-sec"><h3>School day <small>${fmtTime(d.start)} to ${fmtTime(end)} · ${hrs(st.len)}</small></h3>
     <div class="o-stepper"><button type="button" class="o-sm" data-act="sstart" data-v="-15" aria-label="Open 15 minutes earlier">−</button><div class="v" style="font-size:20px;min-width:8ch">${fmtTime(d.start)}<small>doors open</small></div><button type="button" class="o-sm" data-act="sstart" data-v="15" aria-label="Open 15 minutes later">+</button></div>
     <div class="o-chips"><span class="o-chip">Lessons <b>${st.m.circle} min</b></span><span class="o-chip">Play <b>${st.m.play + st.m.free} min</b></span><span class="o-chip">Snack <b>${st.m.snack} min</b></span><span class="o-chip">Nap <b>${st.m.nap} min</b></span><span class="o-chip">Learning <b>×${st.lf.toFixed(2)}</b></span><span class="o-chip">Payroll <b>×${st.ot.toFixed(1)}</b></span></div>
     ${st.warn.length ? st.warn.map(w => `<p class="o-note o-warn">${w}</p>`).join('') : '<p class="o-note o-ok">A balanced day. Lessons, meals, rest and play are all covered.</p>'}
     <p class="o-note">${SCHED.pending ? `<b>Saved for ${SCHED.pendingKey === dateKey() ? 'today' : labelOf(SCHED.pendingKey)}:</b> ${fmtTime(SCHED.pending.start)} to ${fmtTime(schedEnd(SCHED.pending))}. ` : ''}<b>Running now:</b> ${fmtTime(SCHED.active.start)} to ${fmtTime(schedEnd(SCHED.active))} (${hrs(act.len)}). Changes take effect from the next school day.</p>
     <div class="o-btns" style="justify-content:flex-start"><button type="button" class="o-b g" data-act="spub" ${same ? 'disabled' : ''}>Save for next school day</button><button type="button" class="o-b" data-act="sdiscard" ${same ? 'disabled' : ''}>Discard edits</button></div></section>
-    <section class="o-sec"><h3>Activities <small>${sl.length} slots</small></h3>${rows}
-    <div class="o-btns" style="justify-content:flex-start;margin-top:8px"><button type="button" class="o-b p" data-act="sadd">+ Add activity</button></div>
-    <p class="o-note">Lessons (circle time, phonics, numbers, arts) seat the children with their teacher. Snack and lunch need supplies. Nap rests everyone. Playground uses the yard. Free play lets children roam the indoor centres. Drop-off and pick-up are fixed at each end of the day.</p></section>
+    <section class="o-sec"><h3>The school day <small>${sl.length} periods</small></h3>${outline}
+    <p class="o-note">This is the same general day for everyone. What each class studies in every lesson comes only from its own class timetable (Aura, Vibe or Glow-Up), set by the class teacher in the Class timetables tab.</p></section>
     <section class="o-sec"><h3>Presets</h3><div class="o-btns" style="justify-content:flex-start"><button type="button" class="o-b" data-act="spre" data-v="default">Standard day (06:00 gate)</button><button type="button" class="o-b" data-act="spre" data-v="classic">Classic 9–5</button><button type="button" class="o-b" data-act="spre" data-v="half">Half day</button><button type="button" class="o-b" data-act="spre" data-v="full">Full day</button></div></section>`;
 }
 modal.addEventListener('change', e => {
@@ -7159,6 +7159,11 @@ function tickSchedule(){
     OWN.notes.push('Your new school schedule is now running: ' + fmtTime(OPEN_MIN) + ' to ' + fmtTime(CLOSE_MIN) + '.'); toast('New schedule is now running'); renderOwner();
   }
 }
+/* the school-wide day is a general frame: every lesson slot is just "Lesson N". What is taught in it is set by each class's own timetable (Class timetables tab). */
+function perName(p, list){
+  try { const L = list || BELLS, isL = b => b.kind === 'circle' && b.name !== 'Homeroom & Morning Prep';
+    if (!p || !isL(p)) return p ? p.name : ''; return 'Lesson ' + (L.filter(isL).findIndex(b => b.id === p.id) + 1); } catch (e) { return p ? p.name : ''; }
+}
 const SCHOOL = { init:false, periodId:'closed', staffHere:false, kidsHere:false, closedKey:null, deliveredKey:null, hudT:0 };
 window.__schoolOpen = false; window.__clockText = '';
 
@@ -7225,7 +7230,7 @@ function changePeriod(id, p, key){
     if (p.kind === 'pickup'){ const det = []; kidsList().forEach((a, i) => { if (a.absent) return; a.detain = false; if (isPriKid(a) && level2(a.name)){ a.detain = true; a.leaveAt = undefined; det.push(a.name); return; } a.leaveAt = gameNow + 90 + i * 150 + rnd(0, 40); });
       if (det.length){ OWN.notes.push('Detention ' + fmtTime(p.from) + ' to ' + fmtTime(p.from + p.dur) + ': ' + det.length + ' pupil' + (det.length === 1 ? '' : 's') + ' with a Level 2 infraction stay in their classroom while everyone else is collected.'); toast('Detention: ' + det.length + ' pupil' + (det.length === 1 ? '' : 's') + ' held in class'); } }
     if (/^Morning Assembly/.test(p.name)){ try { const ks = Object.keys(ttRooms()).sort(); if (ks.length){ const d = clockDate(), lead = ks[(isoWeek(d) + d.getFullYear()) % ks.length]; OWN.notes.push('Weekly rota: ' + roomLabel(lead) + ' leads this week\'s morning assembly.'); toast('Assembly: ' + roomLabel(lead) + ' leads this week'); } } catch (e) { /* optional */ } }
-    toast('Bell: ' + p.name);
+    toast('Bell: ' + perName(p));
     try { const pb = BELLS.find(b => b.id === prev); if (pb && pb.kind === 'dropoff' && p.kind !== 'dropoff') arrivalReport(); } catch (e) { /* optional */ }
   } else if (prev !== 'closed'){ playBell(); toast('Bell: School day ends'); closeSchool(key); }
 }
@@ -7331,7 +7336,7 @@ function ensureTT(){
 function roomLessonNow(k){
   const m = clockMin(), p = periodAt(m); if (!p) return 'School closed'; if (p.kind !== 'circle') return p.name;
   const li = lessonSlotsOf(), idx = li.findIndex(o => 's' + o.i === p.id), dow = clockDate().getDay(), r = OWN.tt && OWN.tt.rooms && OWN.tt.rooms[k];
-  return (r && idx >= 0 && dow >= 1 && dow <= 5 && r.days[dow - 1] && r.days[dow - 1][idx]) || p.name;
+  return (r && idx >= 0 && dow >= 1 && dow <= 5 && r.days[dow - 1] && r.days[dow - 1][idx]) || perName(p);
 }
 setInterval(() => { try { ensureTT(); } catch (e) {} }, 2000);
 Object.assign(ACT, {
@@ -7493,7 +7498,7 @@ function tickClock(){
   const t = performance.now();
   if (t - SCHOOL.hudT > 500){
     SCHOOL.hudT = t;
-    window.__clockText = fmtTime(m) + ' · ' + (p ? p.name : !schoolDayNow() ? (isWeekendDay(clockDate()) ? 'Weekend · day pupils at home' : 'Term break · school closed') : m < OPEN_MIN ? 'Before school' : 'After hours') + arrTxt() + litTxt();
+    window.__clockText = fmtTime(m) + ' · ' + (p ? perName(p) : !schoolDayNow() ? (isWeekendDay(clockDate()) ? 'Weekend · day pupils at home' : 'Term break · school closed') : m < OPEN_MIN ? 'Before school' : 'After hours') + arrTxt() + litTxt();
     const el = document.getElementById('own-clock'); if (el) el.textContent = window.__clockText;
     const de = document.getElementById('own-date'); if (de) de.textContent = dateText();
   }
