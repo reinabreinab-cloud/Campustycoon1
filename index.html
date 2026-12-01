@@ -3504,7 +3504,7 @@ const rnd = (a, b) => a + Math.random() * (b - a), pickOne = (a) => a[Math.floor
 const KID_NAMES = ['Kofi', 'Ama', 'Kwame', 'Abena', 'Yaw', 'Efua', 'Kojo', 'Esi', 'Nii', 'Akua', 'Kwaku', 'Adwoa', 'Selorm', 'Delali'];
 const STAND = { sit: 0, knee: 1, armFwd: 0, armWave: 0, lie: 0 };
 const groundAt = (x, z) => ((x > 2 && x < 13 && z > 13 && z < 20) || (x > -17 && x < -6 && z > 14 && z < 21) || (x > -2.4 && x <= 2 && z > 16 && z < 20) || (x > -5.7 && x <= -2.4 && z > 16 && z < 20) || (x > 21 && x < 29 && z > 12.7 && z < 16.6) || (x > 30.6 && x < 39 && z > 12.7 && z < 16.6) || (x > 30.6 && x < 35.2 && z > 18.4 && z < 21.6) || (x > 21 && x < 24.9 && z > 18.4 && z < 21.6) || (x > 25.9 && x < 29.5 && z > 18.4 && z < 21.6) || (x > 60.4 && x < 65.8 && z > 18.4 && z < 21.6) ? FLOOR : 0.045);
-let gameNow = 0, mode = 'closed';
+let gameNow = 0, mode = 'closed', preMode = 'closed';   // preMode = what the Preschool department is doing (its own routine inside the general periods)
 
 function buildAvatar(look, adult) {
   const av = new Avatar(MODEL[look.gender], look.gender, { adult });
@@ -3677,6 +3677,7 @@ function doSlide(A) {
 }
 const free = (arr) => arr.filter((s) => !s.by);
 function think(A) {
+  const mode = preMode;   // Preschool follows its own department routine; Primary and Upper Primary never reach this code (thinkPri)
   if (A.isOwner || A.isParent) { A.nextThink = gameNow + 1; return; }   // the owner is player-controlled
   if (A.isAttendant){ A.nextThink = gameNow + 5; return; }
   if (A.isBoarder) return thinkBoarder(A);
@@ -3709,7 +3710,7 @@ function think(A) {
   opts[0][1]();
 }
 /* a kid who just used the toilet goes on to wash hands */
-{ const f = Actor.prototype.finish; Actor.prototype.finish = function () { const after = this.after; this.after = null; f.call(this); if (after && mode !== 'circle' && mode !== 'snack' && mode !== 'nap' && mode !== 'closed') { this.nextThink = Infinity; setTimeout(() => { this.nextThink = 0; after(); }, 0); } }; }
+{ const f = Actor.prototype.finish; Actor.prototype.finish = function () { const after = this.after; this.after = null; f.call(this); if (after && preMode !== 'circle' && preMode !== 'snack' && preMode !== 'nap' && preMode !== 'closed') { this.nextThink = Infinity; setTimeout(() => { this.nextThink = 0; after(); }, 0); } }; }
 
 /* teacher */
 const STOPS = [
@@ -3719,6 +3720,7 @@ const STOPS = [
 ];
 let stopI = 0;
 function thinkTeacher(A) {
+  const mode = preMode;   // Preschool staff follow the Preschool routine
   if (A.offWing && A.primePost){ A.nextThink = gameNow + 2; return; }   // Primary teachers stay at their classroom post
   if (A.isAdmin) return thinkAdmin(A);
   if (A.isGuard) return thinkGuard(A);
@@ -3758,7 +3760,7 @@ const SNACKS = [
 const CART_WAGE = 30, CART = { x:12.35, z:17.0 };
 const SNK = () => OWN.snk || (OWN.snk = { fee:20, cards:{}, tops:[], day:{ n:0, sales:0, cost:0 }, tot:{ n:0, sales:0, cost:0, wage:0, fees:0, topped:0 }, items:{} });
 const cardOf = n => SNK().cards[n];
-const snackBreakOn = () => mode === 'snack' && ((BELLS.find(b => b.id === SCHOOL.periodId) || {}).name === 'Break Time');
+const snackBreakOn = () => mode === 'snack' && ((BELLS.find(b => b.id === SCHOOL.periodId) || {}).name === 'Morning Break');
 function topUp(n, amt, why){
   const S = SNK(), c = cardOf(n), f = (OWN.fam && OWN.fam[n]) || { name:'Parent' };
   c.bal += amt; c.topped += amt; S.tot.topped += amt; S.tops.unshift({ date:dateKey(), kid:n, parent:f.name, amt, why:why || 'Top-up' }); if (S.tops.length > 60) S.tops.length = 60;
@@ -4427,7 +4429,7 @@ Object.assign(ACT, {
   },
   smv(v){ const [i, d] = v.split(':').map(Number), a = SCHED.draft.slots, j = i + d; if (j < 1 || j > a.length - 2) return; [a[i], a[j]] = [a[j], a[i]]; },
   sdel(v){ const a = SCHED.draft.slots, i = +v; if (i < 1 || i > a.length - 2) return; if (a.length <= 3) return toast('Keep at least one activity between drop-off and pick-up.'); a.splice(i, 1); },
-  sadd(){ const a = SCHED.draft.slots; if (schedEnd(SCHED.draft) - SCHED.draft.start + 30 > 660) return toast('The school day cannot be longer than 11 hours.'); a.splice(a.length - 1, 0, { a:'free', dur:30 }); },
+  sadd(){ const a = SCHED.draft.slots; if (schedEnd(SCHED.draft) - SCHED.draft.start + 30 > 660) return toast('The school day cannot be longer than 11 hours.'); a.splice(a.length - 1, 0, { a:'period', dur:30 }); },
   spre(v){ SCHED.draft = mkDraft(v); },
   sdiscard(){ SCHED.draft = cloneD(SCHED.pending || SCHED.active); },
   spub(){
@@ -5415,7 +5417,7 @@ function thinkCook(A){
 }
 
 /* ---------- mandatory Lunch Break dining flow in the Canteen: preschool shift, then Aura, Vibe and Glow-Up shifts ---------- */
-const lunchPeriod = () => { const b = BELLS.find(x => x.id === SCHOOL.periodId); return b && b.name === 'Lunch' ? b : null; };
+const lunchPeriod = () => { const b = BELLS.find(x => x.id === SCHOOL.periodId); return b && /Lunch/.test(b.name) ? b : null; };
 const diningOn = () => mode === 'snack' && !!lunchPeriod() && facOpen('kitchen') && !!cookOn();
 const kidShift = n => wingOf(n) === 'pre' ? 0 : 1 + Math.max(0, STREAM_IDS.indexOf(streamOf(n)));
 const shiftName = i => i === 0 ? 'Preschool' : streamBy(STREAM_IDS[i - 1]).n;
@@ -5650,10 +5652,10 @@ let libI = 0;
   window.__facBreak = (A) => {
     if (A.isCook || A.isNurse || A.isDriver || A.isEscort || A.isGuard || A.isReception || A.isAdmin) return false;
     const T = staffList().filter(a => !a.absent && !a.isReception && !a.isCook && !a.isNurse && !a.isDriver && !a.isEscort && !a.isGuard && !a.isAdmin);
-    if (ceremonyToday() && mode === 'free' && T.length){
+    if (ceremonyToday() && preMode === 'free' && T.length){
       const seat = HALL_SEATS.find(s => !s.by); if (seat){ visit(A, seat, { sit:1, knee:1, armFwd:0.2 }, 1e9, 'Watching the prize-giving'); return true; }
     }
-    if (libOn() && mode === 'free' && T.length >= 2 && !T.some(a => a.spot && a.spot.region === 'LIB' && a.spot.libStop) && Math.random() < 0.5){
+    if (libOn() && preMode === 'free' && T.length >= 2 && !T.some(a => a.spot && a.spot.region === 'LIB' && a.spot.libStop) && Math.random() < 0.5){
       const s = LIB_STOPS[libI++ % LIB_STOPS.length]; visit(A, { x:s.x, z:s.z, yaw:s.yaw, region:'LIB', libStop:1 }, { armFwd:0.45 }, rnd(14, 24), s.d); return true;
     }
     return _fb ? _fb(A) : false;
@@ -6226,7 +6228,16 @@ function viewGrow(){
 function viewSched(){
   const d = SCHED.draft, sl = slotsFrom(d), st = schedStats(d), act = schedStats(SCHED.active), end = schedEnd(d);
   const same = JSON.stringify(d) === JSON.stringify(SCHED.pending || SCHED.active);
-  const mid = ACTIVITIES.filter(a => a.k !== 'dropoff' && a.k !== 'pickup');
+  const deptHtml = (d, sl) => {
+    const per = sl.map((x, i) => ({ x, i })).filter(o => periodSlots({ slots:[d.slots[o.i]] }).length);
+    const pre = per.map((o, j) => `<div class="o-item col"><div class="o-main"><b>Period ${j + 1} · ${fmtTime(o.x.from)} to ${fmtTime(o.x.from + o.x.dur)}</b><select class="o-sel" data-dpre="${j}" aria-label="Preschool activity for period ${j + 1}">${PRE_IDS.map(id => `<option value="${id}" ${preActFor(j).id === id ? 'selected' : ''}>${ACT_BY[id].n}</option>`).join('')}</select></div></div>`).join('');
+    const dsel = dp => `<h4 style="margin:12px 0 4px">${DEPT_META[dp].n} <small>${DEPT_META[dp].yrs}</small></h4><p class="o-note">${dp === 'lp' ? 'Foundational literacy and number work in shorter, simpler blocks with a rotating creative or practical subject.' : 'Specialist subjects, labs and computing, with a rotating humanities or practical subject. No Preschool activities.'} <i>Rotating</i> periods pick a different subject each day.</p>` + per.map((o, j) => `<div class="o-item col"><div class="o-main"><b>Period ${j + 1} · ${fmtTime(o.x.from)} to ${fmtTime(o.x.from + o.x.dur)}</b><select class="o-sel" data-dept="${dp}:${j}" aria-label="${DEPT_META[dp].n} subject for period ${j + 1}">${DEPT_OPTS[dp].map(v => `<option value="${v}" ${(DEPT[dp][j] || 'ROT') === v ? 'selected' : ''}>${rotName(v)}</option>`).join('')}</select></div></div>`).join('');
+    return `<section class="o-sec"><h3>Department Classroom Schedules <small>inside the periods above</small></h3>
+      <p class="o-note">Each department has its own classroom routine. The routines below only fill the academic periods of the general schedule. Breaks, lunch, assembly, arrivals and dismissal are shared, and each department has its own age-appropriate timetable, so Primary pupils never get Preschool activities. A change here takes effect from the next bell.</p>
+      <h4 style="margin:10px 0 4px">Preschool <small>Reception to Year 1</small></h4>${pre || '<p class="o-empty">Add an academic period to the general schedule first.</p>'}
+${dsel('lp')}${dsel('up')}</section>`;
+  };
+  const mid = ACTIVITIES.filter(a => GEN_IDS.includes(a.id));
   const rows = sl.map((x, i) => {
     const locked = i === 0 || i === sl.length - 1;
     const pick = locked ? `<span>${x.name} (fixed)</span>` : `<select class="o-sel" data-slot="${i}" aria-label="Activity for slot ${i + 1}">${mid.map(a => `<option value="${a.id}" ${a.id === d.slots[i].a ? 'selected' : ''}>${a.n}</option>`).join('')}</select>`;
@@ -6236,17 +6247,20 @@ function viewSched(){
   }).join('');
   const hrs = m => (m / 60).toFixed(1).replace('.0', '') + ' h';
   const outline = sl.map(x => `<div class="o-tx"><span>${fmtTime(x.from)} to ${fmtTime(x.from + x.dur)}</span><span>${perName(x, sl)} · ${x.dur} min</span></div>`).join('');
-  return `<section class="o-sec"><h3>School day <small>${fmtTime(d.start)} to ${fmtTime(end)} · ${hrs(st.len)}</small></h3>
+  return `<section class="o-sec"><h3>General School Schedule <small>${fmtTime(d.start)} to ${fmtTime(end)} · ${hrs(st.len)}</small></h3>
     <div class="o-stepper"><button type="button" class="o-sm" data-act="sstart" data-v="-15" aria-label="Open 15 minutes earlier">−</button><div class="v" style="font-size:20px;min-width:8ch">${fmtTime(d.start)}<small>doors open</small></div><button type="button" class="o-sm" data-act="sstart" data-v="15" aria-label="Open 15 minutes later">+</button></div>
-    <div class="o-chips"><span class="o-chip">Lessons <b>${st.m.circle} min</b></span><span class="o-chip">Play <b>${st.m.play + st.m.free} min</b></span><span class="o-chip">Snack <b>${st.m.snack} min</b></span><span class="o-chip">Nap <b>${st.m.nap} min</b></span><span class="o-chip">Learning <b>×${st.lf.toFixed(2)}</b></span><span class="o-chip">Payroll <b>×${st.ot.toFixed(1)}</b></span></div>
+    <div class="o-chips"><span class="o-chip">Academic periods <b>${st.m.circle} min</b></span><span class="o-chip">Breaks &amp; lunch <b>${st.m.snack} min</b></span><span class="o-chip">Learning <b>×${st.lf.toFixed(2)}</b></span><span class="o-chip">Payroll <b>×${st.ot.toFixed(1)}</b></span></div>
     ${st.warn.length ? st.warn.map(w => `<p class="o-note o-warn">${w}</p>`).join('') : '<p class="o-note o-ok">A balanced day. Lessons, meals, rest and play are all covered.</p>'}
     <p class="o-note">${SCHED.pending ? `<b>Saved for ${SCHED.pendingKey === dateKey() ? 'today' : labelOf(SCHED.pendingKey)}:</b> ${fmtTime(SCHED.pending.start)} to ${fmtTime(schedEnd(SCHED.pending))}. ` : ''}<b>Running now:</b> ${fmtTime(SCHED.active.start)} to ${fmtTime(schedEnd(SCHED.active))} (${hrs(act.len)}). Changes take effect from the next school day.</p>
     <div class="o-btns" style="justify-content:flex-start"><button type="button" class="o-b g" data-act="spub" ${same ? 'disabled' : ''}>Save for next school day</button><button type="button" class="o-b" data-act="sdiscard" ${same ? 'disabled' : ''}>Discard edits</button></div></section>
-    <section class="o-sec"><h3>The school day <small>${sl.length} periods</small></h3>${outline}
-    <p class="o-note">This is the same general day for everyone. What each class studies in every lesson comes only from its own class timetable (Aura, Vibe or Glow-Up), set by the class teacher in the Class timetables tab.</p></section>
-    <section class="o-sec"><h3>Presets</h3><div class="o-btns" style="justify-content:flex-start"><button type="button" class="o-b" data-act="spre" data-v="default">Standard day (06:00 gate)</button><button type="button" class="o-b" data-act="spre" data-v="classic">Classic 9–5</button><button type="button" class="o-b" data-act="spre" data-v="half">Half day</button><button type="button" class="o-b" data-act="spre" data-v="full">Full day</button></div></section>`;
+    <section class="o-sec"><h3>Bell schedule <small>${sl.length} blocks · every Monday to Friday</small></h3>${outline}
+    <p class="o-note">This is the general school schedule: the same campus bell schedule every school day, with no one-off events. Preschool, Primary and Upper Primary all follow these bells, but each department fills its academic periods differently (see below).</p></section>
+    ${deptHtml(d, sl)}
+    <section class="o-sec"><h3>Presets</h3><div class="o-btns" style="justify-content:flex-start"><button type="button" class="o-b" data-act="spre" data-v="default">Standard day (06:00 gate to 15:30)</button><button type="button" class="o-b" data-act="spre" data-v="classic">Classic 9–5</button><button type="button" class="o-b" data-act="spre" data-v="half">Half day</button><button type="button" class="o-b" data-act="spre" data-v="full">Full day</button></div></section>`;
 }
 modal.addEventListener('change', e => {
+  const dp = e.target.closest && e.target.closest('select[data-dpre]'); if (dp){ DEPT.pre[+dp.dataset.dpre] = dp.value; renderOwner(); return; }
+  const dd = e.target.closest && e.target.closest('select[data-dept]'); if (dd){ const [k, j] = dd.dataset.dept.split(':'); if (DEPT[k]) DEPT[k][+j] = dd.value; renderOwner(); return; }
   const sel = e.target.closest && e.target.closest('select[data-slot]'); if (!sel) return;
   const x = SCHED.draft.slots[+sel.dataset.slot]; if (x){ x.a = sel.value; renderOwner(); }
 });
@@ -7113,31 +7127,52 @@ function boardersHomeAt(d, m){ try { const t = termOn(d); if (!t) return false; 
 function periodAt(m){ if (!schoolDayNow() || m < OPEN_MIN || m >= CLOSE_MIN) return null; let p = BELLS[0]; for (const b of BELLS) if (m >= b.from) p = b; return p; }
 /* ---------- custom schedule: the owner builds the day from activities; each one drives what children and staff do ---------- */
 const ACTIVITIES = [
-  { id:'dropoff', k:'dropoff', n:'Drop-off & Welcome' }, { id:'homeroom', k:'circle', n:'Homeroom & Morning Prep' }, { id:'assembly', k:'play', n:'Morning Assembly (Weekly Rota)' }, { id:'circle', k:'circle', n:'Circle Time' }, { id:'phonics', k:'circle', n:'Phonics & Reading' },
-  { id:'numbers', k:'circle', n:'Numbers & Counting' }, { id:'arts', k:'circle', n:'Arts & Crafts' }, { id:'spanish', k:'circle', n:'Spanish / Español' }, { id:'snack', k:'snack', n:'Snack' }, { id:'break', k:'snack', n:'Break Time' }, { id:'lunch', k:'snack', n:'Lunch' },
-  { id:'nap', k:'nap', n:'Nap & Quiet Time' }, { id:'play', k:'play', n:'Playground' }, { id:'free', k:'free', n:'Free Play' }, { id:'pickup', k:'pickup', n:'Pick-up' },
+  /* general school day (every pupil, Monday to Friday) */
+  { id:'dropoff', k:'dropoff', n:'Morning Arrivals & Fee Payments' }, { id:'homeroom', k:'circle', n:'Homeroom & Morning Prep' }, { id:'assembly', k:'play', n:'Morning Assembly (Weekly Rota)' }, { id:'period', k:'circle', n:'Academic Period' },
+  { id:'break', k:'snack', n:'Morning Break' }, { id:'lunch', k:'snack', n:'Canteen Lunch (Staggered Shifts)' }, { id:'pickup', k:'pickup', n:'Dismissal & Pick-up' },
+  /* Preschool department routine only: these fill the Preschool's academic periods and are never used by Primary or Upper Primary */
+  { id:'circle', k:'circle', n:'Circle Time' }, { id:'phonics', k:'circle', n:'Phonics & Reading' }, { id:'numbers', k:'circle', n:'Numbers & Counting' }, { id:'arts', k:'circle', n:'Arts & Crafts' }, { id:'spanish', k:'circle', n:'Spanish / Español' },
+  { id:'snack', k:'snack', n:'Snack' }, { id:'nap', k:'nap', n:'Nap & Quiet Time' }, { id:'play', k:'play', n:'Playground' }, { id:'free', k:'free', n:'Free Play' },
 ];
+const GEN_IDS = ['homeroom', 'assembly', 'period', 'break', 'lunch'], GEN_OK = GEN_IDS.concat(['dropoff', 'pickup']);
+const PRE_IDS = ['circle', 'phonics', 'numbers', 'arts', 'spanish', 'nap', 'play', 'free'];
+/* Department Classroom Schedules: the Preschool fills each academic period with its own activity; Primary and Upper Primary take their subjects from each class's own timetable */
+const DEPT = { pre:['phonics', 'numbers', 'spanish', 'arts', 'nap', 'play'],
+  lp:['Mathematics', 'English Language', 'Reading & Phonics', 'Spanish / Español', 'Written Classwork', 'ROT'],                 // Lower Primary: foundational literacy and number, short specialist rotation at the end of the day
+  up:['Mathematics', 'English Language', 'Science Lab', 'Spanish / Español', 'Written Classwork', 'ROT'] };                       // Upper Primary / KS3: subject specialists, labs, computing and humanities rotation
+const DEPT_META = { pre:{ n:'Preschool', yrs:'Reception to Year 1' }, lp:{ n:'Lower Primary', yrs:'Years 2 to 4' }, up:{ n:'Upper Primary / KS3', yrs:'Years 5 to 9' } };
+const deptOf = wg => wg === 'pre' ? 'pre' : wg === 'lp' ? 'lp' : 'up';
 const ACT_BY = Object.fromEntries(ACTIVITIES.map(a => [a.id, a]));
 const SCHED_PRESETS = {
-  /* Ghana British-Spanish day: gate opens 06:00 (fee collection + bus handovers to 07:30), homeroom 07:30, assembly 08:15, lessons to 10:30, break 10:30-11:00,
-     lessons to 12:00, staggered canteen lunch 12:00-13:30 (Preschool, Aura, Vibe, Glow-Up), afternoon block, 15:30 dismissal / bus / gate-PIN handover and Level 2 detention to 16:15 */
-  default:{ start:360, slots:[['dropoff', 90], ['homeroom', 45], ['assembly', 20], ['numbers', 40], ['phonics', 40], ['circle', 35], ['break', 30], ['spanish', 30], ['arts', 30], ['lunch', 90], ['nap', 30], ['play', 30], ['circle', 30], ['free', 30], ['pickup', 45]] },
-  classic:{ start:540, slots:[['dropoff', 80], ['circle', 60], ['break', 45], ['nap', 75], ['phonics', 45], ['play', 75], ['spanish', 45], ['free', 10], ['pickup', 45]] },
-  half:{ start:540, slots:[['dropoff', 80], ['circle', 60], ['phonics', 30], ['break', 30], ['play', 60], ['pickup', 30]] },
-  full:{ start:540, slots:[['dropoff', 80], ['circle', 60], ['phonics', 45], ['break', 30], ['play', 50], ['lunch', 40], ['nap', 45], ['spanish', 30], ['arts', 15], ['free', 20], ['pickup', 45]] },
+  /* GENERAL SCHOOL SCHEDULE (the same every Monday to Friday; no one-off events): 06:00 gate opens, arrivals and feeding-fee payments at Reception to 07:30, homeroom 07:30,
+     assembly 08:00-08:20, Periods 1-2 to 10:30, Morning Break 10:30-11:00, Periods 3-4 to 12:30, staggered canteen lunch 12:30-13:30, Periods 5-6 to 15:30,
+     dismissal / Gate PIN pick-up / buses / Level 2 detention to 16:15 and boarding routines */
+  default:{ start:360, slots:[['dropoff', 90], ['homeroom', 30], ['assembly', 20], ['period', 65], ['period', 65], ['break', 30], ['period', 45], ['period', 45], ['lunch', 60], ['period', 60], ['period', 60], ['pickup', 45]] },
+  classic:{ start:540, slots:[['dropoff', 80], ['homeroom', 20], ['period', 60], ['break', 45], ['period', 60], ['lunch', 45], ['period', 60], ['period', 45], ['pickup', 45]] },
+  half:{ start:540, slots:[['dropoff', 80], ['homeroom', 20], ['period', 45], ['period', 45], ['break', 30], ['period', 45], ['pickup', 30]] },
+  full:{ start:540, slots:[['dropoff', 80], ['homeroom', 20], ['assembly', 20], ['period', 50], ['period', 50], ['break', 30], ['period', 50], ['lunch', 40], ['period', 50], ['period', 50], ['pickup', 45]] },
 };
 const mkDraft = k => ({ start:SCHED_PRESETS[k].start, slots:SCHED_PRESETS[k].slots.map(([a, dur]) => ({ a, dur })) });
 const cloneD = d => JSON.parse(JSON.stringify(d));
 const schedEnd = d => d.start + d.slots.reduce((a, x) => a + x.dur, 0);
 function slotsFrom(d){ let t = d.start; return d.slots.map((x, i) => { const A = ACT_BY[x.a], o = { id:'s' + i, kind:A.k, name:A.n, from:t, dur:x.dur }; t += x.dur; return o; }); }
+const periodSlots = d => d.slots.filter(x => ACT_BY[x.a].k === 'circle' && x.a !== 'homeroom');
+const preActFor = j => ACT_BY[DEPT.pre[j]] || ACT_BY.circle;
 function schedStats(d){
-  const m = { dropoff:0, circle:0, snack:0, nap:0, play:0, free:0, pickup:0, spanish:0 }; d.slots.forEach(x => { m[x.a === 'homeroom' ? 'free' : ACT_BY[x.a].k] += x.dur; if (x.a === 'spanish') m.spanish += x.dur; });   // homeroom is registration and prep, not teaching time
+  /* general frame: every pupil. Preschool-only numbers (nap, play, seated blocks) come from the Preschool department routine, never from the general day. */
+  const m = { dropoff:0, circle:0, snack:0, nap:0, play:0, free:0, pickup:0, spanish:0, homeroom:0, assembly:0, preCircle:0 };
+  d.slots.forEach(x => { const A = ACT_BY[x.a]; if (x.a === 'homeroom') m.homeroom += x.dur; else if (x.a === 'assembly') m.assembly += x.dur; else if (A.k === 'circle') m.circle += x.dur; else if (m[A.k] != null && A.k !== 'play' && A.k !== 'free' && A.k !== 'nap') m[A.k] += x.dur; });
+  const P = periodSlots(d);
+  P.forEach((x, j) => { const A = preActFor(j); if (A.k === 'nap') m.nap += x.dur; else if (A.k === 'play') m.play += x.dur; else if (A.k === 'free') m.free += x.dur; else m.preCircle += x.dur; });
+  const spMin = dp => P.reduce((a, x, j) => a + ((DEPT[dp][j] === 'Spanish / Español') ? x.dur : 0), 0);
+  m.spanish = Math.min(spMin('lp'), spMin('up'));   // Spanish minutes a day in the Lower and Upper Primary department timetables (the smaller of the two)
   const len = schedEnd(d) - d.start, warn = [];
-  let lf = m.circle >= 90 ? (m.circle <= 240 ? 1 : m.circle <= 300 ? 0.95 : 0.85) : 0.5 + 0.5 * m.circle / 90;
-  if (m.circle < 90) warn.push('Only ' + m.circle + ' minutes of lessons: children learn more slowly (aim for 90 to 240).');
-  if (m.circle > 240) warn.push('Too much seated learning for young children.');
-  if (m.play < 30){ lf *= 0.95; warn.push('Under 30 minutes of outdoor play: children get restless.'); }
-  if (len >= 300 && m.nap < 30){ lf *= 0.92; warn.push('A long day with no nap or quiet time: afternoon learning suffers.'); }
+  let lf = m.circle >= 90 ? (m.circle <= 360 ? 1 : m.circle <= 420 ? 0.95 : 0.85) : 0.5 + 0.5 * m.circle / 90;
+  if (m.circle < 90) warn.push('Only ' + m.circle + ' minutes of academic periods: children learn more slowly (aim for at least 90).');
+  if (m.circle > 360) warn.push('Too many teaching minutes in the general day (aim for 360 or fewer).');
+  if (m.preCircle > 240) warn.push('Preschool routine: too much seated learning for young children.');
+  if (m.play < 30){ lf *= 0.95; warn.push('Preschool routine: under 30 minutes of outdoor play, so the little ones get restless.'); }
+  if (len >= 300 && m.nap < 30){ lf *= 0.92; warn.push('Preschool routine: a long day with no nap or quiet time, so afternoon learning suffers.'); }
   if (m.spanish < 30) warn.push('Only ' + m.spanish + ' minutes of Spanish: pupils will score lower in the Spanish part of every exam (aim for 30 to 60).');
   const noSnack = m.snack < 15; if (noSnack) warn.push('No real snack or lunch time: children go hungry and parents notice.');
   const dd = d.slots[0] && d.slots[0].a === 'dropoff' ? d.slots[0].dur : 0, staffLen = len - Math.max(0, dd - 15), over = Math.max(0, Math.ceil((staffLen - 480) / 60)), ot = 1 + 0.1 * over, stress = over * 2;   // the 06:00 gate rota is shared; contracts start 15 min before homeroom
@@ -7159,10 +7194,14 @@ function tickSchedule(){
     OWN.notes.push('Your new school schedule is now running: ' + fmtTime(OPEN_MIN) + ' to ' + fmtTime(CLOSE_MIN) + '.'); toast('New schedule is now running'); renderOwner();
   }
 }
-/* the school-wide day is a general frame: every lesson slot is just "Lesson N". What is taught in it is set by each class's own timetable (Class timetables tab). */
+/* the school-wide day is a general frame: every academic slot is just "Period N". What is taught in it is set by each class's own timetable (Class timetables tab). */
+function syncPreMode(p){
+  preMode = p ? p.kind : 'closed';
+  try { if (p && p.kind === 'circle' && p.name !== 'Homeroom & Morning Prep'){ const j = lessonSlotsOf().findIndex(o => 's' + o.i === p.id); if (j >= 0) preMode = preActFor(j).k; } } catch (e) { /* optional */ }
+}
 function perName(p, list){
   try { const L = list || BELLS, isL = b => b.kind === 'circle' && b.name !== 'Homeroom & Morning Prep';
-    if (!p || !isL(p)) return p ? p.name : ''; return 'Lesson ' + (L.filter(isL).findIndex(b => b.id === p.id) + 1); } catch (e) { return p ? p.name : ''; }
+    if (!p || !isL(p)) return p ? p.name : ''; return 'Period ' + (L.filter(isL).findIndex(b => b.id === p.id) + 1); } catch (e) { return p ? p.name : ''; }
 }
 const SCHOOL = { init:false, periodId:'closed', staffHere:false, kidsHere:false, closedKey:null, deliveredKey:null, hudT:0 };
 window.__schoolOpen = false; window.__clockText = '';
@@ -7222,7 +7261,7 @@ function closeSchool(key){
   if (SCHOOL.closedKey !== key){ SCHOOL.closedKey = key; endDay(); renderOwner(); }
 }
 function changePeriod(id, p, key){
-  const prev = SCHOOL.periodId; SCHOOL.periodId = id; mode = p ? p.kind : 'closed'; window.__schoolOpen = !!p;
+  const prev = SCHOOL.periodId; SCHOOL.periodId = id; mode = p ? p.kind : 'closed'; syncPreMode(p); window.__schoolOpen = !!p;
   actors.forEach(a => { if (a.isOwner || a.isParent || a.absent || a.leaving || (KN.cur && KN.cur.A === a)) return; a.abort(); });
   if (p){
     playBell(); deliverDue(key);
@@ -7259,7 +7298,7 @@ function syncPrimaryPosts(){
       A.abort(); setPresent(A, true); A.leaving = false; A.region = 'PRI'; A.primePost = true; A.postKey = key;
       A.x = x; A.z = z; A.gy = 0.045; A.yaw = 0; A.yawT = 0; A.state = 'busy'; A.until = Infinity;
     }
-    try { A.desc = 'Teaching ' + BLK_GRADE(b.ord) + ' ' + BLK_ST.find(a => a[0] === b.st)[1] + ': ' + roomLessonNow(key); } catch (e) { /* optional */ }
+    try { const L = roomLessonNow(key), wr = mode === 'circle' && L !== 'Homeroom & Morning Prep' && !/Physical Education|Music & Drama/.test(L); A.desc = 'Teaching ' + BLK_GRADE(b.ord) + ' ' + BLK_ST.find(a => a[0] === b.st)[1] + ': ' + L + (mode === 'pickup' ? ' (marking the day\'s written classwork)' : wr ? ' (pupils writing classwork; marking at the desks)' : ''); } catch (e) { /* optional */ }
   }
 }
 setInterval(() => { try { syncPrimaryPosts(); } catch (e) {} }, 700);
@@ -7297,13 +7336,21 @@ function recordArrivals(key){
 const TT_SPAN = 'Spanish / Español';
 const TT_POOL = {
   pre:{ core:['Circle Time & Stories', 'Phonics & Letters', 'Numbers & Counting'], more:['Arts & Crafts', 'Music & Movement', 'Show and Tell', 'Nature & Discovery', 'Shapes & Colours'] },
-  pri:{ core:['Mathematics', 'English Language', 'Reading & Phonics'], more:['Science', 'Handwriting & Writing', 'Social Studies', 'Creative Arts', 'Physical Education', 'Religious & Moral Education', 'Music & Drama'] },          // Lower Primary: foundational core blocks
-  up:{ core:['Mathematics', 'English Language', 'Science Lab'], more:['Computing Lab', 'History & Geography', 'Design & Technology', 'Creative Arts', 'Physical Education', 'Religious & Moral Education', 'Music & Drama'], dbl:2 },   // Upper Primary / KS3: specialist, lab and language double blocks
+  pri:{ core:['Mathematics', 'English Language', 'Reading & Phonics', 'Written Classwork'], more:['Science', 'Handwriting & Writing', 'Social Studies', 'Creative Arts', 'Physical Education', 'Religious & Moral Education', 'Music & Drama'] },          // Lower Primary: foundational core blocks
+  up:{ core:['Mathematics', 'English Language', 'Science Lab', 'Written Classwork'], more:['Computing Lab', 'History & Geography', 'Design & Technology', 'Creative Arts', 'Physical Education', 'Religious & Moral Education', 'Music & Drama'], dbl:2 },   // Upper Primary / KS3: specialist, lab and language double blocks
 };
+const DEPT_OPTS = {
+  lp:['Mathematics', 'English Language', 'Reading & Phonics', 'Handwriting & Writing', 'Written Classwork', 'Spanish / Español', 'Science', 'Social Studies', 'Creative Arts', 'Physical Education', 'Religious & Moral Education', 'Music & Drama', 'ROT'],
+  up:['Mathematics', 'English Language', 'Science Lab', 'Computing Lab', 'History & Geography', 'Design & Technology', 'Written Classwork', 'Spanish / Español', 'Creative Arts', 'Physical Education', 'Religious & Moral Education', 'Music & Drama', 'ROT'],
+};
+const ROT_POOL = { lp:['Science', 'Creative Arts', 'Physical Education', 'Social Studies', 'Religious & Moral Education', 'Music & Drama', 'Handwriting & Writing'], up:['Computing Lab', 'History & Geography', 'Design & Technology', 'Creative Arts', 'Physical Education', 'Religious & Moral Education', 'Music & Drama'] };
+const rotName = v => v === 'ROT' ? 'Rotating specialist subject' : v;
+function deptDay(dp, n){ const used = new Set(); return Array.from({ length:n }, (_, j) => { const v = DEPT[dp][j] || 'ROT'; if (v !== 'ROT') return v; const c = ROT_POOL[dp].filter(x => !used.has(x) && !DEPT[dp].includes(x)), s = (c.length ? c : ROT_POOL[dp])[Math.floor(Math.random() * (c.length || ROT_POOL[dp].length))]; used.add(s); return s; }); }
 const lessonSlotsOf = () => SCHED.active.slots.map((x, i) => ({ x, i })).filter(o => ACT_BY[o.x.a].k === 'circle' && o.x.a !== 'homeroom');
 function ttShuffle(a){ for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function ttDay(P, li){
-  const out = li.map(o => o.x.a === 'spanish' ? TT_SPAN : null), freeI = ttShuffle(out.map((v, i) => v ? -1 : i).filter(i => i >= 0));
+  const out = li.map(o => o.x.a === 'spanish' ? TT_SPAN : null); if (out.length && !out.includes(TT_SPAN)) out[Math.min(3, out.length - 1)] = TT_SPAN;   // one Spanish period every day, after Morning Break
+  const freeI = ttShuffle(out.map((v, i) => v ? -1 : i).filter(i => i >= 0));
   P.core.forEach((c, k) => { if (k < freeI.length) out[freeI[k]] = c; });
   const all = P.core.concat(P.more), cnt = s => out.filter(v => v === s).length;
   for (let i = 0; i < out.length; i++){
@@ -7320,15 +7367,17 @@ function ttRooms(){ const m = {}; OWN.kids.forEach(n => { const k = roomKeyOf(n)
 const ttTeacherOf = k => OWN.staff.find(t => t.type === 'teacher' && t.room === k) || null;
 function ttGen(k, kids, t, wk, sig, li, prev){
   const wg = wingOf(kids[0]), P = wg === 'pre' ? TT_POOL.pre : (wg === 'up' || wg === 'jhs') ? TT_POOL.up : TT_POOL.pri;
-  return { wk, sig, by:t.name, ver:(prev ? prev.ver : 0) + 1, days:[0, 1, 2, 3, 4].map(() => ttDay(P, li)) };
+  return { wk, sig, by:t.name, ver:(prev ? prev.ver : 0) + 1, days:[0, 1, 2, 3, 4].map(() => wg === 'pre' ? li.map((o, j) => preActFor(j).n) : deptDay(deptOf(wg), li.length)) };   // Preschool classes follow the Preschool department routine; Primary and Upper Primary get subject timetables with daily Written Classwork
 }
+const sigFor = (kids, sig) => sig + '|' + DEPT[deptOf(wingOf(kids[0]))].join(',');
 function ensureTT(){
   assignPupils();
   const d = clockDate(), wk = d.getFullYear() + '-W' + isoWeek(d), T = OWN.tt = OWN.tt || { rooms:{} }; T.rooms = T.rooms || {};
   const li = lessonSlotsOf(), sig = li.map(o => o.x.a).join(','), rooms = ttRooms();
   for (const k of Object.keys(rooms)){
     const t = ttTeacherOf(k), cur = T.rooms[k]; if (!t) continue;
-    if (!cur || cur.wk !== wk || cur.sig !== sig || !cur.by) T.rooms[k] = ttGen(k, rooms[k], t, wk, sig, li, cur);
+    const sg = sigFor(rooms[k], sig);
+    if (!cur || cur.wk !== wk || cur.sig !== sg || !cur.by) T.rooms[k] = ttGen(k, rooms[k], t, wk, sg, li, cur);
     else if (cur.by !== t.name) cur.by = t.name;
   }
   for (const k of Object.keys(T.rooms)) if (!rooms[k]) delete T.rooms[k];
@@ -7341,7 +7390,7 @@ function roomLessonNow(k){
 setInterval(() => { try { ensureTT(); } catch (e) {} }, 2000);
 Object.assign(ACT, {
   ttsel(v){ OWN.ttSel = v; },
-  ttnew(k){ const rooms = ttRooms(), t = ttTeacherOf(k); if (!rooms[k] || !t) return toast('This class needs a class teacher first.'); const li = lessonSlotsOf(); OWN.tt.rooms[k] = ttGen(k, rooms[k], t, OWN.tt.rooms[k] ? OWN.tt.rooms[k].wk : '', li.map(o => o.x.a).join(','), li, OWN.tt.rooms[k]); toast(t.short + ' wrote a fresh timetable for ' + roomLabel(k) + '.'); },
+  ttnew(k){ const rooms = ttRooms(), t = ttTeacherOf(k); if (!rooms[k] || !t) return toast('This class needs a class teacher first.'); const li = lessonSlotsOf(); OWN.tt.rooms[k] = ttGen(k, rooms[k], t, OWN.tt.rooms[k] ? OWN.tt.rooms[k].wk : '', sigFor(rooms[k], li.map(o => o.x.a).join(',')), li, OWN.tt.rooms[k]); toast(t.short + ' wrote a fresh timetable for ' + roomLabel(k) + '.'); },
 });
 function viewTT(){
   try { ensureTT(); } catch (e) {}
@@ -7362,9 +7411,9 @@ function viewTT(){
     const rows = SCHED.active.slots.map((x, i) => {
       const A = ACT_BY[x.a], from = BELLS[i] ? BELLS[i].from : 0, tm = fmtTime(from).replace(':00', '');
       if (A.k !== 'circle') return `<tr><td style="${cell}white-space:nowrap">${tm}</td><td colspan="5" style="${cell}text-align:center;opacity:.65">${A.n}</td></tr>`;
-      const idx = li++; return `<tr><td style="${cell}white-space:nowrap">${tm}</td>${days.map((_, d) => `<td style="${cell}${d + 1 === dow ? 'background:rgba(61,170,74,.2);font-weight:700;' : ''}">${(r.days[d] && r.days[d][idx]) || ''}</td>`).join('')}</tr>`;
+      const idx = li++; return `<tr><td style="${cell}white-space:nowrap">${tm}<br><small>Period ${idx + 1}</small></td>${days.map((_, d) => `<td style="${cell}${d + 1 === dow ? 'background:rgba(61,170,74,.2);font-weight:700;' : ''}">${(r.days[d] && r.days[d][idx]) || ''}</td>`).join('')}</tr>`;
     }).join('');
-    tbl = `<p class="o-note">Set by <b>${t.name}</b> for this week (version ${r.ver}). Right now: <b>${roomLessonNow(k)}</b>. Teachers write a new timetable every week, and each day of the week is different.</p>
+    tbl = `<p class="o-note">${wingOf(rooms[k][0]) === 'pre' ? '<b>Preschool department routine</b> (edit it in the Schedule tab). ' : `${DEPT_META[deptOf(wingOf(rooms[k][0]))].n} department timetable (edit it in the Schedule tab), with <b>Written Classwork</b> every day. `}Set by <b>${t.name}</b> for this week (version ${r.ver}). Right now: <b>${roomLessonNow(k)}</b>. Teachers write a new timetable every week, and each day of the week is different.</p>
       <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="${cell}"></th>${days.map((d, i) => `<th style="${cell}${i + 1 === dow ? 'background:rgba(61,170,74,.2);' : ''}">${d}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
       <div class="o-btns" style="justify-content:flex-start;margin-top:8px"><button type="button" class="o-b p" data-act="ttnew" data-v="${k}">Ask ${t.short} for a new timetable</button></div>`;
   }
@@ -7412,12 +7461,13 @@ function thinkPri(A){
   const P = priPlot(A), wing = wingOf(A.name); if (!P){ A.nextThink = gameNow + 3; return; }
   if (A.region !== 'PRI'){ A.abort(); A.pwalk = false; A.region = 'PRI'; A.x = P.x + P.w / 2; A.z = P.z + P.d + 0.4; A.gy = 0.045; }
   const b = priBlock(A), room = roomKeyOf(A.name);
-  if ((mode === 'circle' || mode === 'nap' || mode === 'dropoff' || (mode === 'pickup' && A.detain)) && b){
+  if ((mode === 'circle' || mode === 'dropoff' || (mode === 'pickup' && A.detain)) && b){
     const idx = Math.max(0, OWN.kids.filter(n => roomKeyOf(n) === room).indexOf(A.name)), bd = b.d - 0.5, col = idx % 5, row = Math.floor(idx / 5) % 3;
     const x = b.g.position.x + (col - 2) * 0.42, z = b.g.position.z - bd / 2 + 1.0 + row * 0.45;
-    return visit(A, { x, z, yaw:Math.PI, region:'PRI' }, { armFwd:0.1 }, 1e9, mode === 'pickup' ? 'Detention (Level 2 infraction): working silently at their desk' : mode === 'nap' ? 'Quiet time at their desk' : mode === 'dropoff' ? 'Morning registration at their desk' : 'In class: ' + roomLessonNow(room));
+    const ls = mode === 'circle' ? roomLessonNow(room) : '', wc = mode === 'circle' && !!ls && ls !== 'Homeroom & Morning Prep' && !/Physical Education|Music & Drama/.test(ls);   // pupils write classwork in their exercise books in every written subject, British and Spanish
+    return visit(A, { x, z, yaw:Math.PI, region:'PRI' }, wc ? { armFwd:0.9, armWave:0.25 } : { armFwd:0.1 }, 1e9, mode === 'pickup' ? 'Detention (Level 2 infraction): working silently at their desk' : mode === 'dropoff' ? 'Morning registration at their desk' : wc ? (/Written Classwork/.test(ls) ? 'Written Classwork: writing in their exercise book at their desk' : 'Writing classwork in ' + ls + ': exercise book at their desk') : 'In class: ' + ls);
   }
-  const w = priWander(P, wing), d = mode === 'snack' ? 'Having a snack' : mode === 'play' ? 'Playing outside' : mode === 'pickup' ? 'Waiting to be collected' : mode === 'dropoff' ? 'Settling in' : 'Free play with friends';
+  const w = priWander(P, wing), d = mode === 'snack' ? (lunchPeriod() ? 'Canteen lunch: eating in their shift' : 'Morning Break: at the Cafeteria and Campus Mart') : mode === 'play' ? 'Morning Assembly: lining up with their class' : mode === 'pickup' ? 'Waiting to be collected' : mode === 'dropoff' ? 'Settling in' : 'Moving between classes';
   visit(A, { x:w.x, z:w.z, yaw:rnd(-3, 3), region:'PRI' }, {}, rnd(5, 11), d);
 }
 function syncPupilActors(){
@@ -7444,7 +7494,7 @@ function dropLitter(A){
   let y = A.region === 'PRI' ? 0.06 : groundAt(x, z); if (A.region === 'PRI' && BLOCKS.some(b => b.g.parent && x >= b.x && x < b.x + b.w && z >= b.z && z < b.z + b.d)) y = 0.16;
   m.position.set(x, y + (T.r || T.g[1] / 2) + 0.01, z); m.rotation.y = rnd(0, 6.28); m.castShadow = false; world.add(m);
   let where = LIT_WHERE[A.region] || 'the school';
-  if (A.region === 'PRI'){ const wn = WINGS[wingOf(A.name)].name; where = (mode === 'circle' || mode === 'nap') ? roomLabel(roomKeyOf(A.name)) + ' classroom' : 'the ' + wn + ' compound'; }
+  if (A.region === 'PRI'){ const wn = WINGS[wingOf(A.name)].name; where = (mode === 'circle') ? roomLabel(roomKeyOf(A.name)) + ' classroom' : 'the ' + wn + ' compound'; }
   LIT.items.push({ m, who:A.name, what:T.n }); LIT.log.push({ t:fmtTime(clockMin()), who:A.name, what:T.n, where }); if (LIT.log.length > 60) LIT.log.shift();
 }
 setInterval(() => {
@@ -7480,7 +7530,7 @@ function tickClock(){
   try { pmTick(); hicSync(); } catch (e) { /* not ready */ }
   const m = clockMin(), key = dateKey(), staffTime = schoolDayNow() && m >= TEACHER_IN && m < TEACHER_OUT, p = periodAt(m), id = p ? p.id : 'closed';
   if (!SCHOOL.init){
-    SCHOOL.init = true; SCHOOL.staffHere = staffTime; SCHOOL.kidsHere = !!p; SCHOOL.periodId = id; mode = p ? p.kind : 'closed'; window.__schoolOpen = !!p;
+    SCHOOL.init = true; SCHOOL.staffHere = staffTime; SCHOOL.kidsHere = !!p; SCHOOL.periodId = id; mode = p ? p.kind : 'closed'; syncPreMode(p); window.__schoolOpen = !!p;
     if (m >= CLOSE_MIN) SCHOOL.closedKey = key;
     if (p) SCHOOL.deliveredKey = key;
     for (const A of actors){ if (A.isOwner || A.isParent) continue; if (A.adult ? !staffTime : !p) setPresent(A, false); else { A.abort(); if (A.absent && !A.isBoarder && !A.isVisitor && !A.offWing) A.arriveAt = gameNow + 1 + Math.random() * 25; } }   /* restored saves start everyone absent: bring in whoever should be at school right now */
@@ -9130,6 +9180,7 @@ function asmText(type, ctx, subj, kids){
   const m = kids.map(n => ({ n, v:markOf(n, subj) })).sort((a, b) => a.v - b.v), N = m.length, avg = Math.round(m.reduce((s, x) => s + x.v, 0) / N), ok = m.filter(x => x.v >= 60).length;
   const hi = m[N - 1], lo = m.slice(0, Math.min(2, N)).filter(x => x !== hi), L = lo.length ? lo.map(x => firstName(x.n) + ' (' + x.v + '%)').join(' and ') : 'the rest of the class', H = firstName(hi.n) + ' (' + hi.v + '%)';
   const task = pickOne(['planned a class market-stall budget', 'designed a layout for the school garden', 'wrote to a local business with a real request', 'surveyed families about a favourite school lunch']);
+  if (ctx === 'Written Classwork') return `Written Classwork in ${subj}. I marked today's exercise-book work: ${ok} of ${N} pupils completed the written task accurately (class average ${avg}%). ${H} wrote clearly and in full sentences. ${L} need support with accuracy and presentation, so they get targeted written feedback and a short follow-up task tomorrow.`;
   switch (type){
     case 1: return `${ctx} in ${subj}. Exit-ticket check: ${ok} of ${N} pupils secured today's objective (class average ${avg}%). ${H} worked independently and extended the task. ${L} needed a re-teach, so tomorrow opens with a five-minute recap in small groups before we move on.`;
     case 3: return `Diagnostic baseline in ${subj}. Class starting average ${avg}%. Gaps found: ${L} are below the expected starting point; ${H} is ready for extension. Groupings and starter tasks for the next two weeks are planned from these results.`;
@@ -9141,6 +9192,22 @@ function asmText(type, ctx, subj, kids){
   }
   return '';
 }
+/* every school day each Primary / Upper Primary class teacher marks the written classwork from all of that day's lessons and submits one log with scores to the Owner's laptop */
+function cwLog(t, key, kids){
+  const r = OWN.tt && OWN.tt.rooms && OWN.tt.rooms[key], dow = clockDate().getDay(); if (!r || dow < 1 || dow > 5 || !kids.length) return;
+  const subs = [...new Set((r.days[dow - 1] || []).filter(x => x && !/Physical Education|Music & Drama/.test(x)))]; if (!subs.length) return;
+  const sc = {}; kids.forEach(n => { sc[n] = {}; subs.forEach(sj => { sc[n][sj] = markOf(n, sj); }); });
+  const avgOf = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0;
+  const rows = subs.map(sj => { const v = kids.map(n => sc[n][sj]); return { sj, lang:sj === TT_SPAN ? 'Spanish' : 'British', avg:avgOf(v), ok:v.filter(x => x >= 60).length, N:v.length }; });
+  const per = kids.map(n => ({ n, v:avgOf(subs.map(sj => sc[n][sj])) })).sort((a, b) => a.v - b.v), hi = per[per.length - 1], lo = per.slice(0, Math.min(2, per.length)).filter(x => x !== hi);
+  const bA = avgOf(rows.filter(x => x.lang === 'British').map(x => x.avg)), eA = avgOf(rows.filter(x => x.lang === 'Spanish').map(x => x.avg)), all = avgOf(rows.map(x => x.avg));
+  const text = 'Written Classwork log, ' + labelOf(dateKey()) + '. Pupils wrote in their exercise books in every lesson; I marked it all today.\n' +
+    rows.map(x => '• ' + x.sj + ' (' + x.lang + '): class average ' + x.avg + '%, ' + x.ok + ' of ' + x.N + ' secure').join('\n') +
+    '\nOverall ' + all + '%' + (eA ? ' (British ' + bA + '%, Spanish ' + eA + '%)' : '') + '. Strongest: ' + firstName(hi.n) + ' (' + hi.v + '%).' + (lo.length ? ' Needs support: ' + lo.map(x => firstName(x.n) + ' (' + x.v + '%)').join(' and ') + '; they get written feedback and a short follow-up task tomorrow.' : '');
+  submitAsm(t, key, 1, 'Written Classwork', 'All subjects today', kids, text);
+  const it = OWN.asmt.items[0]; if (it){ it.kind = 'Written Classwork log'; it.cw = { rows, avg:all, pupils:per.map(x => [x.n, x.v]) }; }
+  try { smStaffPost(t, 'I have marked today\'s written classwork for ' + gradeName(+key.split('|')[0]) + ' ' + streamBy(key.split('|')[1]).n + ' and submitted the log to your laptop. Class average ' + all + '%.'); } catch (e) { /* optional */ }
+}
 function asmtDay(){
   assignPupils();
   const A = OWN.asmt, d = clockDate(), fri = d.getDay() === 5, tn = termNow(), rooms = {}; A.dayN++;
@@ -9151,6 +9218,7 @@ function asmtDay(){
     if (!subs.length) continue;
     const hash = key.split('').reduce((a, c) => a + c.charCodeAt(0), 0), subj = () => subs[(A.dayN + hash + Math.floor(Math.random() * 3)) % subs.length];
     const sub = subj(), r = Math.random();
+    if (ord >= 2) cwLog(t, key, kids);   // Primary and Upper Primary: daily marked Written Classwork log
     if (newTerm){ submitAsm(t, key, 3, 'Term-start check', sub, kids, asmText(3, 'Term-start check', sub, kids)); continue; }
     const type = r < 0.7 ? 1 : r < 0.8 ? 8 : r < 0.9 ? 9 : 3;
     submitAsm(t, key, type, 'Lesson', sub, kids, asmText(type, 'Lesson', sub, kids));
@@ -9424,13 +9492,153 @@ await __step(0,'Setting up the school (27/28)');
    SAVE / LOAD: progress is stored in this browser and restored on start
    ====================================================================== */
 const CTStore = window.__ctStore;
+
+/* ======================================================================
+   STAFF & BOARD CHANNELS: internal threads, kept apart from Parent DMs and the Parents' Group Chat.
+   1-on-1 chats with any staff member or Board officer, role group chats (Teachers, Admin, Board) and an All-Staff broadcast.
+   ====================================================================== */
+Object.assign(OWN, { sm:{ threads:{}, nextId:1 } });
+const SMS = { open:false, tab:'all', contact:null };
+const SM_GROUPS = {
+  all:{ n:'All Staff', icon:'📣', hint:'Broadcast to every member of staff', who:() => OWN.staff.map(smStaffP) },
+  teachers:{ n:'Teachers', icon:'👩‍🏫', hint:'Class teachers and senior teachers', who:() => OWN.staff.filter(t => t.type === 'teacher').map(smStaffP) },
+  admin:{ n:'Admin', icon:'🗂️', hint:'Administrators and Reception', who:() => OWN.staff.filter(t => t.type === 'admin' || t.type === 'reception').map(smStaffP) },
+  board:{ n:'Board', icon:'🏛️', hint:'The Board officers (Junta Directiva)', who:() => boardMembers().map(smBoardP) },
+};
+function smStaffP(t){ return { id:t.id, key:'dm:' + t.id, name:t.name, role:t.role || 'Staff', type:t.type, board:false }; }
+function smBoardP(m){ return { id:'b:' + m.role, key:'dm:b:' + m.role, name:m.name, role:m.role + ' (Board)', type:'board', board:true }; }
+const smContacts = () => OWN.staff.map(smStaffP).concat(boardMembers().map(smBoardP));
+const smThread = k => OWN.sm.threads[k] || (OWN.sm.threads[k] = { msgs:[] });
+const smUnreadIn = k => (OWN.sm.threads[k] ? OWN.sm.threads[k].msgs.filter(m => !m.read && !m.mine).length : 0);
+const smUnreadAll = () => Object.keys(OWN.sm.threads).reduce((a, k) => a + smUnreadIn(k), 0);
+const smCurKey = () => SMS.tab === 'direct' ? (SMS.contact ? 'dm:' + SMS.contact : null) : SMS.tab;
+const smKeyViewing = k => SMS.open && smCurKey() === k;
+
+/* the Staff & Board window reuses the Parent Messages look (its styles are cloned for the new ids) */
+(function smCss(){
+  try {
+    const out = [], conv = (sel, from, to) => sel.split(',').filter(x => x.includes(from)).map(x => x.replace(new RegExp(from.replace(/[#.]/g, '\\$&'), 'g'), to)).join(',');
+    const walk = rules => { const o = []; for (const r of rules){
+      if (r.type === 1){ let sel = ''; if (r.selectorText.includes('#pm-ui')) sel = conv(r.selectorText, '#pm-ui', '#sm-ui'); else if (r.selectorText.includes('#pm-btn')) sel = conv(r.selectorText, '#pm-btn', '#sm-btn'); if (sel) o.push(sel + '{' + r.style.cssText + '}'); }
+      else if (r.type === 4){ const inner = walk(r.cssRules); if (inner.length) o.push('@media ' + r.conditionText + '{' + inner.join('') + '}'); } } return o; };
+    for (const sh of document.styleSheets){ try { out.push(...walk(sh.cssRules)); } catch (e) { /* cross-origin sheet */ } }
+    const st = document.createElement('style'); st.textContent = out.join('\n') + '\n#sm-ui .sm-pick{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px 0}#sm-ui .sm-pick button{min-height:34px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);font:700 12px var(--font-body);position:relative}#sm-ui .sm-pick button[aria-pressed="true"]{border-color:var(--accent,#6B4FD0);color:var(--accent,#6B4FD0);background:#F4F1FF}#sm-ui .sm-pick .sm-dot{position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:#E5453D;border:2px solid #fff;box-sizing:content-box}#sm-ui .sm-note{margin:6px 10px 0;font-size:12px;opacity:.75}#sm-ui .sm-comp{display:flex;gap:6px;padding:8px 10px;border-top:1px solid var(--line);background:#fff}#sm-ui .sm-comp input{flex:1;min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 10px;font:500 14px var(--font-body)}#sm-ui .sm-comp button{min-height:40px;padding:0 14px;border:0;border-radius:10px;background:#1FA774;color:#fff;font:800 13px var(--font-body)}#sm-ui .sm-comp button:disabled{opacity:.4}#sm-ui .sm-chips{display:flex;flex-wrap:wrap;gap:6px;padding:6px 10px 0;background:#fff}#sm-ui .sm-chips button{min-height:30px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);font:600 11.5px var(--font-body)}#sm-ui .sm-msg{cursor:default}';
+    document.head.appendChild(st);
+  } catch (e) { console.warn('staff channel styles', e); }
+})();
+const smBtn = mk('<button type="button" id="sm-btn" aria-label="Staff and Board messages"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c3 .1 5 2.2 5 5.2"/></svg><span class="pm-badge" hidden></span></button>');
+const smEl = mk(`<div id="sm-ui" role="dialog" aria-modal="true" aria-label="Staff and Board messages"><div class="pm-win">
+  <div class="pm-head"><div><b>Staff &amp; Board</b><span id="sm-sub"></span></div><div style="display:flex;gap:6px"><button type="button" class="pm-all" id="sm-readall">Mark all read</button><button type="button" class="pm-x" id="sm-close" aria-label="Close staff and board messages">✕</button></div></div>
+  <div class="pm-tabs" role="tablist" aria-label="Staff and Board channels" id="sm-tabs"></div>
+  <div class="sm-pick" id="sm-pick" hidden></div><div class="sm-note" id="sm-note"></div>
+  <div class="pm-list" id="sm-list"></div>
+  <div class="sm-chips" id="sm-chips"></div>
+  <div class="sm-comp"><input id="sm-in" type="text" maxlength="240" placeholder="Write a message…" aria-label="Message"><button type="button" id="sm-send">Send</button></div></div></div>`);
+stageEl.append(smEl);
+{ const top = pmBtn.parentNode; top.insertBefore(smBtn, pmBtn); }
+const smListEl = smEl.querySelector('#sm-list');
+function smBadge(ring){
+  const n = smUnreadAll(), b = smBtn.querySelector('.pm-badge'); b.hidden = n <= 0; b.textContent = n > 99 ? '99+' : n;
+  smBtn.setAttribute('aria-label', 'Staff and Board messages' + (n ? ', ' + n + ' unread' : ''));
+  if (ring){ smBtn.classList.remove('ring'); void smBtn.offsetWidth; smBtn.classList.add('ring'); }
+}
+function smPush(k, m){
+  const T = smThread(k), msg = { id:OWN.sm.nextId++, date:labelOf(dateKey()), time:fmtTime(clockMin()), read:!!m.mine || smKeyViewing(k), ...m };
+  T.msgs.push(msg); if (T.msgs.length > 120) T.msgs.shift();
+  if (!msg.read && !m.mine){ toast('New message from ' + m.from + ' (Staff & Board)'); try { playChime(); } catch (e) { /* optional */ } }
+  smBadge(!msg.read); if (SMS.open) smRender(); return msg;
+}
+/* what staff and Board officers say back: role-aware, topic-aware */
+function smAnswer(p, txt){
+  const t = String(txt).toLowerCase(), pick = pickOne, role = p.role;
+  const first = String(p.name).replace(/^(Mr|Mrs|Ms|Madam|Nana)\s+/, '');
+  if (/thank|well done|great job|appreciate|proud/.test(t)) return pick(['Thank you, that means a lot to the team.', 'Much appreciated. We will keep the standard high.', 'Medaase! I will pass it on.']);
+  if (p.board){
+    if (/Academic/.test(role)) return /exam|result|trial|mark|score/.test(t) ? 'I will compile the results and flag any gap between the British and Spanish sides in my next report.' : /classwork|marking|log|curriculum|timetable|spanish/.test(t) ? 'Noted. I am reviewing the Written Classwork logs against the British–Spanish balance and will advise.' : 'Noted for the next review. I will cover it from the academic side.';
+    if (/Finance/.test(role)) return /fee|invoice|cash|budget|pay|salary|cost|money/.test(t) ? 'Understood. I will check it against the ledger and report any risk to the Board.' : 'Noted. I will see whether it has any budget effect.';
+    return /canteen|lunch|hygiene|gate|pick-?up|security|boarding|complaint|parent|welfare/.test(t) ? 'Noted. I will look at it in the next welfare inspection and report back.' : 'Noted. I will raise it at the next Board sitting.';
+  }
+  if (/meeting|assembly|briefing/.test(t)) return pick(['I will be there on time.', 'Noted, I will let my class know I am at the meeting.', 'Yes, I will attend.']);
+  if (/classwork|marking|mark |log|exercise book/.test(t)) return p.type === 'teacher' ? pick(['Understood. I mark the exercise books from every lesson and submit the Written Classwork log to your laptop each afternoon.', 'Yes, I will keep the marking up to date. You will see my log in Assessments & Reports.']) : 'I will pass that on to the class teachers.';
+  if (/exam|trial|revision|result/.test(t)) return p.type === 'teacher' ? 'Understood. I will build revision into my lessons and keep the pupils calm before the exam.' : 'Noted. I will help with the exam arrangements.';
+  if (/parent|complaint|concern/.test(t)) return p.type === 'teacher' ? 'I will speak to the parent politely and report back to you.' : 'I will take care of it and keep you informed.';
+  if (/bus|gate|pick-?up|pin|security|late/.test(t)) return p.type === 'guard' ? 'Yes, I will follow it strictly at the gate.' : p.type === 'driver' || p.type === 'escort' ? 'Understood. I will keep the route on time.' : 'Noted. I will mention it at the gate.';
+  if (/lunch|canteen|food|snack|hygiene|kitchen|menu/.test(t)) return p.type === 'cook' ? 'Noted, chef is on it. The canteen will be clean and ready.' : 'Noted. I will help make sure the lunch shifts run smoothly.';
+  if (/salary|pay|bonus|raise|contract/.test(t)) return 'Thank you for considering it. I am happy to talk through it any time.';
+  if (/sick|health|nurse|allerg/.test(t)) return p.type === 'nurse' ? 'I will check the Sick Bay register and update you.' : 'I will keep an eye on the children and tell the nurse.';
+  if (/\?$/.test(t.trim())) return pick(['Let me check and come back to you shortly.', 'Good question, I will look into it and reply.']);
+  return pick(['Noted, ' + (OLOOK.name || 'Owner') + '. I will take care of it.', 'Understood. I will get on with it.', 'Thank you for letting me know. Consider it done.', 'Okay, I will do that today.']);
+}
+function smSend(txt){
+  txt = String(txt || '').trim(); if (!txt) return; const k = smCurKey(); if (!k) return toast('Choose someone to message first.');
+  const me = '★ ' + (OLOOK.name || 'Owner') + ' · School Owner';
+  smPush(k, { from:me, mine:true, text:txt });
+  let who = [];
+  if (k.startsWith('dm:')){ const c = smContacts().find(x => x.key === k); if (c) who = [c]; }
+  else who = SM_GROUPS[k].who();
+  if (!who.length) return toast(k.startsWith('dm:') ? 'That person is no longer on the team.' : 'Nobody is in this channel yet. Hire staff first.');
+  const n = k.startsWith('dm:') ? 1 : k === 'all' ? Math.min(4, who.length) : Math.min(3, who.length);
+  pmShuffle(who).slice(0, n).forEach((p, i) => setTimeout(() => { try { if (smContacts().some(x => x.id === p.id)) smPush(k, { from:p.name, role:p.role, text:smAnswer(p, txt) }); } catch (e) { /* optional */ } }, 1500 + i * (2200 + Math.random() * 2500)));
+  OWN.notes.push('Staff & Board message sent to ' + (k.startsWith('dm:') ? who[0].name : SM_GROUPS[k].n) + ': ' + txt.slice(0, 70));
+}
+/* staff and Board officers also write to the Owner on their own */
+function smStaffPost(t, text){ try { if (t && t.id && OWN.staff.some(s => s.id === t.id)) smPush('dm:' + t.id, { from:t.name, role:t.role || 'Staff', text }); } catch (e) { /* optional */ } }
+function smBoardPost(text){ try { const ms = boardMembers(); if (!ms.length) return; const m = pickOne(ms); smPush('board', { from:m.name, role:m.role + ' (Board)', text }); } catch (e) { /* optional */ } }
+const SM_CHIPS = {
+  all:['Staff meeting today at 15:30 in the hall.', 'Thank you all for a great week.', 'Please keep the gate and corridors tidy today.'],
+  teachers:['Please mark all written classwork before you leave today.', 'Remember to submit your Written Classwork log.', 'Well done on the timetable this week.'],
+  admin:['Please check the fee collection records today.', 'Please keep Reception welcoming and the phones answered.', 'Thank you for keeping the records in order.'],
+  board:['Please review the latest exam results.', 'Can the Board look at this week\'s budget?', 'Thank you for the Board\'s report.'],
+  direct:['Thank you for your hard work.', 'Can we talk about the timetable?', 'Please give me a quick update.'],
+};
+function smRender(){
+  const tabs = [['all', '📣 All Staff'], ['teachers', '👩‍🏫 Teachers'], ['admin', '🗂️ Admin'], ['board', '🏛️ Board'], ['direct', '💬 Direct']];
+  const uTab = t => t === 'direct' ? Object.keys(OWN.sm.threads).filter(k => k.startsWith('dm:')).reduce((a, k) => a + smUnreadIn(k), 0) : smUnreadIn(t);
+  smEl.querySelector('#sm-tabs').innerHTML = tabs.map(([id, n]) => `<button type="button" class="pm-tab" role="tab" data-t="${id}" aria-selected="${id === SMS.tab}">${n}${uTab(id) ? ' <span class="pm-dot" style="margin:0 0 0 4px"></span>' : ''}</button>`).join('');
+  const pick = smEl.querySelector('#sm-pick'), note = smEl.querySelector('#sm-note'), cts = smContacts();
+  pick.hidden = SMS.tab !== 'direct';
+  if (SMS.tab === 'direct'){
+    if (SMS.contact && !cts.some(c => c.id === SMS.contact)) SMS.contact = null;
+    pick.innerHTML = cts.length ? cts.map(c => `<button type="button" data-c="${pmEsc(c.id)}" aria-pressed="${c.id === SMS.contact}">${pmEsc(c.name)} · ${pmEsc(c.role)}${smUnreadIn(c.key) ? '<span class="sm-dot"></span>' : ''}</button>`).join('') : '';
+  }
+  const k = smCurKey(), T = k && OWN.sm.threads[k];
+  if (k && smKeyViewing(k) && T) T.msgs.forEach(m => { m.read = true; });
+  const G = SM_GROUPS[SMS.tab], members = G ? G.who().length : 0;
+  note.textContent = SMS.tab === 'direct' ? (SMS.contact ? 'Private 1-on-1 chat. Only this person sees it.' : cts.length ? 'Pick a staff member or Board officer for a private 1-on-1 chat.' : 'No staff or Board yet.') : G.hint + ' · ' + members + ' member' + (members === 1 ? '' : 's') + (SMS.tab === 'all' ? '. Your message goes to everyone on staff.' : '.');
+  const msgs = T ? T.msgs : [];
+  smListEl.innerHTML = msgs.length ? msgs.map(m => `<div class="pm-msg sm-msg ${m.mine ? 'mine' : 'good'}"><div class="pm-meta"><b>${pmEsc(m.from)}${m.role && !m.mine ? ' · ' + pmEsc(m.role) : ''}</b><span>${m.date}${m.time ? ' · ' + m.time : ''}</span></div>${pmEsc(m.text)}</div>`).join('')
+    : `<div class="pm-empty">${k ? 'No messages yet. Write the first one below.' : 'Choose someone above to start a chat.'}</div>`;
+  smEl.querySelector('#sm-chips').innerHTML = k ? SM_CHIPS[SMS.tab].map(c => `<button type="button" data-q="${pmEsc(c)}">${pmEsc(c)}</button>`).join('') : '';
+  smEl.querySelector('#sm-in').disabled = smEl.querySelector('#sm-send').disabled = !k;
+  const n = smUnreadAll(); smEl.querySelector('#sm-sub').textContent = n ? n + ' unread' : 'All caught up';
+  smEl.querySelector('#sm-readall').disabled = !n;
+  smBadge(); smListEl.scrollTop = smListEl.scrollHeight;
+}
+function smOpen(){ try { if (PM.open) pmClose(); } catch (e) { /* optional */ } SMS.open = true; smEl.classList.add('open'); window.__ownerUIOpen = true; smRender(); smEl.querySelector('#sm-close').focus({ preventScroll:true }); }
+function smClose(){ SMS.open = false; smEl.classList.remove('open'); window.__ownerUIOpen = false; try { cv.focus({ preventScroll:true }); } catch (e) { /* optional */ } }
+smBtn.onclick = () => (SMS.open ? smClose() : smOpen());
+{ const _po = pmOpen; pmOpen = function(){ if (SMS.open) smClose(); return _po.apply(this, arguments); }; pmBtn.onclick = () => (PM.open ? pmClose() : pmOpen()); }
+smEl.addEventListener('click', e => {
+  if (e.target === smEl || e.target.closest('#sm-close')) return smClose();
+  if (e.target.closest('#sm-readall')){ Object.values(OWN.sm.threads).forEach(T => T.msgs.forEach(m => { m.read = true; })); return smRender(); }
+  const t = e.target.closest('.pm-tab[data-t]'); if (t){ SMS.tab = t.dataset.t; return smRender(); }
+  const c = e.target.closest('[data-c]'); if (c){ SMS.contact = c.dataset.c; return smRender(); }
+  const q = e.target.closest('#sm-chips [data-q]'); if (q) return smSend(q.dataset.q);
+  if (e.target.closest('#sm-send')){ const i = smEl.querySelector('#sm-in'); const v = i.value; i.value = ''; return smSend(v); }
+});
+smEl.querySelector('#sm-in').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); const i = e.target, v = i.value; i.value = ''; smSend(v); } });
+window.addEventListener('keydown', e => { if (SMS.open && e.key === 'Escape'){ e.stopImmediatePropagation(); smClose(); } }, true);
+/* automatic posts: teachers report their marked Written Classwork, the Board shares its minutes */
+{ const _bm = boardMinute; boardMinute = function(t){ _bm.apply(this, arguments); smBoardPost('Board minute: ' + t); }; }
+smBadge();
+
 let saveReady = false;
 function snapshot(){
   const kids = actors.filter(a => !a.adult && !a.isParent && !a.isBoarder && !a.isVisitor && OWN.kids.includes(a.name)).map(a => ({ name:a.name, look:a.look, idx:a.kidIdx }));
   const rep = (k, v) => (v instanceof Actor) ? { __look:v.look } : (v && v.isObject3D) || typeof v === 'function' ? undefined : v;
   return JSON.stringify({ v:1, at:Date.now(), seq:kidSeq, own:OWN, kids,
     kn:{ seen:KN.seen, next:KN.next }, pm:{ list:PM.list, reqs:PM.reqs, unread:PM.unread, nextId:PM.nextId },
-    hic:{ list:HIC.list, nextId:HIC.nextId, today:HIC.today, lastInsp:HIC.lastInsp }, sched:{ active:SCHED.active, draft:SCHED.draft, pending:SCHED.pending, pendingKey:SCHED.pendingKey },
+    hic:{ list:HIC.list, nextId:HIC.nextId, today:HIC.today, lastInsp:HIC.lastInsp }, sched:{ active:SCHED.active, draft:SCHED.draft, pending:SCHED.pending, pendingKey:SCHED.pendingKey }, dept:{ pre:DEPT.pre.slice(), lp:DEPT.lp.slice(), up:DEPT.up.slice() },
     exams:EXAMS, needs:{ energy:NEEDS.energy, hunger:NEEDS.hunger, fun:NEEDS.fun }, school:{ closedKey:SCHOOL.closedKey, deliveredKey:SCHOOL.deliveredKey }, facDay:FAC_DAY }, rep);
 }
 let saving = false, saveAgain = false, manualWaiting = false;
@@ -9522,6 +9730,7 @@ function readSave(raw){
   own.applicants.forEach(a => { if (a.exam && !(isObj(a.exam) && Array.isArray(a.exam.parts) && a.exam.parts.every(p => isObj(p) && Array.isArray(p.q)))) delete a.exam; });
   own.snk.tops = listOf(own.snk.tops);
   own.board.minutes = listOf(own.board.minutes);
+  { const th = {}; if (isObj(own.sm) && isObj(own.sm.threads)) for (const [k, T] of Object.entries(own.sm.threads)) if (/^(all|teachers|admin|board|dm:.+)$/.test(k) && isObj(T)) th[k] = { msgs:listOf(T.msgs, m => str(m.text) && str(m.from)).slice(-120) }; own.sm = { threads:th, nextId:num(isObj(own.sm) ? own.sm.nextId : 1, 1, 1) }; }
   if (own.report && !(isObj(own.report) && Array.isArray(own.report.notes))) own.report = null;
   if (!TABS.some(t => t[0] === own.tab)) own.tab = 'adm';
   d.own = own;
@@ -9580,11 +9789,14 @@ function restoreGame(raw){
     if (isObj(d.pm)){ PM.list = listOf(d.pm.list); PM.reqs = isObj(d.pm.reqs) ? d.pm.reqs : {}; PM.unread = num(d.pm.unread, 0, 0, PM.list.length); PM.nextId = num(d.pm.nextId, PM.list.length + 1, 1); }
     if (isObj(d.hic)){ HIC.list = listOf(d.hic.list, h => str(h.type)); HIC.nextId = num(d.hic.nextId, 1, 1); HIC.today = isObj(d.hic.today) ? d.hic.today : {}; HIC.lastInsp = num(d.hic.lastInsp, -99); }
     if (isObj(d.sched)){
-      const OLDDEF = JSON.stringify(mkDraft('classic')), fix = v => { if (!goodSched(v)) return null; if (v.start === 450) v.start = 540; if (JSON.stringify(v) === OLDDEF || JSON.stringify(extendDrop(cloneD(v))) === OLDDEF) return mkDraft('default'); return extendDrop(v); };   // saves still on the old standard day move to the new 06:00 timetable
+      const OLDDEF = JSON.stringify(mkDraft('classic')), fix = v => { if (!goodSched(v)) return null; if (v.slots.some(x => !GEN_OK.includes(x.a))) return mkDraft('default');   /* saves from before the General/Department split move to the new general day */
+       if (v.start === 450) v.start = 540; if (JSON.stringify(v) === OLDDEF || JSON.stringify(extendDrop(cloneD(v))) === OLDDEF) return mkDraft('default'); return extendDrop(v); };   // saves still on the old standard day move to the new 06:00 timetable
       const active = fix(d.sched.active), draft = fix(d.sched.draft), pending = fix(d.sched.pending);
       if (active) applySchedule(active);
       SCHED.draft = draft || cloneD(SCHED.active); SCHED.pending = pending && str(d.sched.pendingKey) ? pending : null; SCHED.pendingKey = SCHED.pending ? d.sched.pendingKey : null;
     }
+    if (isObj(d.dept) && Array.isArray(d.dept.pre)){ const pre = d.dept.pre.filter(id => PRE_IDS.includes(id)).slice(0, 20); if (pre.length) DEPT.pre = pre; }
+    if (isObj(d.dept)) ['lp', 'up'].forEach(k => { if (Array.isArray(d.dept[k])){ const v = d.dept[k].filter(x => DEPT_OPTS[k].includes(x)).slice(0, 20); if (v.length) DEPT[k] = v; } });
     if (isObj(d.exams)) Object.assign(EXAMS, hydrate({ ...EXAMS }, d.exams));
     EXAMS.results = listOf(EXAMS.results);
     if (isObj(d.needs)) ['energy', 'hunger', 'fun'].forEach(k => { NEEDS[k] = num(d.needs[k], NEEDS[k], 0, 100); });
