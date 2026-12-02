@@ -1841,14 +1841,13 @@ const ROOMS = [
   { id:'home', name:"Owner's House", x:-17, z:14, w:11, d:7, color:'#2F9E8F', info:'Your home next to the school: kitchen, living area and bedroom. Walk home after hours to eat, relax and sleep.' },
   { id:'bathb', name:"Boys' Bathroom",  x:2,  z:13,  w:4, d:1.5, color:'#3B82D6', info:"The school's boys' bathroom: child-sized toilets and sinks behind its own door. Only two bathrooms on the whole campus, one for boys and one for girls." },
   { id:'bathg', name:"Girls' Bathroom", x:2,  z:14.5, w:4, d:1.5, color:'#E0699A', info:"The school's girls' bathroom: child-sized toilets and sinks behind its own door. Only two bathrooms on the whole campus, one for boys and one for girls." },
-  { id:'wing', name:'Preschool Wing', x:6,  z:13, w:7, d:7,  color:'#E0A100', info:'One big classroom split by low colourful shelves: circle-time rug, snack tables and nap mats.' },
   { id:'play', name:'Playground',     x:14, z:12, w:6, d:10, color:C.red,    info:'Fenced side yard with a slide, swings, sandbox and seesaw.' }
 ];
 const PLOTS = [
   { name:'Primary Wing',  sub:'Years 2–4',   x:1,  z:1,  w:9,  d:10, wing:'lp' },
-  { name:'Upper Primary', sub:'Grades 4–6',   x:11, z:1,  w:9,  d:10, wing:'up' },
-  { name:'Senior High',   sub:'Grades 10–12', x:22, z:1,  w:8,  d:10 },
-  { name:'Junior High',   sub:'Years 8–9',   x:31, z:1,  w:8,  d:10 },
+  { name:'Upper Primary', sub:'Years 5–7',   x:11, z:1,  w:9,  d:10, wing:'up', grades:[5, 6, 7] },
+  { name:'Upper Primary · Forms', sub:'Years 8–10 (Form 1–3)', x:22, z:1, w:9, d:10, wing:'up', grades:[8, 9, 10] },
+  { name:'Senior High',   sub:'Years 11–13', x:31.5, z:1,  w:7.5,  d:10 },
   { name:'Sports Field',  sub:'All grades',   x:-12, z:1,  w:11, d:10 }
 ];
 
@@ -2157,7 +2156,7 @@ function layoutBlocks(wing, grades, x, z, w, d){
   grades.forEach((o, r) => {   // each grade gets its own coloured strip and a floor banner, so Year 1 is clearly separate from Year 2
     const zc = z + cd * (r + 0.5) + 0.2;
     slab(grp, w - 0.1, cd - 0.15, 0.03, r % 2 ? '#DCE6B8' : '#E6EDC6', x + w / 2, 0.04, zc, 0.3);
-    const t = canvasTex(512, 72, (c, tw, th) => { c.fillStyle = 'rgba(43,76,128,0.9)'; c.fillRect(0, 0, tw, th); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `700 40px ${FONT}`; c.fillText(BLK_GRADE(o).toUpperCase() + ' · CLASSROOMS', tw / 2, th / 2 + 2); });
+    const t = canvasTex(512, 72, (c, tw, th) => { c.fillStyle = 'rgba(43,76,128,0.9)'; c.fillRect(0, 0, tw, th); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `700 40px ${FONT}`; c.fillText(BLK_GRADE(o).toUpperCase() + (o >= 8 ? ' · FORM ' + (o - 7) : ' · CLASSROOMS'), tw / 2, th / 2 + 2); });
     const lab = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.37), new THREE.MeshBasicMaterial({ map:t, transparent:true })); lab.rotation.x = -Math.PI / 2; lab.position.set(x + w / 2, 0.085, zc + Math.min(1.8, cd / 2 - 0.05)); grp.add(lab);
   });
   grades.forEach((o, r) => BLK_ST.forEach((s, c) => {
@@ -2167,9 +2166,7 @@ function layoutBlocks(wing, grades, x, z, w, d){
   return grp;
 }
 function buildClassBlocks(){
-  for (const p of PLOTS) if (p.wing) p.blocks = layoutBlocks(p.wing, WING_GRADES_B[p.wing], p.x, p.z, p.w, p.d);
-  // Junior High plot is locked/reserved, so only Primary, Upper Primary and (when it exists) JHS get blocks
-  const jp = PLOTS.find(q => q.name === 'Junior High'); if (jp){ jp.wing = jp.wing || 'jhs'; jp.blocks = layoutBlocks('jhs', WING_GRADES_B.jhs, jp.x, jp.z, jp.w, jp.d); }
+  for (const p of PLOTS) if (p.wing) p.blocks = layoutBlocks(p.wing, p.grades || WING_GRADES_B[p.wing], p.x, p.z, p.w, p.d);   // Upper Primary runs two plots: Years 5-7, then Years 8-10 (Form 1-3)
   // Preschool class blocks: Reception and Year 1, on a paved pad at the back of the compound
   const px = 1, pz = -8.6, pw = 9, pd = 7.6;
   box(world, pw + 2, 1.2, pd + 1, '#A9522F', px + pw / 2, -1.32, pz + pd / 2 + 0.5); box(world, pw + 2, 0.12, pd + 1, '#8FC25A', px + pw / 2, -0.12, pz + pd / 2 + 0.5);
@@ -2178,7 +2175,7 @@ function buildClassBlocks(){
   BLOCK_PAD = { x:px, z:pz, w:pw, d:pd };
 }
 let BLOCK_PAD = null;
-const WING_GRADES_B = { pre:[0, 1], lp:[2, 3, 4], up:[5, 6, 7], jhs:[8, 9] };
+const WING_GRADES_B = { pre:[0, 1], lp:[2, 3, 4], up:[5, 6, 7, 8, 9, 10] };
 
 function buildPlots(){
   for (const p of PLOTS){
@@ -2559,8 +2556,8 @@ await __step(5,'Building the school');
 const winN = [[3.2, 4.4, 1.25, 2.25], [7.2, 8.8, 1.1, 2.2], [10.8, 12.4, 1.1, 2.2]];
 function buildWalls(){
   const E = 0.15;   // extend exterior walls past the corner so corners are solid
-  addWall({ x1:2 - E, z1:13, x2:13 + E, z2:13, n:[0, -1], windows:winN,
-    posters:[[5.0, 1.65, 0.7, 0.95, 'wash'], [9.9, 1.7, 0.8, 1.0, 'abc']] });
+  addWall({ x1:2 - E, z1:13, x2:6 + E, z2:13, n:[0, -1], windows:[winN[0]],
+    posters:[[5.0, 1.65, 0.7, 0.95, 'wash']] });
   addWall({ x1:2, z1:13 - E, x2:2, z2:16, n:[-1, 0], windows:[[13.8, 15.0, 1.25, 2.25]],
     posters:[[15.5, 1.65, 0.6, 0.8, 'rainbow']] });
   // OWNER'S OFFICE: shared wall with Reception (solid door), plus three exterior walls
@@ -2573,9 +2570,8 @@ function buildWalls(){
   addWall({ x1:-5.7 - E, z1:16, x2:-2.4, z2:16, n:[0, -1] });
   addWall({ x1:-5.7 - E, z1:20, x2:-2.4, z2:20, n:[0, 1], windows:[[-5.3, -4.6, 1.1, 2.1], [-3.5, -2.8, 1.1, 2.1]] });
   addWall({ x1:-5.7, z1:16 - E, x2:-5.7, z2:20 + E, n:[-1, 0] });
-  addWall({ x1:-2.4 - E, z1:20, x2:13 + E, z2:20, n:[0, 1], doors:[[3, 5, 2.2, C.red]], windows:[[-1.6, -0.4, 1.1, 2.1], [7.0, 8.2, 1.0, 2.1], [10.3, 11.5, 1.0, 2.1]],
-    posters:[[9.25, 1.7, 0.8, 1.0, 'moon'], [12.3, 1.65, 0.7, 0.9, 'n123']] });
-  addWall({ x1:13, z1:13 - E, x2:13, z2:20 + E, n:[1, 0], doors:[[15, 17, 2.2, C.yellow]], windows:[[13.5, 14.5, 1.0, 2.1], [18.0, 19.4, 1.0, 2.1]] });
+  addWall({ x1:-2.4 - E, z1:20, x2:6 + E, z2:20, n:[0, 1], doors:[[3, 5, 2.2, C.red]], windows:[[-1.6, -0.4, 1.1, 2.1]] });
+  // the Preschool Wing classroom (x 6 to 13) has been removed: its north, south and east walls are gone and the space is an open paved courtyard
   // interior partitions: always drop to half height in cutaway so you can see every room
   const IN = { type:'int', t:0.2, color:'#CDE7F7', trim:C.wood };
   addWall(Object.assign({ x1:6, z1:13, x2:6, z2:18.8, doors:[[13.5, 14.3, 2.1, '#3B82D6'], [14.9, 15.7, 2.1, '#E0699A']] }, IN));   // Boys' and Girls' bathroom doors
@@ -2593,8 +2589,8 @@ function planks(x0, z0, x1, z1, seed){
   }
 }
 function buildFloors(){
-  box(world, 11.3, 0.08, 7.3, '#B98550', 7.5, 0, 16.5);                // sub-floor shows through the plank gaps
-  planks(6, 13, 13, 20, 1);                                            // classroom
+  box(world, 4.3, 0.08, 7.3, '#B98550', 3.85, 0, 16.5);                // sub-floor under Reception and the bathrooms
+  for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) box(world, 0.96, FLOOR, 0.96, (i + j) % 2 ? '#EBD9B8' : '#E3CDA4', 6.5 + i + 0.0, 0, 13.5 + j);   // open paved courtyard where the Preschool Wing classroom was
   planks(2, 16, 6, 20, 3);                                             // reception
   // bathroom tiles
   const tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, FLOOR, 0.5), M('#ffffff'), 8 * 6);
@@ -2687,35 +2683,7 @@ function buildFurniture(){
     sign.position.set(6.16, 2.4, dz); sign.rotation.y = Math.PI / 2; world.add(sign);
   });
 
-  { const ap = assessPosterMesh(0.56, 0.82); ap.position.set(6.55, 1.75, 13.17); world.add(ap); }   // framed assessment chart in the Preschool Wing classroom
-  /* ---- Classroom: PLAY zone ---- */
-  cubbyUnit(6.9, 13.15, 5, 2);
-  const rug = [8.2, 15.25];
-  cyl(world, 1.35, 1.35, 0.03, '#F1675A', rug[0], FLOOR, rug[1], 48);
-  cyl(world, 1.05, 1.05, 0.036, '#FFD76E', rug[0], FLOOR, rug[1], 48);
-  cyl(world, 0.75, 0.75, 0.042, '#7DB7F2', rug[0], FLOOR, rug[1], 48);
-  cyl(world, 0.42, 0.42, 0.048, '#8ED081', rug[0], FLOOR, rug[1], 48);
-  for (let i = 0; i < 10; i++){                                         // circle-time cushions
-    const a = i / 10 * Math.PI * 2;
-    cyl(world, 0.12, 0.12, 0.06, PRIMARY[i % 4], rug[0] + Math.cos(a) * 1.18, FLOOR + 0.03, rug[1] + Math.sin(a) * 1.18, 14);
-  }
-  [[7.55, 15.95, C.red], [7.75, 15.95, C.blue], [7.65, 15.95, C.yellow]].forEach(([x, z, c], i) => rbox(world, 0.17, 0.17, 0.17, c, x, FLOOR + 0.05 + (i === 2 ? 0.17 : 0), z + (i === 2 ? -0.09 : 0), 0.02));
-  sph(world, 0.12, C.green, 9.0, FLOOR + 0.17, 15.2, 12); sph(world, 0.1, C.red, 8.6, FLOOR + 0.15, 14.7, 12);
-  /* ---- low colourful shelves ---- */
-  shelf(6.15, 17, 8.8, 17); shelf(10.2, 17, 12.85, 17); shelf(10.4, 13.15, 10.4, 14.7); shelf(10.4, 15.4, 10.4, 17);
-  /* ---- EAT zone: mini desks with plastic chairs ---- */
-  table(11.7, 14.3, 1.6, 0.7, C.blue);
-  chair(11.3, 13.72, 0, C.red); chair(12.1, 13.72, 0, C.green); chair(11.3, 14.88, Math.PI, C.yellow); chair(12.1, 14.88, Math.PI, C.red);
-  table(11.7, 16.0, 1.6, 0.7, C.green);
-  chair(11.3, 15.42, 0, C.blue); chair(12.1, 15.42, 0, C.yellow); chair(11.3, 16.58, Math.PI, C.red); chair(12.1, 16.58, Math.PI, C.blue);
-  for (const [x, z, c] of [[11.3, 14.3, C.yellow], [12.1, 14.3, C.red], [11.3, 16.0, C.red], [12.1, 16.0, C.yellow]]) cyl(world, 0.09, 0.07, 0.05, c, x, FLOOR + 0.55, z, 12);   // snack bowls
-  /* ---- NAP zone ---- */
-  [[6.3, 17.4], [7.5, 17.4], [10.3, 17.4], [11.6, 17.4], [6.3, 18.4], [7.5, 18.4], [10.3, 18.4], [11.6, 18.4]].forEach(([x, z], i) => {
-    rbox(world, 1.12, 0.07, 0.72, C.blue, x + 0.56, FLOOR, z + 0.36, 0.03);
-    rbox(world, 0.3, 0.07, 0.5, '#fff', x + 0.2, FLOOR + 0.07, z + 0.36, 0.03);
-    rbox(world, 0.6, 0.06, 0.64, [C.yellow, C.red, C.green, C.yellow][i % 4], x + 0.74, FLOOR + 0.07, z + 0.36, 0.03);
-  });
-  rbox(world, 0.6, 0.3, 0.3, '#F2C9A0', 9.5, FLOOR, 19.5, 0.1);   // storage bin in the nap aisle
+  // the classroom furniture (cubbies, rug, shelves, snack tables, nap mats) went with the Preschool Wing
 }
 
 await __step(6,'Furnishing the office');
@@ -3094,7 +3062,7 @@ function buildHouse(){
 /* ---------- roof ---------- */
 const roof = new THREE.Group();
 function buildRoof(){
-  const half = 4.1, rise = 1.7, slopeLen = Math.hypot(half, rise), theta = Math.atan2(rise, half), len = 12.3;
+  const half = 4.1, rise = 1.7, slopeLen = Math.hypot(half, rise), theta = Math.atan2(rise, half), len = 5.5, cx = -3.4;   // the main roof now covers only Reception and the bathrooms (x 1.35 to 6.85): the Preschool Wing classroom beside it is gone
   const sheet = () => {
     const geo = new THREE.PlaneGeometry(len, slopeLen, 170, 2), p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 14) * 0.05);
@@ -3104,19 +3072,19 @@ function buildRoof(){
   for (const s of [-1, 1]){
     const m = shade(new THREE.Mesh(sheet(), mat));
     // north slope (s=-1) rises toward +z; south slope (s=+1) rises toward -z
-    m.rotation.x = -s * (Math.PI / 2 - theta); m.position.set(0, rise / 2, s * half / 2);
+    m.rotation.x = -s * (Math.PI / 2 - theta); m.position.set(cx, rise / 2, s * half / 2);
     roof.add(m);
-    const drip = box(roof, len, 0.06, 0.08, C.metal, 0, 0, s * half); drip.position.y = 0.03;
+    const drip = box(roof, len, 0.06, 0.08, C.metal, cx, 0, s * half); drip.position.y = 0.03;
   }
   const ridge = shade(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, len, 12), M(C.metal, { roughness:0.5 })));
-  ridge.rotation.z = Math.PI / 2; ridge.position.set(0, rise + 0.02, 0); roof.add(ridge);
+  ridge.rotation.z = Math.PI / 2; ridge.position.set(cx, rise + 0.02, 0); roof.add(ridge);
   // gable ends
   const tri = new THREE.Shape(); const hw = 3.65, e = rise * (1 - hw / half);
   tri.moveTo(-hw, 0); tri.lineTo(hw, 0); tri.lineTo(hw, e); tri.lineTo(0, rise); tri.lineTo(-hw, e); tri.closePath();
-  for (const gx of [1.85, 12.85]){
+  for (const gx of [-5.65, -1.35]){   // gable walls at the two ends of the roof (x 1.85 and 6.15)
     const gm = shade(new THREE.Mesh(new THREE.ExtrudeGeometry(tri, { depth:0.3, bevelEnabled:false }), M(C.cream)));
     gm.rotation.y = Math.PI / 2; gm.position.set(gx, 0, 0); roof.add(gm);
-    const vent = new THREE.Mesh(new THREE.CircleGeometry(0.28, 20), M('#BFE6F7')); vent.rotation.y = gx < 5 ? -Math.PI / 2 : Math.PI / 2; vent.position.set(gx < 5 ? gx - 0.005 : gx + 0.305, 0.85, 0); roof.add(vent);
+    const vent = new THREE.Mesh(new THREE.CircleGeometry(0.28, 20), M('#BFE6F7')); vent.rotation.y = gx < -3.4 ? -Math.PI / 2 : Math.PI / 2; vent.position.set(gx < -3.4 ? gx - 0.005 : gx + 0.305, 0.85, 0); roof.add(vent);
   }
   box(roof, 4.7, 0.14, 4.5, C.terra, -7.75, 0, 1.5); box(roof, 4.8, 0.06, 4.6, C.metal, -7.75, 0.14, 1.5);
   box(roof, 3.4, 0.14, 4.5, C.terra, -11.55, 0, 1.5); box(roof, 3.5, 0.06, 4.6, C.metal, -11.55, 0.14, 1.5);
@@ -3287,7 +3255,7 @@ ROOMS.forEach(r => {
 });
 { const li = document.createElement('li'), b = document.createElement('button');
   b.type = 'button'; b.className = 'chip'; b.style.setProperty('--c', '#CDD39A'); b.innerHTML = '<i></i>Locked plots';
-  b.onclick = () => { setWhole(true); showTip('Locked expansion plots', 'The Primary Wing and Upper Primary plots are free to build (Upper Primary once Lower Primary is open). Junior High unlocks once you can afford it and meet the requirements. Junior High, Senior High and the Sports Field stay reserved for later stages.', '#6B7A99'); };
+  b.onclick = () => { setWhole(true); showTip('Locked expansion plots', 'The Primary Wing and Upper Primary plots are free to build (Upper Primary once Lower Primary is open). Upper Primary runs Years 5 to 10, with Years 8, 9 and 10 as Form 1, 2 and 3. Senior High and the Sports Field stay reserved for later stages.', '#6B7A99'); };
   li.appendChild(b); zoneChips.appendChild(li); }
 
 await __step(12,'Finishing touches');
@@ -3520,6 +3488,8 @@ function buildAvatar(look, adult) {
 }
 function avatarStub(look, pose, adultLook){
   const root = new THREE.Group(), g = look && look.gscale; if (g) root.scale.set(g[0], g[1], g[2]);
+  { if (!avatarStub.geo){ avatarStub.geo = new THREE.CylinderGeometry(0.15, 0.17, 1, 8); avatarStub.mat = new THREE.MeshLambertMaterial({ color:'#8C9BB5' }); }
+    const hh = adultLook ? 1.7 : 1.1, b = new THREE.Mesh(avatarStub.geo, avatarStub.mat); b.scale.y = hh; b.position.y = hh / 2; b.userData.stubBody = true; b.castShadow = false; root.add(b); }
   return { stub:true, root, pose:{ walk:0, amp:0, sit:0, knee:1, armFwd:0, armOut:0, ...(pose || {}) }, yh:adultLook ? 0.9 : yMap(0.9), ys:adultLook ? 1.33 : yMap(1.33), eyes:[], lod:0, idxLod:null, skip:true, applyPose(){} };
 }
 function disposeAvatar(av){ (av.parts || av.root.children).forEach(part => part.traverse(o => { if (o.geometry) o.geometry.dispose(); })); if (av.mesh) av.mesh.material.dispose(); }
@@ -3577,6 +3547,7 @@ for (const i of [0, 1, 2, 3, 4, 5, 6, 9]) { const a = i / 10 * Math.PI * 2; spot
 spots.slide = { x: 15.8, z: 12.85, region: 'YARD', kind: 'slide' };
 spots.swing = [0, 1].map((i) => ({ kind: 'swing', i, x: 18.4 + (i ? 0.45 : -0.45), z: 14.2, yaw: 0, region: 'YARD' }));
 spots.seesaw = [-1, 1].map((e) => ({ kind: 'seesaw', e, x: 18.5 + e * 1.15, z: 18.9, yaw: -e * Math.PI / 2, region: 'YARD' }));
+spots.chair.length = 0; spots.cushion.length = 0; spots.mat.length = 0; spots.cubby.length = 0;   // the Preschool Wing classroom is gone: no rug cushions, snack chairs, nap mats or cubbies left
 const WANDER = {
   PLAY: [[7.0, 14.9], [9.6, 14.6], [8.0, 16.5], [9.8, 16.4], [7.2, 16.3]], YARD: [[16.6, 15.6], [18.3, 16.2], [16.2, 17.6], [18.8, 20.4], [17.6, 21.0], [19.0, 15.2], [15.0, 17.5], [17.4, 16.8]],
   REC: [[3.2, 18.2], [4.9, 18.5], [3.0, 17.4], [5.0, 19.0]], NAP: [[9.4, 18.4]],
@@ -3595,7 +3566,7 @@ class Actor {
   }
   setAvatar(look) { const old = this.av; if (old){ this.h.remove(old.root); if (!old.stub) disposeAvatar(old); } this.look = look; this.av = avatarStub(look, old && old.pose, this.adult); this.h.add(this.av.root); crowdNext = 0; }
   /* build the real 3D character, keeping its pose and anything it is wearing (lanyard, crest, gown) */
-  hydrate() { const stub = this.av; if (!stub.stub) return; const av = buildAvatar(this.look, this.adult); av.parts = new Set(av.root.children); Object.assign(av.pose, stub.pose); for (const o of stub.root.children.slice()) av.root.add(o); av.root.position.copy(stub.root.position); av.root.rotation.copy(stub.root.rotation); this.h.remove(stub.root); this.av = av; this.h.add(av.root); av.applyPose(true); }
+  hydrate() { const stub = this.av; if (!stub.stub) return; const av = buildAvatar(this.look, this.adult); av.parts = new Set(av.root.children); Object.assign(av.pose, stub.pose); for (const o of stub.root.children.slice()) if (!o.userData.stubBody) av.root.add(o); av.root.position.copy(stub.root.position); av.root.rotation.copy(stub.root.rotation); this.h.remove(stub.root); this.av = av; this.h.add(av.root); av.applyPose(true); }
   dehydrate() { const av = this.av; if (av.stub) return; const stub = avatarStub(this.look, av.pose, this.adult); for (const o of av.root.children.slice()) if (!av.parts.has(o)) stub.root.add(o); stub.root.rotation.copy(av.root.rotation); this.h.remove(av.root); disposeAvatar(av); this.av = stub; this.h.add(stub.root); }
   faceTo(a, k) { let d = a - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); this.yaw += d * Math.min(1, k); }
   go(tg, cb) { this.path = route(this.region, tg.region).concat(tg.via || [], [{ x: tg.x, z: tg.z, region: tg.region }]); this.arriveCb = cb; }
@@ -3684,7 +3655,8 @@ const free = (arr) => arr.filter((s) => !s.by);
 /* a class can hold more than the 8 fixed seats/cushions/mats: extra pupils get their own nearby spot instead of stacking on one another */
 const _seatCache = new Map();
 function seatOf(arr, idx){
-  const n = arr.length, base = arr[idx % n], r = Math.floor(idx / n); if (!r) return base;
+  const n = arr.length; if (!n) return { x: 9.5, z: 16.5, yaw: 0, region: 'PLAY' };
+  const base = arr[idx % n], r = Math.floor(idx / n); if (!r) return base;
   const key = arr === spots.chair ? 'c' : arr === spots.cushion ? 'u' : 'm', ck = key + idx; let q = _seatCache.get(ck);
   if (!q){ const a = idx * 2.399, d = 0.34 + 0.12 * r; q = { ...base, x: base.x + Math.cos(a) * d, z: base.z + Math.sin(a) * d }; delete q.by; _seatCache.set(ck, q); }
   return q;
@@ -3695,6 +3667,7 @@ function think(A) {
   if (A.isAttendant){ A.nextThink = gameNow + 5; return; }
   if (A.isBoarder) return thinkBoarder(A);
   if (isPriKid(A)) return thinkPri(A);
+  if (isPreKid(A) && mode === 'nap' && thinkPreKid(A)) return;   // rest time is in their own classroom now that the Preschool Wing is gone
   const k = A.kidIdx || 0;   // seat/mat/cushion slot (8 fixed ones, then offset spots so everyone in the class has a place)
   if (!A.adult && mode === 'snack' && snackBreakOn() && snackKid(A)) return;
   if (A.adult) return thinkTeacher(A);
@@ -3728,7 +3701,7 @@ function think(A) {
 /* teacher */
 const STOPS = [
   { r: 'REC', x: 3.4, z: 18.6, yaw: 0, d: 'Greeting families at the door' }, { r: 'PLAY', x: 9.8, z: 15.9, yaw: -1.2, d: 'Watching the children play' },
-  { r: 'NAP', x: 9.4, z: 18.5, yaw: 1.6, d: 'Checking on the nap mats' }, { r: 'EAT', x: 12.8, z: 15.05, yaw: -1.57, d: 'Helping at the snack tables' },
+  { r: 'NAP', x: 9.4, z: 18.5, yaw: 1.6, d: 'Checking on the children in the courtyard' }, { r: 'EAT', x: 12.8, z: 15.05, yaw: -1.57, d: 'Helping at the Snack Cart' },
   { r: 'YARD', x: 16.6, z: 16.2, yaw: 0.6, d: 'Keeping an eye on the playground' }, { r: 'BATHG', x: 4.7, z: 15.4, yaw: -1.5, d: "Helping with hand washing in the girls' bathroom" }, { r: 'BATHB', x: 4.7, z: 14.05, yaw: -1.5, d: "Helping with hand washing in the boys' bathroom" },
 ];
 let stopI = 0;
@@ -3752,7 +3725,7 @@ function thinkTeacher(A) {
   if (mode === 'circle') { s = { r: 'PLAY', x: 8.2, z: 14.15, yaw: 0, d: 'Reading the story at circle time' }; arm = 0.8; }
   else if (mode === 'snack' && snackBreakOn()) s = { r:'EAT', x:11.35, z:16.75, yaw:1.57, d:'Guiding the children in an orderly line to the Snack Cart' };
   else if (mode === 'snack') { s = [{ r: 'EAT', x: 12.8, z: 14.3, yaw: -1.57 }, { r: 'EAT', x: 12.8, z: 16.2, yaw: -1.57 }, { r: 'EAT', x: 10.9, z: 15.05, yaw: 1.2 }][stopI++ % 3]; s.d = 'Handing out snacks'; }
-  else if (mode === 'nap') s = { r: 'NAP', x: 9.4, z: 18.3, yaw: 1.57, d: 'Quiet time: watching over the nap mats' };
+  else if (mode === 'nap') s = { r: 'NAP', x: 9.4, z: 18.3, yaw: 1.57, d: 'Quiet time: watching over the children' };
   else if (mode === 'play') s = [{ r: 'YARD', x: 16.6, z: 16.2, yaw: 0.6, d: 'Keeping an eye on the playground' }, { r: 'YARD', x: 17.8, z: 19.6, yaw: 2.4, d: 'Watching the sandbox and seesaw' }, { r: 'YARD', x: 17.4, z: 15.2, yaw: -0.5, d: 'Watching the swings' }][stopI++ % 3];
   else if (mode === 'dropoff' || mode === 'pickup') s = [{ r: 'REC', x: 3.4, z: 18.6, yaw: 0, d: mode === 'dropoff' ? 'Welcoming families at the door' : 'Handing children to their parents' }, { r: 'REC', x: 5.0, z: 19.0, yaw: 0.4, d: mode === 'dropoff' ? 'Greeting the children' : 'Waiting with the children' }][stopI++ % 2];
   else s = STOPS[stopI++ % STOPS.length];
@@ -4039,15 +4012,15 @@ const START_CASH = 9600;
 const OWN = { firstDay:dateKey(), closed:0, cash:START_CASH, sat:70, fee:300, rep:62, kids:[], nextId:1, applicants:[], candidates:[], staff:[],
   stock:{ snacks:24, toys:5, hygiene:16 }, toyWear:0, pending:[], hist:[], tx:[], tab:'adm', spend:{ supplies:0, staff:0 }, extraRev:0, confirmFire:null, report:null, rosterFull:false };
 Object.assign(OWN, { termFee:3600, feeCap:400, interest:1, pupils:{}, leaving:[], billed:{}, tuiToday:0, notes:[], bill:null });
-const WING_IDS = ['pre', 'lp', 'up', 'jhs'];
+const WING_IDS = ['pre', 'lp', 'up'];
 const WINGS = {
   pre:{ name:'Preschool', short:'Preschool', grades:'Reception to Year 1', ages:[3, 5], ratio:10, phys:60, maxT:6, mult:1, pay:1, upkeep:0, mat:0 },
   lp:{ name:'Lower Primary', short:'Lower Pri.', grades:'Year 2 to Year 4', ages:[6, 8], ratio:10, phys:90, maxT:9, mult:1.25, pay:1.15, upkeep:120, mat:2.4, free:true, cost:0, minRep:70, minSat:65, minAvg:62, minKids:12, minT:2, build:7, fast:true, req:'pre' },
-  up:{ name:'Upper Primary', short:'Upper Pri.', grades:'Year 5 to Year 7', ages:[9, 11], ratio:10, phys:90, maxT:9, mult:1.5, pay:1.3, upkeep:180, mat:3.6, free:true, cost:0, minRep:75, minSat:70, minAvg:66, minKids:20, minT:2, build:10, fast:true, req:'lp' },
-  jhs:{ name:'Junior High', short:'JHS', grades:'Year 8 to Year 9', ages:[12, 13], ratio:10, phys:90, maxT:6, mult:1.8, pay:1.5, upkeep:280, mat:5.2, cost:48000, minRep:80, minSat:75, minAvg:70, minKids:24, minT:3, build:14, fast:true, req:'up' },
+  up:{ name:'Upper Primary', short:'Upper Pri.', grades:'Year 5 to Year 10 (Year 8 to 10 = Form 1 to 3)', ages:[9, 14], adm:[9, 13], ratio:10, phys:180, maxT:18, mult:1.5, pay:1.3, upkeep:180, mat:3.6, free:true, cost:0, minRep:75, minSat:70, minAvg:66, minKids:20, minT:2, build:10, fast:true, req:'lp' },
 };
 OWN.wings = { pre:{ status:'open' }, lp:{ status:'open' }, up:{ status:'open' } };   // Lower Primary and Upper Primary are open from day one
-const wingOf = n => (OWN.pupils[n] && OWN.pupils[n].wing) || 'pre';
+const wingOf = n => { const w = (OWN.pupils[n] && OWN.pupils[n].wing) || 'pre'; return w === 'jhs' ? 'up' : w; };   // old saves: Junior High pupils now belong to Upper Primary
+const admAges = w => WINGS[w].adm || WINGS[w].ages;   // ages families can apply at: Upper Primary takes Year 5 to Year 9 (up to Form 2); Form 3 is reached by moving up
 const wingOpen = w => !!OWN.wings[w] && OWN.wings[w].status === 'open';
 const openWings = () => WING_IDS.filter(wingOpen);
 const teachersIn = w => OWN.staff.filter(t => t.type === 'teacher' && (t.wing || 'pre') === w);
@@ -4245,7 +4218,7 @@ function genApplicant(low, w = 'pre'){
   const used = OWN.kids.concat(OWN.applicants.map(a => a.child));
   const SB = sibPick(), sur = SB ? String(SB.parent).split(' ').pop() : pickOne(SURNAMES), child = freshName(Math.random() < 0.5 ? 'boy' : 'girl', sur);
   const TIER = SB && SB.tier ? SB.tier : low ? 'sacrifice' : pickTier(window.__socBias);
-  return { id:OWN.nextId++, tier:TIER, child, sibOf:SB ? SB.kid : null, age:WINGS[w].ages[0] + Math.floor(Math.random() * (WINGS[w].ages[1] - WINGS[w].ages[0] + 1)), wing:w, parent:SB ? SB.parent : parentName(sur), pers:SB ? SB.pers : pickOne(PERS_IDS), note:SB ? 'Younger sibling of ' + SB.kid + '. We hope the Sibling Discount (Descuento por Hermanos) applies.' : pickOne(NOTES),
+  return { id:OWN.nextId++, tier:TIER, child, sibOf:SB ? SB.kid : null, age:admAges(w)[0] + Math.floor(Math.random() * (admAges(w)[1] - admAges(w)[0] + 1)), wing:w, parent:SB ? SB.parent : parentName(sur), pers:SB ? SB.pers : pickOne(PERS_IDS), note:SB ? 'Younger sibling of ' + SB.kid + '. We hope the Sibling Discount (Descuento por Hermanos) applies.' : pickOne(NOTES),
     maxFee:Math.round((low ? 240 : tierFee(TIER)) * WINGS[w].mult / 5) * 5, wait:4 + Math.floor(Math.random() * 3) };
 }
 /* teacher candidates: one for every empty classroom seat (grades x Aura/Vibe/Glow-Up) in every open wing, plus a few spare, at least 8, up to 30 */
@@ -4374,13 +4347,13 @@ function plotTip(p){
 }
 function syncPlots(){
   for (const p of PLOTS) if (p.lock && p.wing) p.lock.visible = !OWN.wings[p.wing];
-  const jp = PLOTS.find(q => q.name === 'Junior High'); if (jp && jp.lock) jp.lock.visible = !OWN.wings.jhs;
-  const seen = new Set();
-  for (const w of ['lp', 'up', 'jhs']){
-    const pl = PLOTS.find(q => q.blocks && (q.wing === w || (w === 'jhs' && q.name === 'Junior High'))), st = OWN.wings[w]; if (!pl) continue;
-    pl.blocks.visible = !!st;
-    const pct = !st ? 0 : st.status === 'open' ? 1 : st.rt ? Math.min(1, Math.max(0, 1 - (st.opens - Date.now()) / 20000)) : 0.3;
-    pl.blocks.scale.y = 0.15 + 0.85 * pct;
+  for (const w of ['lp', 'up']){
+    const st = OWN.wings[w];
+    for (const pl of PLOTS.filter(q => q.blocks && q.wing === w)){
+      pl.blocks.visible = !!st;
+      const pct = !st ? 0 : st.status === 'open' ? 1 : st.rt ? Math.min(1, Math.max(0, 1 - (st.opens - Date.now()) / 20000)) : 0.3;
+      pl.blocks.scale.y = 0.15 + 0.85 * pct;
+    }
   }
 }
 setInterval(() => { try { if (window.__mapOn) syncPlots(); } catch (e) {} }, 400);
@@ -6635,6 +6608,7 @@ function pmReply(x, r){
   if (r.d) pmSat(r.d);
   if (r.feed && x.kid) feedReply(x.kid, r.feed);
   if (r.lrn && x.kid) pupilOf(x.kid).lrn += r.lrn;
+  if (r.home && x.kid) try { sendHome(x.kid); } catch (e) { /* optional */ }
   if (r.card && x.kid && cardOf(x.kid)) topUp(x.kid, r.card, 'School top-up');
   x.replied = r.say; if (!x.read){ x.read = true; PM.unread = Math.max(0, PM.unread - 1); }
   OWN.notes.push('You replied to ' + x.from + ' about ' + x.kid + ': ' + r.say);
@@ -6676,7 +6650,7 @@ const CARE = {
     return b ? { mood:'warn', text:`Good afternoon. ${k} is allergic to ${a}. Please make sure nothing with ${a} is given at snack time. God bless you.`,
         q:[rpl('Noted, allergy on file', 2, 'allergy noted and the teachers and Snack Cart attendant have been told.'), rpl('Nurse will check snacks', 2, 'the nurse will check ' + k + "'s snacks every day.", { cost:30 }), rpl("Please send a doctor's note", 0, "asked for a doctor's note for the file.")] }
       : { mood:'warn', text:`${k} had a fever and stomach ache last night. We gave malaria medicine this morning. Please watch ${k} and call me if the temperature returns.`,
-        q:[rpl('We will watch and call you', 2, 'the teacher will watch ' + k + ' closely and call if there is a fever.'), rpl('Send home to rest', 1, k + ' will rest at home today.', { lrn:-0.3 }), rpl('Just a small cold, fine', -1, 'brushed it off; the parent was not reassured.')] };
+        q:[rpl('We will watch and call you', 2, 'the teacher will watch ' + k + ' closely and call if there is a fever.'), rpl('Send home to rest', 1, k + ' will rest at home today.', { lrn:-0.3, home:true }), rpl('Just a small cold, fine', -1, 'brushed it off; the parent was not reassured.')] };
   },
   social:(k, f, T) => {
     const o = pickOne(['quarrelled with their best friend', 'says nobody wants to play with them', 'has been very quiet and moody since Monday', 'is being teased about their lunchbox']);
@@ -6871,7 +6845,7 @@ function hicCold(){
     msg:`${sick.join(', ')} ${n === 1 ? 'came' : 'came'} in with runny noses and coughs. Colds spread fast in a classroom.`,
     actions:() => [
       { label:'Disinfect & tissues · ' + money(100), cost:100, run(){ if (!hicPay(100, 'Disinfectant & tissues')) return; HIC.today.cold = { sick:h.sick.slice(), handled:true }; pmSat(1); OWN.notes.push('You disinfected the classroom and stopped the cold spreading.'); hicDrop(h); } },
-      { label:'Send sick kids home · free', run(){ HIC.today.cold = { sick:h.sick.slice(), handled:true }; h.sick.forEach(k => { pupilOf(k).lrn *= 0.92; }); pmSat(1); OWN.notes.push(h.sick.join(', ') + ' stayed home to rest. They missed some lessons.'); hicDrop(h); } },
+      { label:'Send sick kids home · free', run(){ HIC.today.cold = { sick:h.sick.slice(), handled:true }; h.sick.forEach(k => { pupilOf(k).lrn *= 0.92; try { sendHome(k); } catch (e) {} }); pmSat(1); OWN.notes.push(h.sick.join(', ') + ' stayed home to rest. They missed some lessons.'); hicDrop(h); } },
     ] };
   hicAdd(h);
 }
@@ -7092,9 +7066,8 @@ function startTour(){
   const my = ++tourToken; if (window.__ownerUIOpen) closeOwnerUI();
   const stops = [
     { region:'REC', x:4.2, z:18.7, yaw:Math.PI, t:'Inspecting Reception', s:'Checking the sign-in desk and welcome area.' },
-    { region:'NAP', x:9.4, z:18.6, yaw:Math.PI, t:'Walking through the classroom', s:'Teachers are working faster and paying closer attention.' },
-    { region:'PLAY', x:9.6, z:15.9, yaw:0, t:'Circle-time area', s:'Inspection Boost is active while you are in the classroom.' },
-    { region:'EAT', x:12.7, z:15.15, yaw:0, t:'Snack tables', s:'Checking supplies and hygiene at the snack tables.' },
+    { region:'PLAY', x:9.6, z:15.9, yaw:0, t:'Walking through the courtyard', s:'Teachers are working faster and paying closer attention.' },
+    { region:'EAT', x:12.7, z:15.15, yaw:0, t:'Snack Cart', s:'Checking supplies and hygiene at the Snack Cart.' },
     { region:'YARD', x:16.9, z:17.2, yaw:0.6, t:'Playground', s:'Inspection Boost stays on in the playground. Click Back to desk when you are done.' },
   ];
   const go = i => {
@@ -7155,7 +7128,7 @@ const PRE_IDS = ['circle', 'phonics', 'numbers', 'arts', 'spanish', 'nap', 'play
 const DEPT = { pre:['phonics', 'numbers', 'spanish', 'arts', 'nap', 'play'],
   lp:['Mathematics', 'English Language', 'Reading & Phonics', 'Spanish / Español', 'Written Classwork', 'ROT'],                 // Lower Primary: foundational literacy and number, short specialist rotation at the end of the day
   up:['Mathematics', 'English Language', 'Science Lab', 'Spanish / Español', 'Written Classwork', 'ROT'] };                       // Upper Primary / KS3: subject specialists, labs, computing and humanities rotation
-const DEPT_META = { pre:{ n:'Preschool', yrs:'Reception to Year 1' }, lp:{ n:'Lower Primary', yrs:'Years 2 to 4' }, up:{ n:'Upper Primary / KS3', yrs:'Years 5 to 9' } };
+const DEPT_META = { pre:{ n:'Preschool', yrs:'Reception to Year 1' }, lp:{ n:'Lower Primary', yrs:'Years 2 to 4' }, up:{ n:'Upper Primary / KS3', yrs:'Years 5 to 10' } };
 const deptOf = wg => wg === 'pre' ? 'pre' : wg === 'lp' ? 'lp' : 'up';
 const ACT_BY = Object.fromEntries(ACTIVITIES.map(a => [a.id, a]));
 const SCHED_PRESETS = {
@@ -7226,7 +7199,19 @@ function setPresent(A, on){
   const lb = labels.find(l => l.el === A.el); if (lb) lb.off = !on;
   if (!on){ A.path = []; A.arriveCb = null; }
 }
+/* pupils who are absent today (sent home sick, or resting at a parent's request) never come in: not at the gate, not in class */
+const HOME = { key:null, set:new Set() };
+function homeSet(){ const k = dateKey(); if (HOME.key !== k){ HOME.key = k; HOME.set = new Set(); } return HOME.set; }
+const homeToday = n => homeSet().has(n);
+const isDayPupilActor = A => !A.adult && !A.isParent && !A.isBoarder && !A.isVisitor && !A.isOwner;
+function sendHome(n){
+  homeSet().add(n);
+  const A = actors.find(a => a.name === n && isDayPupilActor(a)); if (!A) return;
+  A.arriveAt = undefined; RQ.list = RQ.list.filter(q => q !== A);
+  if (!A.absent && !A.leaving) leaveSchool(A);
+}
 function enterSchool(A){
+  if (isDayPupilActor(A) && homeToday(A.name)){ A.arriveAt = undefined; if (!A.absent) A.abort(); setPresent(A, false); return; }
   if (A.svc) return enterService(A);
   if (isPriKid(A)) return priEnter(A);
   A.abort(); setPresent(A, true); A.leaving = false; A.region = 'OUT'; A.x = 4 + rnd(-0.5, 0.5); A.z = 21.9; A.gy = 0.045; A.yaw = Math.PI;
@@ -7335,17 +7320,17 @@ function hash01(s){ let h = 2166136261; for (let i = 0; i < s.length; i++){ h ^=
 const arriveMin = n => OPEN_MIN + 2 + hash01(dateKey() + '|' + n) * Math.max(5, dropDur() - 6);   // each child turns up at their own time inside the welcome window
 function arrivalCount(){
   const P = dayPupils(), m = clockMin(), on = schoolDayNow();
-  return { t:P.length, n:on ? P.filter(k => arriveMin(k) <= m).length : 0, b:OWN.kids.length - P.length };
+  return { t:P.length, n:on ? P.filter(k => !homeToday(k) && arriveMin(k) <= m).length : 0, b:OWN.kids.length - P.length, h:P.filter(homeToday).length };
 }
 function arrTxt(){ try { const m = clockMin(); if (!schoolDayNow() || m < OPEN_MIN) return ''; const a = arrivalCount(); return a.t ? ' · 🎒 ' + a.n + '/' + a.t + ' arrived' : ''; } catch (e) { return ''; } }
 function arrivalReport(){
   const a = arrivalCount(); if (!a.t) return;
-  const msg = 'Drop-off complete: ' + a.n + ' of ' + a.t + ' day pupils arrived between ' + fmtTime(OPEN_MIN) + ' and ' + fmtTime(OPEN_MIN + dropDur()) + '.';
+  const msg = 'Drop-off complete: ' + a.n + ' of ' + a.t + ' day pupils arrived' + (a.h ? ' (' + a.h + ' absent)' : '') + ' between ' + fmtTime(OPEN_MIN) + ' and ' + fmtTime(OPEN_MIN + dropDur()) + '.';
   toast(msg); OWN.notes.push(msg);
 }
 function recordArrivals(key){
   OWN.arrHist = OWN.arrHist || []; if (OWN.arrHist.some(h => h.date === key)) return;
-  const P = dayPupils(); OWN.arrHist.push({ date:key, arrived:P.length, expected:P.length, boarders:OWN.kids.length - P.length }); if (OWN.arrHist.length > 30) OWN.arrHist.shift();
+  const P = dayPupils(); OWN.arrHist.push({ date:key, arrived:P.filter(k => !homeToday(k)).length, expected:P.length, boarders:OWN.kids.length - P.length }); if (OWN.arrHist.length > 30) OWN.arrHist.shift();
 }
 
 /* ---------- class timetables: every class gets its own, set by its teacher, and it changes every week and every day ---------- */
@@ -7439,7 +7424,7 @@ function viewTT(){
 
 /* ---------- every pupil is a real person: Primary & Upper Primary pupils walk their own compound and sit in their own classroom ---------- */
 const isPriKid = A => !A.adult && !A.isParent && !A.isBoarder && !A.isVisitor && wingOf(A.name) !== 'pre';
-const priPlot = A => PLOTS.find(q => q.wing === wingOf(A.name));
+const priPlot = A => { const o = gradeLevelOf(A.name).ord, w = wingOf(A.name); return PLOTS.find(q => q.wing === w && q.grades && q.grades.includes(o)) || PLOTS.find(q => q.wing === w); };   // Upper Primary: Years 5-7 and Years 8-10 sit on two plots
 const priBlock = A => BLOCKS.find(b => b.wing === wingOf(A.name) && b.ord + '|' + b.st === roomKeyOf(A.name));
 function priEnter(A){
   /* Primary pupils arrive like everyone else: in through the main gate to Reception, where they join the queue and sign in.
@@ -7470,7 +7455,7 @@ function priLeave(A){
   A.detain = false; A.arriveCb = () => { A.leaving = false; setPresent(A, false); }; if (!A.path.length){ A.leaving = false; setPresent(A, false); }
 }
 function priWander(P, wing){
-  const cols = 3, rows = WING_GRADES_B[wing].length, cw = P.w / cols, cd = P.d / rows, cl = (v, a, b) => Math.min(b, Math.max(a, v));
+  const cols = 3, rows = (P.grades || WING_GRADES_B[wing]).length, cw = P.w / cols, cd = P.d / rows, cl = (v, a, b) => Math.min(b, Math.max(a, v));
   if (Math.random() < 0.5) return { x:cl(P.x + cw * Math.floor(Math.random() * (cols + 1)) + rnd(-0.12, 0.12), P.x + 0.4, P.x + P.w - 0.4), z:P.z + 0.5 + Math.random() * (P.d - 1) };
   return { x:P.x + 0.5 + Math.random() * (P.w - 1), z:cl(P.z + cd * Math.floor(Math.random() * (rows + 1)) + 0.2 + rnd(-0.1, 0.1), P.z + 0.4, P.z + P.d - 0.4) };
 }
@@ -7525,7 +7510,7 @@ function thinkPreKid(A){
 function prePost(A){
   if (!BLOCK_PAD || A.absent || A.isOwner || A.isParent) return false;
   const s = staffOf(A); if (!s || s.type !== 'teacher' || (s.wing || 'pre') !== 'pre') return false;
-  if (mode !== 'dropoff' && mode !== 'circle'){ if (A.region === 'PRI' && !A.primePost) preRelocate(A); return false; }
+  if (mode !== 'dropoff' && mode !== 'circle' && mode !== 'nap'){ if (A.region === 'PRI' && !A.primePost) preRelocate(A); return false; }
   const b = preBlockOfTeacher(s); if (!b) return false;
   if (A.region !== 'PRI'){
     if (mode === 'dropoff' && !A.snapIn){ let l = 'class'; try { l = roomLabel(b.ord + '|' + b.st); } catch (e) {} return preWalkTo(A, b, 'Walking to ' + l + ' to take the register'); }
@@ -7550,6 +7535,7 @@ function rollCall(){
   if (gameNow - (SCHOOL.circleAt || 0) < 4) return;     // a few seconds' grace after the bell for the brisk walk to finish
   for (const n of OWN.kids){
     const A = actors.find(a => a.name === n && !a.adult && !a.isBoarder && !a.isParent && !a.isVisitor); if (!A || A.leaving) continue;
+    if (homeToday(n)){ if (!A.absent) leaveSchool(A); continue; }   // absent today: never brought into class
     const inRoom = isClassKid(A) ? (A.region === 'PRI' && !A.pwalk) : (A.region === 'PLAY' || A.region === 'EAT' || A.region === 'YARD' || A.region === 'NAP' || A.region === 'BATHB' || A.region === 'BATHG');
     if (A.absent || !inRoom || (A.state === 'going' && isClassKid(A) && A.pwalk)) seatNow(A);
     else if (!A.h.visible) A.h.visible = true;
@@ -8148,7 +8134,7 @@ await __step(0,'Setting up the school (21/28)');
 Object.assign(OWN, { grad:{ done:{}, last:null, live:false }, rank:{ list:[], awards:[], rivals:null, gate:{ good:0, unsafe:0, timeout:0, wrong:0 } } });
 const GR_FROM = 600, GR_TO = 690;                     // 10:00 to 11:30
 const gradMean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0;
-function pupAge(n){ const p = pupilOf(n); if (p.age == null){ const A = WINGS[p.wing || 'pre'].ages; p.age = A[0] + Math.floor(Math.random() * (A[1] - A[0] + 1)); } return p.age; }
+function pupAge(n){ const p = pupilOf(n); if (p.age == null){ const A = admAges(p.wing === 'jhs' ? 'up' : (p.wing || 'pre')); p.age = A[0] + Math.floor(Math.random() * (A[1] - A[0] + 1)); } return p.age; }
 {
   const _ap = ACT.approve;
   ACT.approve = function(id){ const a = OWN.applicants.find(x => x.id == id), n0 = OWN.kids.length; _ap.call(ACT, id); if (a && OWN.kids.length > n0 && OWN.kids.includes(a.child) && a.age != null) pupilOf(a.child).age = a.age; };
@@ -8215,7 +8201,7 @@ function gradDropKid(n){
 }
 function gradApply(){
   const moved = [], left = [];
-  for (const w of ['jhs', 'up', 'lp', 'pre']){            // top wing first, so freed seats are there for the pupils below
+  for (const w of ['up', 'lp', 'pre']){            // top wing first, so freed seats are there for the pupils below
     for (const n of kidsIn(w).slice()){
       if (pupAge(n) < WINGS[w].ages[1]) continue;
       const nx = nextWingOf(w);
@@ -8352,7 +8338,7 @@ function officeSync(){
 /* ---- Exams & Terms tab: ceremony and ranking ---- */
 function gradSection(){
   const g = gradNext(), due = gradDue(), L = OWN.grad.last, wl = w => WINGS[w].name;
-  const dueRows = ['pre', 'lp', 'up', 'jhs'].filter(wingOpen).map(w => { const d = due.filter(n => wingOf(n) === w), nx = nextWingOf(w), room = nx && wingOpen(nx) ? Math.max(0, capacityOf(nx) - kidsIn(nx).length) : 0;
+  const dueRows = ['pre', 'lp', 'up'].filter(wingOpen).map(w => { const d = due.filter(n => wingOf(n) === w), nx = nextWingOf(w), room = nx && wingOpen(nx) ? Math.max(0, capacityOf(nx) - kidsIn(nx).length) : 0;
     return `<div class="o-tx"><span>${wl(w)}: <b>${d.length}</b> finishing this year${d.length ? ' (' + d.join(', ') + ')' : ''}</span><b>${nx && wingOpen(nx) ? room + ' seat' + (room === 1 ? '' : 's') + ' in ' + wl(nx) : 'graduate'}</b></div>`; }).join('');
   const last = L ? `<p class="o-note"><b>Last ceremony</b> (${L.term}, ${labelOf(L.key)}${L.held ? '' : ', no ceremony'}): ${L.moved.length} moved up${L.moved.length ? ' (' + L.moved.map(x => x.n + ' to ' + wl(x.to)).join(', ') + ')' : ''}, ${L.left.length} graduated${L.left.length ? ' (' + L.left.map(x => x.n).join(', ') + ')' : ''}.${L.seats.length ? ' Seats freed for September: ' + L.seats.map(x => wl(x.w) + ' ' + x.free).join(', ') + '.' : ''}</p>` : '';
   return `<section class="o-sec"><h3>Graduation &amp; Class Promotion <small>Ceremonia de Graduación y Promoción</small></h3>
@@ -9000,12 +8986,11 @@ const streamTag = id => { const s = streamBy(id); return `<span class="o-chip" s
 const ROOM_CAP = 10;
 function gradeFor(w, a){                                   // Reception (KG1), Year 1 (KG2), Years 2-7 (Primary 1-6), then JHS
   if (w === 'pre') return a <= 4 ? { n:'Reception', ord:0 } : { n:'Year 1', ord:1 };
-  if (w === 'jhs'){ const g = clampN(a - 11, 1, 2); return { n:'Year ' + (7 + g), ord:7 + g }; }
-  const g = clampN(a - 4, 2, 7); return { n:'Year ' + g, ord:g };
+  const g = clampN(a - 4, 2, 10); return { n:'Year ' + g, ord:g };   // Years 8, 9, 10 = Form 1, 2, 3 (ages 12, 13, 14)
 }
 function gradeLevelOf(n){ return gradeFor(wingOf(n), pupAge(n)); }
-const WING_GRADES = { pre:[0, 1], lp:[2, 3, 4], up:[5, 6, 7], jhs:[8, 9] };
-const gradeName = o => o === 0 ? 'Reception' : 'Year ' + o;
+const WING_GRADES = { pre:[0, 1], lp:[2, 3, 4], up:[5, 6, 7, 8, 9, 10] };
+const gradeName = o => o === 0 ? 'Reception' : o >= 8 ? 'Year ' + o + ' (Form ' + (o - 7) + ')' : 'Year ' + o;
 const roomKeyOf = n => gradeLevelOf(n).ord + '|' + streamOf(n);
 const roomLabel = k => { const [o, st] = k.split('|'); return gradeName(+o) + ' ' + streamBy(st).n; };
 function streamOf(n){
@@ -9025,7 +9010,7 @@ function classRoll(){
   ACT.approve = function(id){
     const a = OWN.applicants.find(x => x.id == id), n0 = OWN.kids.length;
     if (a && intakeOpenFor(a.wing || 'pre')){
-      const w = a.wing || 'pre', g = gradeFor(w, a.age != null ? a.age : WINGS[w].ages[0]), st = streamFor(examOf(a).pct), key = g.ord + '|' + st, here = OWN.kids.filter(n => wingOf(n) === w && roomKeyOf(n) === key).length;
+      const w = a.wing || 'pre', g = gradeFor(w, a.age != null ? a.age : admAges(w)[0]), st = streamFor(examOf(a).pct), key = g.ord + '|' + st, here = OWN.kids.filter(n => wingOf(n) === w && roomKeyOf(n) === key).length;
       if (here >= ROOM_CAP) return toast(g.n + ' ' + streamBy(st).n + ' is full (' + ROOM_CAP + ' of ' + ROOM_CAP + '). ' + a.child + ' would join this classroom.');
       const used = new Set(kidsIn(w).map(roomKeyOf)); used.add(key);
       if (here === 0 && teachersIn(w).length < used.size) return toast(a.child + ' would start the ' + g.n + ' ' + streamBy(st).n + ' classroom. Hire a class teacher for ' + WINGS[w].name + ' first.');
@@ -10096,12 +10081,12 @@ function readSave(raw){
   const own = hydrate(base, d.own);
   own.kids = uniqueBy((own.kids || []).filter(n => typeof n === 'string' && n), n => n).slice(0, 600);
   own.staff = uniqueBy(listOf(own.staff, t => str(t.name) && (t.type === 'teacher' || t.type === 'reception' || Object.prototype.hasOwnProperty.call(SUP, t.type))), t => t.id || t.name).slice(0, 200)
-    .map((t, i) => ({ ...t, id:t.id || 'r' + i, short:str(t.short, t.name), role:str(t.role, 'Staff'), skill:num(t.skill, 3, 1, 5), salary:num(t.salary, 300, 0), stress:num(t.stress, 15, 0, 100), energy:num(t.energy, 90, 0, 100), traits:Array.isArray(t.traits) ? t.traits : [], wing:t.wing && WINGS[t.wing] ? t.wing : t.type === 'teacher' ? 'pre' : null }));
+    .map((t, i) => ({ ...t, id:t.id || 'r' + i, short:str(t.short, t.name), role:str(t.role, 'Staff'), skill:num(t.skill, 3, 1, 5), salary:num(t.salary, 300, 0), stress:num(t.stress, 15, 0, 100), energy:num(t.energy, 90, 0, 100), traits:Array.isArray(t.traits) ? t.traits : [], wing:(t.wing === 'jhs' ? 'up' : t.wing) && WINGS[t.wing === 'jhs' ? 'up' : t.wing] ? (t.wing === 'jhs' ? 'up' : t.wing) : t.type === 'teacher' ? 'pre' : null }));
   const pupils = {};
-  for (const [n, p] of Object.entries(own.pupils || {})) if (isObj(p)) pupils[n] = { ...p, ab:num(p.ab, 0), lrn:num(p.lrn, 0), esl:num(p.esl, 0), days:num(p.days, 0, 0), tid:p.tid || null, wing:WINGS[p.wing] ? p.wing : 'pre', hist:listOf(p.hist) };
+  for (const [n, p] of Object.entries(own.pupils || {})) if (isObj(p)) pupils[n] = { ...p, ab:num(p.ab, 0), lrn:num(p.lrn, 0), esl:num(p.esl, 0), days:num(p.days, 0, 0), tid:p.tid || null, wing:WINGS[p.wing === 'jhs' ? 'up' : p.wing] ? (p.wing === 'jhs' ? 'up' : p.wing) : 'pre', hist:listOf(p.hist) };
   own.pupils = pupils;
   ['applicants', 'candidates', 'pending', 'tx', 'hist', 'invs', 'leaving', 'notes'].forEach(k => { if (Array.isArray(own[k])) own[k] = own[k].filter(x => x !== null && x !== undefined); });
-  own.applicants = listOf(own.applicants, a => str(a.child)).map(a => ({ ...a, wing:WINGS[a.wing] ? a.wing : 'pre', parent:str(a.parent, 'Parent') }));
+  own.applicants = listOf(own.applicants, a => str(a.child)).map(a => ({ ...a, wing:WINGS[a.wing === 'jhs' ? 'up' : a.wing] ? (a.wing === 'jhs' ? 'up' : a.wing) : 'pre', parent:str(a.parent, 'Parent') }));
   own.candidates = listOf(own.candidates, c => str(c.name) && (c.type === 'teacher' || c.type === 'reception' || Object.prototype.hasOwnProperty.call(SUP, c.type)));
   own.pending = listOf(own.pending, p => str(p.key) && Number.isFinite(p.qty));
   own.tx = listOf(own.tx); own.invs = listOf(own.invs, i => Array.isArray(i.kids));
@@ -10386,7 +10371,7 @@ function rqReset(){ const day = dateKey(); if (RQ.day !== day){ RQ.day = day; RQ
 function setIcon(A, ic){ if (A.cueIc === ic) return; A.cueIc = ic; if (A.el && kidLike(A)) A.el.textContent = A.name + (ic ? ' ' + ic : ''); }
 /* pupils: late / feeding-fee check queue at Reception, then orderly seating for morning work */
 function morningKid(A){
-  if (kidLike(A) && A.region === 'PRI' && mode !== 'dropoff' && mode !== 'circle' && isPreKid(A)) preRelocate(A);   // break, lunch, nap, home time: back to the compound routines
+  if (kidLike(A) && A.region === 'PRI' && mode !== 'dropoff' && mode !== 'circle' && mode !== 'nap' && isPreKid(A)) preRelocate(A);   // break, lunch, nap, home time: back to the compound routines
   if (diningOn() || !kidLike(A)) return false;
   const pri = isClassKid(A);   // Primary pupils: gate -> Reception queue -> walk to their own classroom
   rqReset();
@@ -10401,7 +10386,7 @@ function morningKid(A){
   }
   if (isPreKid(A)){   // Preschool: after Reception, brisk walk to the Aura / Vibe / Glow-Up block and take their seat
     if (mode === 'dropoff' && A.region !== 'PRI' && !A.snapIn) return priToClass(A);
-    if (mode === 'dropoff' || mode === 'circle') return thinkPreKid(A);
+    if (mode === 'dropoff' || mode === 'circle' || mode === 'nap') return thinkPreKid(A);
     return false;
   }
   if (pri){
@@ -10556,18 +10541,21 @@ window.__game = { actors };
 const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sp = new THREE.Sphere(new THREE.Vector3(), 2.2), _ap = new THREE.Vector3();
 const CROWD_MAX = CT_LITE ? 56 : 150, DETAIL_DIST = CT_LITE ? 11 : 18, KEEP_BUILT = CROWD_MAX + 8; const crowdList = [];
 /* seated class members are never dropped from view for passers-by */
+const keepPupil = A => { try { return !A.absent && !A.leaving && !A.isParent && !A.isVisitor && isClassKid(A) && A.region === 'PRI'; } catch (e) { return false; } };
 const inClassNow = A => !A.absent && !A.leaving && !A.pwalk && A.region === 'PRI' && (mode === 'circle' || mode === 'dropoff');
 function limitCrowd(){
   crowdList.length = 0; const c = controls.target;
   for (const A of actors){ if (A.absent || !A.av) continue; _sp.center.set(A.x, 1, A.z); if (!_fr.intersectsSphere(_sp)) continue; A.crowdD = A === window.__owner ? -1e6 : (A.x - c.x) ** 2 + (A.z - c.z) ** 2 - (A.crowded ? 0 : 4) - (inClassNow(A) ? 5000 : 0); crowdList.push(A); }
   crowdList.sort((a, b) => a.crowdD - b.crowdD);
-  const show = new Set(crowdList.slice(0, CROWD_MAX)), seen = new Set(crowdList);
+  const prot = crowdList.filter(keepPupil), rest = crowdList.filter(A => !keepPupil(A));   // pupils in their classroom or compound always stay visible
+  const show = new Set(prot.concat(rest.slice(0, Math.max(24, CROWD_MAX - prot.length)))), seen = new Set(crowdList), keepBuilt = Math.max(KEEP_BUILT, show.size + 8);
   for (const A of actors){ const hide = seen.has(A) && !show.has(A); if (hide !== !!A.crowded || (A.av && A.av.root.visible === hide)){ A.crowded = hide; if (A.av) A.av.root.visible = !hide; A.el.style.visibility = hide ? 'hidden' : ''; } }
   /* build the nearest missing characters a few at a time, and free the ones that have been out of view longest */
   const now = performance.now(); let budget = CT_LITE ? 1 : 3, waiting = false;
-  for (const A of crowdList){ if (A.crowded) continue; A.shownAt = now; if (!A.av.stub) continue; if (budget-- > 0) A.hydrate(); else { waiting = true; break; } }
+  for (const A of crowdList) if (!A.crowded) A.shownAt = now;   // mark everything on screen first so none of it is freed below
+  for (const A of crowdList){ if (A.crowded || !A.av.stub) continue; if (budget-- > 0) A.hydrate(); else { waiting = true; break; } }
   const spare = actors.filter(A => A.av && !A.av.stub && A.shownAt !== now);
-  let extra = actors.reduce((n, A) => n + (A.av && !A.av.stub ? 1 : 0), 0) - KEEP_BUILT;
+  let extra = actors.reduce((n, A) => n + (A.av && !A.av.stub ? 1 : 0), 0) - keepBuilt;
   if (extra > 0) spare.sort((a, b) => (a.shownAt || 0) - (b.shownAt || 0)).slice(0, extra).forEach(A => A.dehydrate());
   if (waiting) crowdNext = now + 60;
   /* eyes and lanyards are too small to see from far away, so they are only drawn close up */
