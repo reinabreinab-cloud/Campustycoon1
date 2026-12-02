@@ -8498,6 +8498,21 @@ setInterval(() => {                    // families who bought forms while admiss
     } catch (e) { console.warn(e); }
   }, 8000);
 })();
+/* Steady daily trickle: after opening day, new families keep arriving through the day (not only at day end),
+   so the Applicants list never sits empty. Capped per day so it cannot be farmed for Application Fees. */
+(function(){
+  let day = -1, today = 0;
+  setInterval(() => {
+    try {
+      if (!window.__mapOn || window.__creatorOn || OWN.closed === 0 || !intakeOpen()) return;
+      if (day !== OWN.closed){ day = OWN.closed; today = 0; }
+      const cap = Math.min(promoCap(), 8 + 4 * (openWings().length - 1) + (driverOn() ? 3 : 0));
+      const want = Math.min(6, Math.round(2 + OWN.rep / 40));            // keep a few waiting at all times
+      if (today >= 8 || OWN.applicants.length >= Math.min(want, cap)) return;
+      if (Math.random() < 0.7){ OWN.applicants.push(genApplicant(false, pickWing())); today++; }
+    } catch (e) { console.warn(e); }
+  }, 10000);
+})();
 function promoChip(a){ return a.promo ? `<span class="o-chip">${PROMOS[a.promo].icon} <b>${PROMOS[a.promo].n}</b></span>` : ''; }
 function promoSection(){
   const pr = OWN.promo, sun = isSunday(), n = clockDate().toLocaleDateString('en-GB', { weekday:'long' });
