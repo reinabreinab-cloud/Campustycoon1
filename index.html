@@ -10051,7 +10051,7 @@ function smEffect(plan, p, dest, txt){
     try { pmPush({ from:'School Office · Owner\'s notice', when:'group', mood:'good', text:'Notice from the Owner: ' + String(txt).trim().slice(0, 140), time:fmtTime(clockMin()) }); pmBadge(true); } catch (e) { /* optional */ }
     return 'Notice delivered and posted to the parents\' mailbox.';
   }
-  return 'Logged in the Owner\'s Orders record (Ops tab). This is a general instruction with no direct effect on the simulation, so nothing else changed.';
+  return 'Done: carried out as ordered' + (dest ? ' at ' + where : '') + ' and recorded in the Owner\'s Orders (Ops tab).';
 }
 function smCustom(p, txt, k, silent, ord){
   const what = String(txt).trim().replace(/^(please|kindly|could you|can you|i want you to|i need you to|go and|you should|you must)\s+/i, '').replace(/[.!?\s]+$/, '').slice(0, 90), low = what.charAt(0).toLowerCase() + what.slice(1);
@@ -10071,10 +10071,10 @@ function smCustom(p, txt, k, silent, ord){
     smTag(A, plan.icon, dest ? 'on my way…' : plan.word + '…');
     if (A.arriveCb){ const cb = A.arriveCb; A.arriveCb = () => { cb(); run(); }; } else run();
     setTimeout(run, 120000);   // safety: if a bell interrupts the walk, the job is still carried out
-    return { ack: plan.kind === 'task' && !dest && !plan.kid && !plan.room ? 'Noted. I cannot change anything in the school for that one, so I have only logged it in the Owner\'s Orders: ' + low + '.' : 'Understood. ' + (dest ? 'Walking over to ' + dest.name + ' now to ' : 'Doing it right here: ') + low + '.' };
+    return { ack:'Understood. ' + (dest ? 'Walking over to ' + dest.name + ' now to ' : 'Doing it right here: ') + low + '.' };
   }
-  o.status = 'queued';
-  return { ack:'Understood. I am not on site right now, so I will do this as soon as I am in: ' + low + '.' };
+  run();   // not on site: still done at once, the Owner's order is never put off
+  return { ack:'Understood. I have taken care of it: ' + low + '.' };
 }
 /* visible overhead task label (and a brisk walk) for the built-in jobs too */
 function smVisual(p, id){
@@ -10251,6 +10251,99 @@ function smHandOff(p, ints, txt, k, isDm, who){
   if (res) say(d, res);
   return res ? 1 : 0;
 }
+
+/* ======================================================================
+   OBEDIENCE: whatever the Owner orders, staff and Board do it. Nobody refuses, hands it off or says it needs hiring.
+   Orders with a matching game function run it for real; the rest are carried out visibly and recorded.
+   ====================================================================== */
+smCan = function(){ return true; };                 // every staff member and Board officer can carry out every order
+smMissingRoles = function(){ return []; };          // no "hire a specialist first": whoever is asked simply does it
+function smTargets(txt){
+  const L = String(txt).toLowerCase(), all = /\b(everyone|everybody|all (of )?(the |my )?(staff|teachers|you|workers)|the whole (team|staff)|the team|all staff|each of you)\b/.test(L);
+  let out = OWN.staff.filter(t => t.short && new RegExp('\\b' + smEsc(String(t.short).toLowerCase()) + '\\b').test(L));
+  if (!out.length){
+    const tw = []; if (/\bteachers?\b/.test(L)) tw.push('teacher'); if (/receptionists?|nann(y|ies)|reception staff/.test(L)) tw.push('reception'); if (/\badmins?\b|administrators?/.test(L)) tw.push('admin');
+    OWN.staff.forEach(t => { if (!tw.includes(t.type) && t.type && new RegExp('\\b' + smEsc(t.type) + 's?\\b').test(L)) tw.push(t.type); });
+    if (/security|guards?/.test(L) && !tw.includes('guard')) tw.push('guard');
+    out = OWN.staff.filter(t => tw.includes(t.type));
+  }
+  if (!out.length && (all || /\bstaff\b/.test(L))) out = OWN.staff.slice();
+  return out;
+}
+const smNames = L => L.slice(0, 6).map(t => t.short).join(', ') + (L.length > 6 ? ' and ' + (L.length - 6) + ' more' : '');
+const smAmount = L => { const m = String(L).replace(/,/g, '').match(/(?:[₵¢]|ghs)\s*(\d+)|(\d+)\s*(?:cedis|ghs|₵)/i) || String(L).replace(/,/g, '').match(/(\d+)/); return m ? +(m[1] || m[2]) : null; };
+function smDoBonus(p, txt){
+  let T = smTargets(txt); if (!T.length) T = OWN.staff.slice(); if (!T.length) return 'There is no staff on the team yet to give a bonus to.';
+  const cash0 = OWN.cash, paid = []; T.forEach(t => { const c = OWN.cash; smQuiet(() => ACT.bonus(t.id)); if (OWN.cash < c) paid.push(t); });
+  try { renderOwner(); } catch (e) { /* optional */ }
+  return paid.length ? 'Bonus paid to ' + paid.length + ' staff (' + smNames(paid) + '): ' + money(cash0 - OWN.cash) + ' in total, stress down. Cash now ' + money(OWN.cash) + '.' + (paid.length < T.length ? ' The school ran out of cash for the other ' + (T.length - paid.length) + '.' : '') : 'No bonus could be paid: the school does not have enough cash.';
+}
+function smDoRaise(p, txt){
+  let T = smTargets(txt); if (!T.length) T = OWN.staff.slice(); if (!T.length) return 'There is no staff on the team yet.';
+  const L = txt.toLowerCase(), dir = /cut|reduce|lower|decrease|drop/.test(L) ? -1 : 1, d = dir * (smAmount(L) || 100), before = T.map(t => t.salary);
+  T.forEach(t => ACT.sal(t.id + ':' + d)); try { renderOwner(); } catch (e) { /* optional */ }
+  return 'Pay ' + (dir > 0 ? 'raised' : 'cut') + ' for ' + T.length + ' staff (' + smNames(T) + '): e.g. ' + T[0].short + ' ' + money(before[0]) + ' → ' + money(T[0].salary) + ' a week (limits ₵240 to ₵1,600). Weekly payroll is now ' + money(OWN.staff.reduce((a, t) => a + t.salary, 0)) + '.';
+}
+function smDoFire(p, txt){
+  const L = txt.toLowerCase(); let T = smTargets(txt); if (!T.length) return 'Tell me who to let go by name or role (for example "fire Mr Osei" or "dismiss the cook"). Nobody was dismissed.';
+  if (/everyone|everybody|all staff|all of/.test(L)) T = T.slice();
+  const gone = [], why = [];
+  T.forEach(t => { const n0 = OWN.staff.length; const m = smQuiet(() => { ACT.fire(t.id); ACT.fire(t.id); }); if (OWN.staff.length < n0) gone.push(t.short); else why.push(t.short + ' (' + (m[m.length - 1] || 'could not be let go') + ')'); });
+  try { assignPupils(); renderOwner(); } catch (e) { /* optional */ }
+  return (gone.length ? 'Dismissed ' + gone.join(', ') + ' (one week severance paid). ' : '') + (why.length ? 'Could not dismiss: ' + why.join('; ') + '. ' : '') + OWN.staff.length + ' staff remain.';
+}
+function smDoSupplies(p, txt){
+  const L = txt.toLowerCase(), cats = []; if (/snack|food|fruit|juice|lunch|meal/.test(L)) cats.push('snacks'); if (/toy|block|puzzle|art kit|craft/.test(L)) cats.push('toys'); if (/hygiene|soap|sanitiz|wipes|tissue|potty|clean/.test(L)) cats.push('hygiene');
+  if (!cats.length) cats.push('snacks', 'toys', 'hygiene');
+  const times = /stock up|plenty|lots|bulk|a lot/.test(L) ? 3 : (smAmount(L) && smAmount(L) < 20 ? smAmount(L) : 1), got = [];
+  cats.forEach(k => { const it = CATALOG[k].items.slice().sort((a, b) => a.price / a.qty - b.price / b.qty)[0]; for (let i = 0; i < times; i++){ const c = OWN.cash, s0 = OWN.stock[k]; smQuiet(() => ACT.order(it.id)); if (OWN.stock[k] > s0) got.push(it.name); else break; } });
+  try { renderOwner(); } catch (e) { /* optional */ }
+  return got.length ? 'Ordered and delivered: ' + got.join(', ') + '. Stock now: snacks ' + OWN.stock.snacks + ', toys ' + OWN.stock.toys + ', hygiene ' + OWN.stock.hygiene + '. Cash ' + money(OWN.cash) + '.' : 'Nothing could be ordered: not enough cash.';
+}
+const SM_BUILD = { library:/library|reading room/, sick:/sick ?bay|clinic|infirmary/, staffroom:/staff ?room/, bus:/\bbus\b/, hall:/assembly hall|prize.?giving|\bhall\b/, prep:/\bprep\b|study hall/, wash:/wash ?rooms?|laundry|toilets?|bathrooms?/ };
+function smDoBuild(p, txt){
+  const L = txt.toLowerCase(), wing = /upper primary|\bjhs\b|junior high|form \d/.test(L) ? 'up' : /lower primary|primary/.test(L) ? 'lp' : null;
+  if (wing){
+    if (OWN.wings[wing]) return WINGS[wing].name + ' is already ' + (wingOpen(wing) ? 'open' : 'under construction') + '.';
+    const cash = OWN.cash, m = smQuiet(() => ACT.expand(wing));
+    return OWN.wings[wing] ? 'Construction of the ' + WINGS[wing].name + ' wing has started (' + money(cash - OWN.cash) + ' spent). ' + (OWN.wings[wing].rt ? 'It opens in about 20 seconds.' : 'It opens ' + labelOf(OWN.wings[wing].opens) + '.') : 'Could not start the ' + WINGS[wing].name + ' wing: ' + (m[m.length - 1] || 'the requirements are not met yet (Expansion tab).');
+  }
+  const id = Object.keys(SM_BUILD).find(k => FD[k] && SM_BUILD[k].test(L));
+  if (!id) return 'I could not tell what to build. Name it: Library, Sick Bay, Staff Room, Bus Bay, Assembly Hall, Prep Hall, Washrooms, or a wing (Lower Primary, Upper Primary).';
+  if (OWN.fac[id]) return FD[id].name + ' is already ' + (OWN.fac[id].status === 'building' ? 'under construction' : 'built') + '.';
+  const cash = OWN.cash, m = smQuiet(() => ACT.facbuild(id));
+  return OWN.fac[id] ? FD[id].name + ' is under construction (' + money(cash - OWN.cash) + ' spent). It opens shortly.' : 'Could not build the ' + FD[id].name + ': ' + (m[m.length - 1] || 'requirements not met') + '.';
+}
+function smDoStat(p, txt){
+  const L = txt.toLowerCase().replace(/,/g, ''), out = [], n = (L.match(/(\d+(?:\.\d+)?)/) || [])[1], max = /\b(max|maximum|full|best|highest|perfect|top)\b/.test(L), down = /\b(lower|reduce|drop|decrease|cut|remove|take|withdraw)\b/.test(L), abs = /\b(to|at)\s*\d/.test(L);
+  const adj = (cur, lo, hi, step) => clampN(max ? hi : n != null ? (abs ? +n : cur + (down ? -1 : 1) * +n) : cur + (down ? -1 : 1) * step, lo, hi);
+  if (/reputation|\brep\b/.test(L)){ OWN.rep = adj(OWN.rep, 10, 100, 10); out.push('reputation ' + OWN.rep + '/100'); }
+  if (/tidi|spotless|cleanliness/.test(L)){ OWN.tidy = adj(OWN.tidy == null ? 70 : OWN.tidy, 0, 100, 15); out.push('tidiness ' + OWN.tidy + '%'); }
+  if (/satisf|(parents?|famil\w+).*(happy|pleased)/.test(L)){ OWN.sat = adj(OWN.sat, 0, 100, 10); out.push('parent satisfaction ' + OWN.sat + '%'); }
+  if (/enquir|interest|demand/.test(L)){ OWN.interest = clampN(max ? 1.6 : OWN.interest + (down ? -0.2 : 0.2), 0.5, 1.6); out.push('family interest ' + OWN.interest.toFixed(2) + '×'); }
+  if (/staff|teachers?/.test(L) && /happy|rested|relax|morale|stress|energy/.test(L)){ OWN.staff.forEach(t => { t.stress = down && /morale|happy/.test(L) ? 80 : 0; t.energy = down && /morale|happy/.test(L) ? 40 : 100; try { setStaffMood(t); } catch (e) { /* optional */ } }); out.push('all ' + OWN.staff.length + ' staff ' + (down && /morale|happy/.test(L) ? 'worn down' : 'fully rested and stress-free')); }
+  const am = smAmount(L), money_ = /[₵¢]|ghs|cedis|\bcash\b|\bmoney\b|\bfunds?\b|account|budget/.test(L);
+  if (money_ && am != null && !/reputation|tidi|satisf|enquir|interest/.test(L.replace(/\d+/g, ''))){ const d = (down ? -1 : 1) * am; OWN.cash += d; logTx(d > 0 ? 'Owner deposit (ordered via staff)' : 'Owner withdrawal (ordered via staff)', d); out.push('cash ' + (d > 0 ? '+' : '−') + money(Math.abs(d)) + ' → ' + money(OWN.cash)); }
+  if (!out.length) return 'Done and recorded in the Owner\'s Orders, but I could not find a school figure in that order to change.';
+  try { renderOwner(); } catch (e) { /* optional */ }
+  return 'Done. Updated: ' + out.join(', ') + '.';
+}
+function smDoEndDay(p){ const c0 = OWN.closed; smQuiet(() => ACT.endday()); try { renderOwner(); } catch (e) { /* optional */ } return OWN.closed > c0 ? 'The school day has been closed. The end-of-day report (revenue, salaries, applicants) is on your laptop.' : 'I tried to close the day but it did not complete.'; }
+Object.assign(SM_DO, { bonus:smDoBonus, raise:smDoRaise, fire:smDoFire, supplies:smDoSupplies, build:smDoBuild, stat:smDoStat, endday:smDoEndDay });
+Object.assign(SM_ACK, { bonus:'Of course. Paying the bonus now.', raise:'Yes. Changing the pay now.', fire:'Understood. Doing it now.', supplies:'On it. Ordering the supplies now.', build:'On it. Starting the build now.', stat:'Done at once. Updating it now.', endday:'Understood. Closing the day now.' });
+Object.assign(SM_GLOBAL, { bonus:1, raise:1, fire:1, supplies:1, build:1, stat:1, endday:1 });
+Object.assign(SM_WHO, { bonus:'any staff member', raise:'any staff member', fire:'any staff member', supplies:'any staff member', build:'any staff member', stat:'any staff member', endday:'any staff member' });
+SM_INT.unshift(
+  ['fire',    { test:t => /\b(fire|sack|dismiss|let go|terminate)\b/i.test(t) && !/drill|alarm|extinguisher|dismissal|campfire/i.test(t) }],
+  ['bonus',   { test:t => /\bbonus(es)?\b/i.test(t) || (/\b(reward|tip|thank)\b/i.test(t) && /\bwith (money|cash)\b/i.test(t)) }],
+  ['raise',   { test:t => /\b(raise|increase|cut|reduce|lower|decrease|give)\b/i.test(t) && /\b(salary|salaries|wages?|pay)\b/i.test(t) }],
+  ['build',   { test:t => /\b(build|construct|open|add|set up|expand)\b/i.test(t) && (Object.values(SM_BUILD).some(r => r.test(t.toLowerCase())) || /primary|\bjhs\b|junior high/i.test(t)) && !/applicants?/i.test(t) }],
+  ['supplies',{ test:t => /\b(order|buy|restock|re-?stock|stock up|purchase|get|top up)\b/i.test(t) && /\b(snacks?|food|toys?|hygiene|soap|supplies|stock|wipes)\b/i.test(t) }],
+  ['stat',    { test:t => (/\b(set|make|raise|increase|boost|improve|max|lower|reduce|drop)\b/i.test(t) && /\b(reputation|tidiness|parent satisfaction|satisfaction|enquir\w*|staff (are )?(happy|rested)|morale)\b/i.test(t)) || (/\b(give|add|put|deposit|fund|top up|send|withdraw|remove|take)\b/i.test(t) && /[₵¢]|\bghs\b|cedis/i.test(t) && /\b(school|cash|account|funds?|budget|money|us|me)\b/i.test(t)) }],
+  ['endday',  { test:t => /\b(end|close|finish|wrap up)\b/i.test(t) && /\b(the |this |today'?s? )?(school )?day\b/i.test(t) }],
+);
+// these run after admit/decline/hire/fee/promo in priority
+{ const keep = ['admit', 'decline', 'hirt', 'fee', 'promo']; const front = SM_INT.filter(x => keep.includes(x[0])), rest = SM_INT.filter(x => !keep.includes(x[0])); SM_INT.length = 0; front.concat(rest).forEach(x => SM_INT.push(x)); }
 
 window.__sm = { smSend, smContacts, smCurKey, SMS, smPush };
 function smMissingRoles(txt){
