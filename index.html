@@ -2644,7 +2644,7 @@ function cubbyUnit(x, z, cols, rows){    // open cubby wall, backs against a wal
   }
 }
 function buildDetention(){
-  const g = new THREE.Group(); g.position.set(21.2, FLOOR, 18.4); world.add(g);
+  const g = new THREE.Group(); g.position.set(41.5, FLOOR, 4.8); world.add(g);
   box(g, 3.6, 0.06, 3.2, '#E9E1D0', 1.8, 0, 1.6); const W = '#CFC6B4';
   box(g, 3.6, 1.5, 0.08, W, 1.8, 0.06, 0.04); box(g, 0.08, 1.5, 3.2, W, 0.04, 0.06, 1.6); box(g, 0.08, 1.5, 3.2, W, 3.56, 0.06, 1.6);
   box(g, 1.2, 1.5, 0.08, W, 0.6, 0.06, 3.16); box(g, 1.2, 1.5, 0.08, W, 3.0, 0.06, 3.16); box(g, 1.2, 0.3, 0.08, W, 1.8, 1.26, 3.16);
@@ -2652,7 +2652,7 @@ function buildDetention(){
   for (let i = 0; i < 3; i++){ const x = 0.8 + i * 1.0; box(g, 0.7, 0.05, 0.5, C.wood, x, 0.55, 0.9); box(g, 0.05, 0.5, 0.05, C.woodDk, x - 0.3, 0.06, 0.7); box(g, 0.05, 0.5, 0.05, C.woodDk, x + 0.3, 0.06, 0.7); box(g, 0.34, 0.04, 0.34, C.blue, x, 0.3, 1.45); box(g, 0.34, 0.3, 0.04, C.blue, x, 0.34, 1.62); }
   cyl(g, 0.4, 0.4, 0.22, '#8A6D3B', 3.0, 0.06, 2.4, 16); cyl(g, 0.16, 0.12, 0.25, C.terra, 3.3, 0.06, 0.45, 12); sph(g, 0.24, '#4DB04F', 3.3, 0.55, 0.45, 10);
   box(g, 1.0, 0.45, 0.02, '#fff', 1.8, 0.95, 0.1);
-  addLabel('Detention / Reflection Room', new THREE.Vector3(23, 1.7, 20), 'room', '#6B4FD0');
+  addLabel('Detention / Reflection Room', new THREE.Vector3(43.3, 1.7, 6.4), 'room', '#6B4FD0');
 }
 function buildFurniture(){
   /* ---- Reception ---- */
@@ -3729,6 +3729,7 @@ function thinkTeacher(A) {
   if (A.offWing && A.primePost){ A.nextThink = gameNow + 2; return; }   // Primary teachers stay at their classroom post
   if (A.isAdmin) return thinkAdmin(A);
   if (A.isGuard) return thinkGuard(A);
+  if (A.xrole) return thinkExtra(A);
   if (A.isMatron) return thinkMatron(A);
   if (A.isEscort) return thinkEscort(A); if (A.isCook) return thinkCook(A); if (A.isNurse) return thinkNurse(A); if (window.__facBreak && window.__facBreak(A)) return;
   if (diningOn() && !A.isReception){
@@ -5304,6 +5305,32 @@ SUP.escort = { fac:'bus', title:'Bus Escort Teacher', role:'Bus Escort Teacher',
 SUP.admin = { fac:null, max:2, title:'School Administrator', role:'School Administrator', pre:'Admin ', col:'#1F5F8B', home:[3.2, 19.1, Math.PI / 2],
   pool:[['Akosua', 'girl'], ['Kwabena', 'boy'], ['Maame', 'girl'], ['Yaw', 'boy'], ['Efua', 'girl'], ['Kojo', 'boy'], ['Adwoa', 'girl'], ['Nii', 'boy'], ['Esi', 'girl']],
   bios:['Keeps the school records, timetables and files in perfect order.', 'Former office manager who answers every parent query politely.', 'Quick with registers, receipts and letters home.', 'Organised and calm, even on the busiest first day of term.'], pay:s => 300 + s * 60 };
+/* extra roles the Owner can call for by typing an order: auto-added to Hire Staff when missing */
+const XR = (title, pre, col, top, home, pool, bios, pay, kw) => ({ x:true, fac:null, title, role:title, pre, col, top, home, pool, bios, pay, kw });
+const XPOOL = [['Akosua', 'girl'], ['Kwabena', 'boy'], ['Maame', 'girl'], ['Yaw', 'boy'], ['Efua', 'girl'], ['Kojo', 'boy'], ['Adwoa', 'girl'], ['Nii', 'boy'], ['Esi', 'girl']];
+SUP.cleaner = XR('Cleaner / Janitor', 'Cleaner ', '#3AA0D8', '#3AA0D8', [6.0, 21.3, 0], XPOOL, ['Skills: floor and toilet hygiene, litter rounds, disinfecting classrooms.', 'Skills: deep cleaning, waste handling and keeping corridors spotless.', 'Skills: fast, thorough, trusted with keys and cleaning supplies.'], s => 200 + s * 50, /\b(cleaner|janitor|caretaker)\b|\bclean(ing)?\b|\bmop\b|\bsweep\b|deep.?clean|disinfect|scrub|dust ?bins?|rubbish|litter|\bwash (the )?(floors?|toilets?|windows)/i);
+SUP.labtech = XR('Lab Technician', 'Lab Tech ', '#7A5CC9', '#F6F3EA', [7.5, 21.3, 0], XPOOL, ['Skills: sets up science practicals, maintains equipment and chemical safety.', 'Skills: microscopes, kits and safe storage; supports every science lesson.', 'Skills: careful stock control and lab risk assessments.'], s => 300 + s * 70, /\blab(oratory|oratories| technician|s)?\b|microscope|science equipment|chemicals?|experiment/i);
+SUP.coach = XR('Sports Coach', 'Coach ', '#E5453D', '#E5453D', [9.0, 21.3, 0], XPOOL, ['Skills: football, netball, athletics and fitness drills for every age.', 'Skills: runs sports day, team selection and safe warm-ups.', 'Skills: motivates reluctant pupils and builds team spirit.'], s => 280 + s * 70, /\bcoach\b|football|netball|athletics|sports? (day|practice|training|field|team)|relay|fitness|\bpe\b (lesson|kit|session)|drill the (kids|pupils|children)/i);
+SUP.librarian = XR('Librarian', 'Librarian ', '#2B4C80', '#2B4C80', [10.5, 21.3, 0], XPOOL, ['Skills: cataloguing, reading programmes in English and Spanish, book repairs.', 'Skills: runs reading corners and tracks every loan.', 'Skills: patient with young readers and expert at finding the right book.'], s => 260 + s * 60, /librarian|library|reshelve|catalogue|book (return|loan|shelf)|overdue books/i);
+SUP.counselor = XR('Guidance Counsellor', 'Counsellor ', '#E0699A', '#E0699A', [12.0, 21.3, 0], XPOOL, ['Skills: pupil wellbeing, anti-bullying work and family liaison.', 'Skills: calm listener trained in child psychology.', 'Skills: behaviour plans, grief support and career guidance.'], s => 340 + s * 85, /counsel+or|guidance|bullying|bullied|emotional|trauma|wellbeing|well-being|grief|anxiety|mental health/i);
+SUP.maintenance = XR('Maintenance Officer', 'Maintenance ', '#8A6D3B', '#8A6D3B', [13.0, 21.3, 0], XPOOL, ['Skills: plumbing, carpentry, electrics and generator care.', 'Skills: fixes taps, locks and furniture the same day.', 'Skills: preventive checks on every building and fixture.'], s => 280 + s * 65, /maintenance|plumb|electrician|\bleak|generator|carpent|paint(ing)? the|\brepair|\bbroken\b|\bfix (the|a)\b/i);
+SUP.ict = XR('ICT Technician', 'ICT ', '#35B8A5', '#35B8A5', [5.2, 21.3, 0], XPOOL, ['Skills: computers, wifi and printers; keeps the school systems online.', 'Skills: projectors, tablets and CCTV set-up.', 'Skills: network security and teaching staff to use new software.'], s => 330 + s * 80, /\bict\b|computer|wi-?fi|internet|network|printer|projector|software|tablet|cctv|router/i);
+SUP.nurse.kw = /\bnurse\b|first.?aid|\bfever\b|\binjur|medicine|sick ?bay|vaccin|plaster|health check/i; SUP.cook.kw = /\bcook\b|\bchef\b|\bmenu\b|prepare (the )?(lunch|meals?)/i; SUP.driver.kw = /\bdriver\b|bus route|\btyres?\b|fuel the bus/i; SUP.guard.kw = /security guard|\bguard\b/i; SUP.matron.kw = /matron|houseparent|dorm inspection|lights out/i; SUP.escort.kw = /bus escort/i;
+const XSTOPS = {
+  cleaner:[['REC', 3.4, 18.6, 'Mopping the Reception floor'], ['YARD', 16.5, 16.5, 'Sweeping the playground'], ['OUT', 4.0, 21.3, 'Sweeping the front entrance'], ['KIT', 26.7, 15.0, 'Wiping down the canteen', 'kitchen']],
+  labtech:[['REC', 4.9, 18.5, 'Checking the science equipment cabinet'], ['REC', 3.0, 17.4, 'Preparing practical kits for the next science lesson']],
+  coach:[['YARD', 16.5, 15.5, 'Setting out cones and balls'], ['YARD', 18.0, 18.0, 'Running a fitness drill']],
+  librarian:[['REC', 5.0, 19.0, 'Cataloguing new books'], ['REC', 3.2, 18.2, 'Checking the loan register']],
+  counselor:[['REC', 5.0, 19.0, 'Updating pupil wellbeing notes'], ['YARD', 15.5, 13.5, 'Chatting with pupils on the playground']],
+  maintenance:[['OUT', 4.0, 21.3, 'Checking the gate hinges and locks'], ['REC', 3.0, 17.4, 'Tightening a loose fitting'], ['YARD', 15.5, 20.0, 'Inspecting the playground equipment']],
+  ict:[['REC', 3.0, 17.4, 'Checking the school computers and wifi router'], ['REC', 5.0, 19.0, 'Testing the printer']],
+};
+let xi = 0;
+function thinkExtra(A){
+  if (A.xrole === 'cleaner' && LIT.items.length){ const it = LIT.items.shift(); world.remove(it.m); try { it.m.geometry.dispose(); it.m.material.dispose(); } catch (e) { /* ok */ } }   // a real clean-up each round
+  const L = XSTOPS[A.xrole].filter(q => !q[4] || facOpen(q[4])), q = L[xi++ % L.length];
+  visit(A, { x:q[1], z:q[2], yaw:rnd(-3, 3), region:q[0] }, { armFwd:0.5 }, rnd(14, 26), q[3]);
+}
 const supMax = type => SUP[type].max || 1;
 const supCount = type => OWN.staff.filter(s => s.type === type).length;
 const ADMIN_STOPS = [
@@ -5315,7 +5342,7 @@ function genSupportCandidate(type){
   const D = SUP[type], pool = D.pool;
   const [nm0, g] = pickOne(pool), nm = freshName(g), skill = 2 + Math.floor(Math.random() * 4), ask = Math.round((D.pay(skill) + rnd(-48, 48)) / 5) * 5;
   const look = { ...DEFAULT, name:D.pre + nm, gender:g, outfit:'Long', skin:pickOne(PALETTES.skin.slice(2, 7)), hair:pickOne(PALETTES.hair.slice(0, 3)), eye:'#2b1b10',
-    top:type === 'admin' ? '#1F5F8B' : type === 'matron' ? '#8E5AA8' : type === 'cook' ? '#F6F3EA' : type === 'driver' ? '#F2C230' : type === 'guard' ? '#2F4F6F' : '#35B8A5', bottom:type === 'cook' || type === 'driver' ? '#37474F' : type === 'guard' ? '#1E2026' : '#F6F3EA', shoes:'#ffffff', hairStyle:'Bob' };
+    top:D.top || (type === 'admin' ? '#1F5F8B' : type === 'matron' ? '#8E5AA8' : type === 'cook' ? '#F6F3EA' : type === 'driver' ? '#F2C230' : type === 'guard' ? '#2F4F6F' : '#35B8A5'), bottom:type === 'cook' || type === 'driver' ? '#37474F' : type === 'guard' ? '#1E2026' : '#F6F3EA', shoes:'#ffffff', hairStyle:'Bob' };
   return { id:'c' + OWN.nextId++, type, name:D.pre + nm, short:nm, skill, ask, look, traits:[], bio:pickOne(D.bios) };
 }
 function facCandidates(){
@@ -5332,11 +5359,16 @@ function hireSupport(c){
   if (supCount(c.type) >= supMax(c.type)) return toast(supMax(c.type) > 1 ? 'You already have ' + supMax(c.type) + ' ' + D.title.toLowerCase() + 's.' : 'You already have a ' + D.title.toLowerCase() + '.');
   if (OWN.cash < fee) return toast('Not enough cash for the sign-on fee.');
   OWN.cash -= fee; OWN.spend.staff += fee; logTx('Sign-on: ' + c.short, -fee);
-  const A = new Actor(c.name, c.look, true, D.col); A.svc = D.fac ? FD[D.fac].region : undefined; A.isCook = c.type === 'cook'; A.isNurse = c.type === 'nurse'; A.isDriver = c.type === 'driver'; A.isEscort = c.type === 'escort'; A.isGuard = c.type === 'guard'; A.isMatron = c.type === 'matron'; A.isAdmin = c.type === 'admin'; if (A.isMatron){ A.svc = 'BRD'; A.offWing = true; }
+  const A = new Actor(c.name, c.look, true, D.col); A.svc = D.fac ? FD[D.fac].region : undefined; A.isCook = c.type === 'cook'; A.isNurse = c.type === 'nurse'; A.isDriver = c.type === 'driver'; A.isEscort = c.type === 'escort'; A.isGuard = c.type === 'guard'; A.isMatron = c.type === 'matron'; A.isAdmin = c.type === 'admin'; A.xrole = D.x ? c.type : undefined; if (A.isMatron){ A.svc = 'BRD'; A.offWing = true; }
   A.region = D.fac ? A.svc : 'OUT'; A.x = D.home[0]; A.z = D.home[1]; A.yaw = D.home[2]; A.nextThink = gameNow + 0.5; if (!SCHOOL.staffHere || A.isMatron) setPresent(A, false);
   OWN.staff.push({ id:'t' + OWN.nextId++, name:c.name, short:c.short, type:c.type, role:D.role, skill:c.skill, traits:[], salary:c.ask, wing:null, stress:15, energy:95, actor:A });
   OWN.candidates = OWN.candidates.filter(x => x !== c); toast(c.short + ' joined as ' + D.title.toLowerCase() + '!');
   if (c.type === 'cook' && facFac3Menu()) facFac3Menu();
+  try {   // orders that were waiting for this role are carried out by the new hire straight away
+    const t = OWN.staff[OWN.staff.length - 1], wait = (OWN.pendingOrders || []).filter(q => q.type === c.type); OWN.pendingOrders = (OWN.pendingOrders || []).filter(q => q.type !== c.type);
+    wait.forEach(q => { const r = smCustom(smStaffP(t), q.text, 'dm:' + t.id); smPush('dm:' + t.id, { from:t.name, role:t.role, text:r.ack }); });
+    if (wait.length) toast(c.short + ' is starting your order now.');
+  } catch (e) { console.warn('pending order', e); }
 }
 function facFac3Menu(){ if (FAC3.kitchen && FAC3.kitchen.menuTex){ FAC3.kitchen.menuTex.redraw(); return true; } return false; }
 
@@ -5450,7 +5482,7 @@ let nurseI = 0;
 function thinkNurse(A){ const s = NURSE_STOPS[nurseI++ % NURSE_STOPS.length]; visit(A, { x:s.x, z:s.z, yaw:s.yaw, region:'SICK' }, { armFwd:0.45 }, rnd(10, 18), s.d); }
 window.__facBreak = (A) => {
   if (!facOpen('staffroom') || A.isReception || (mode !== 'nap' && mode !== 'free')) return false;
-  const T = staffList().filter(a => !a.absent && !a.isReception && !a.isCook && !a.isNurse && !a.isDriver && !a.isEscort && !a.isGuard && !a.isAdmin), resting = T.filter(a => a.spot && FAC_STF_SEATS.includes(a.spot));
+  const T = staffList().filter(a => !a.absent && !a.isReception && !a.isCook && !a.isNurse && !a.isDriver && !a.isEscort && !a.isGuard && !a.isAdmin && !a.xrole), resting = T.filter(a => a.spot && FAC_STF_SEATS.includes(a.spot));
   if (T.length < 2 || resting.length >= Math.floor(T.length / 2) || resting.includes(A)) return false;
   const seat = FAC_STF_SEATS.find(s => !s.by); if (!seat) return false;
   const st = OWN.staff.find(s => s.actor === A); if (st) st.breakToday = true;
@@ -5655,8 +5687,8 @@ let libI = 0;
 {
   const _fb = window.__facBreak;
   window.__facBreak = (A) => {
-    if (A.isCook || A.isNurse || A.isDriver || A.isEscort || A.isGuard || A.isReception || A.isAdmin) return false;
-    const T = staffList().filter(a => !a.absent && !a.isReception && !a.isCook && !a.isNurse && !a.isDriver && !a.isEscort && !a.isGuard && !a.isAdmin);
+    if (A.isCook || A.isNurse || A.isDriver || A.isEscort || A.isGuard || A.isReception || A.isAdmin || A.xrole) return false;
+    const T = staffList().filter(a => !a.absent && !a.isReception && !a.isCook && !a.isNurse && !a.isDriver && !a.isEscort && !a.isGuard && !a.isAdmin && !a.xrole);
     if (ceremonyToday() && preMode === 'free' && T.length){
       const seat = HALL_SEATS.find(s => !s.by); if (seat){ visit(A, seat, { sit:1, knee:1, armFwd:0.2 }, 1e9, 'Watching the prize-giving'); return true; }
     }
@@ -9943,6 +9975,107 @@ function smDoBoard(p, txt){
   SM_QUIET = true; try { boardMinute(p.name + ' reported to the Owner on request: ' + top.slice(0, 140)); } finally { SM_QUIET = false; }
   return 'Report from the ' + p.role.replace(' (Board)', '') + ': ' + top;
 }
+/* ---- ANY typed order is accepted and carried out: the person walks to the place named (or acts where they stand), then reports back ---- */
+const SM_PLACES = [
+  [/\bgate\b|entrance|security post|\bstreet\b/i, 'the main gate', () => ({ x:GATE_POST.x + 0.6, z:GATE_POST.z, yaw:0, region:'OUT' })],
+  [/reception|front desk|lobby|sign.?in/i, 'Reception', () => ({ x:3.4, z:18.6, yaw:0, region:'REC' })],
+  [/canteen|kitchen|cafeteria|dining|lunch/i, 'the canteen', () => ({ x:26.7, z:15.0, yaw:0, region:'KIT' }), 'kitchen'],
+  [/assembly hall|\bhall\b|\bstage\b/i, 'the Assembly Hall', () => ({ x:33.5, z:15.0, yaw:Math.PI, region:'HALL' }), 'hall'],
+  [/library|reading room|\bbooks?\b/i, 'the Library', () => { const s = LIB_STOPS[0]; return { x:s.x, z:s.z, yaw:s.yaw, region:'LIB' }; }, 'library'],
+  [/sick ?bay|clinic|first aid|\bnurse\b/i, 'the Sick Bay', () => { const s = NURSE_STOPS[0]; return { x:s.x, z:s.z, yaw:s.yaw, region:'SICK' }; }, 'sick'],
+  [/staff ?room|break ?room/i, 'the Staff Room', () => ({ x:27.6, z:19.6, yaw:Math.PI, region:'STF' }), 'staffroom'],
+  [/\bbus\b|bus bay|\broute\b/i, 'the Bus Bay', () => ({ x:36.8, z:20.3, yaw:Math.PI / 2, region:'BAY' }), 'bus'],
+  [/boardroom|board room/i, 'the Boardroom', () => ({ x:-4.0, z:18.0, yaw:0, region:'BOARD' })],
+  [/office|laptop|owner'?s desk/i, "the Owner's Office", () => ({ x:-0.2, z:18.0, yaw:0, region:'OFC' })],
+  [/playground|\byard\b|\bplay\b/i, 'the playground', () => ({ x:16.5, z:16.5, yaw:0, region:'YARD' })],
+];
+const isChat = t => /thank|well done|great job|appreciate|proud|congrat|^\s*(hi|hello|hey|good (morning|afternoon|evening))\b/i.test(t);
+/* overhead task label: the staff member's name tag shows what they are doing, so the Owner can watch it happen */
+function smTag(A, icon, text){ try { A.el.textContent = A.name + ' ' + icon + ' ' + text; A.tagOn = true; } catch (e) { /* cosmetic */ } }
+function smUntag(A){ try { if (A.tagOn){ A.tagOn = false; A.el.textContent = A.name; } } catch (e) { /* cosmetic */ } }
+const smEsc = x => String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function smPlan(txt){
+  const kid = OWN.kids.find(n => new RegExp('\\b' + smEsc(n) + '\\b', 'i').test(txt)) || null;
+  let room = null; try { const L = txt.toLowerCase(); room = [...new Set(OWN.kids.map(roomKeyOf))].find(k => L.includes(roomLabel(k).toLowerCase())) || null; } catch (e) { /* optional */ }
+  const pl = SM_PLACES.find(x => x[0].test(txt) && (!x[3] || sf(() => facOpen(x[3]), false))) || null;
+  const T = (re) => re.test(txt);
+  const kind = T(/disciplin|detention|punish|scold|demerit|misbehav|telling.?off|\bwarn/i) ? 'discipline' : T(/reward|praise|prize|merit|\bstar\b|well done|commend|congratulat/i) ? 'reward'
+    : T(/litter|rubbish|\bclean|sweep|tidy|mess|dirty|wipe|mop|pick up/i) ? 'clean' : T(/fix|repair|broken|mend|replace/i) ? 'fix' : T(/announce|notice|inform parents|tell (the )?parents|letter/i) ? 'announce' : 'task';
+  const V = { discipline:['⚖️', 'disciplining'], reward:['⭐', 'rewarding'], clean:['🧹', 'cleaning'], fix:['🔧', 'fixing'], announce:['📢', 'announcing'], task:['📋', 'working on it'] }[kind];
+  return { kid, room, pl, kind, icon:V[0], word:V[1] };
+}
+function smDest(plan){
+  if (plan.kid){ const K = actors.find(a => a.name === plan.kid && isDayPupilActor(a)); if (K && !K.absent && !K.leaving) return { sp:{ x:K.x + 0.6, z:K.z, yaw:-Math.PI / 2, region:K.region }, name:plan.kid }; }
+  if (plan.room){ const b = BLOCKS.find(q => q.ord + '|' + q.st === plan.room); if (b) return { sp:{ x:b.g.position.x + 0.55, z:b.g.position.z - (b.d - 0.5) / 2 + 0.55, yaw:0, region:'PRI' }, name:roomLabel(plan.room) + ' classroom' }; }
+  if (plan.pl) return { sp:plan.pl[2](), name:plan.pl[1] };
+  return null;
+}
+/* the real state change, applied when the staff member arrives */
+function smEffect(plan, p, dest, txt){
+  const where = dest ? dest.name : 'the school', kid = plan.kid, mates = plan.room ? OWN.kids.filter(n => roomKeyOf(n) === plan.room) : [];
+  if (plan.kind === 'clean'){
+    const near = it => !dest || Math.hypot(it.m.position.x - dest.sp.x, it.m.position.z - dest.sp.z) < 10, gone = LIT.items.filter(near);
+    gone.forEach(it => { world.remove(it.m); try { it.m.geometry.dispose(); it.m.material.dispose(); } catch (e) { /* ok */ } }); LIT.items = LIT.items.filter(i => !gone.includes(i));
+    OWN.tidy = clampN((OWN.tidy == null ? 70 : OWN.tidy) + 4, 0, 100);
+    return 'Cleaned ' + where + ': picked up ' + gone.length + ' piece' + (gone.length === 1 ? '' : 's') + ' of litter and tidied up (tidiness now ' + OWN.tidy + '%).';
+  }
+  if (plan.kind === 'fix'){
+    const fx = HIC.list.filter(h => h.type === 'fixture'); fx.forEach(h => { OWN.notes.push('Staff repaired the washroom ' + h.what + ' on the Owner\'s order.'); hicDrop(h); }); if (OWN.dayFx) delete OWN.dayFx.broken;
+    return fx.length ? 'Repaired ' + fx.map(h => h.what).join(' and ') + ' (no plumber needed). Hygiene complaints stop.' : 'Inspected ' + where + ': nothing is broken right now.';
+  }
+  if (plan.kind === 'discipline'){
+    if (kid){ const c = chrOf(kid); c.dem = Math.min(3, c.dem + 1); c.disc = clampN(c.disc - 2, 0, 100); c.morale = clampN(c.morale - 6, 0, 100); return kid + ' was spoken to firmly and given a Disciplinary Demerit (now ' + c.dem + '). A demerit on record means detention at pick-up.'; }
+    mates.forEach(n => { const c = chrOf(n); c.sr = clampN(c.sr - 1, 0, 100); }); return 'No pupil was named, so I gave ' + where + ' a firm behaviour talk (' + mates.length + ' pupils reminded of the rules).';
+  }
+  if (plan.kind === 'reward'){
+    const list = kid ? [kid] : mates; list.forEach(n => { const c = chrOf(n); pupilOf(n).lrn += kid ? 0.3 : 0.1; c.morale = clampN(c.morale + (kid ? 8 : 4), 0, 100); c.disc = clampN(c.disc + 2, 0, 100); }); pmSat(1);
+    try { if (kid) pmPush({ kid, from:'School Office', when:'kind', mood:'good', text:kid + ' was praised in front of the class today. Well done!', time:fmtTime(clockMin()) }); } catch (e) { /* optional */ }
+    return (kid ? kid + ' was praised and rewarded' : 'Rewarded ' + list.length + ' pupils in ' + where) + ' (morale and learning up, parent satisfaction +1).';
+  }
+  if (plan.kind === 'announce'){
+    try { pmPush({ from:'School Office · Owner\'s notice', when:'group', mood:'good', text:'Notice from the Owner: ' + String(txt).trim().slice(0, 140), time:fmtTime(clockMin()) }); pmBadge(true); } catch (e) { /* optional */ }
+    return 'Notice delivered and posted to the parents\' mailbox.';
+  }
+  return 'Done at ' + where + ' and logged in the Owner\'s Orders record (Ops tab).';
+}
+function smCustom(p, txt, k, silent, ord){
+  const what = String(txt).trim().replace(/^(please|kindly|could you|can you|i want you to|i need you to|go and|you should|you must)\s+/i, '').replace(/[.!?\s]+$/, '').slice(0, 90), low = what.charAt(0).toLowerCase() + what.slice(1);
+  const plan = smPlan(txt), dest = smDest(plan), t = smStaffOf(p), A = t && t.actor, dur = rnd(25, 45);
+  const o = ord || { id:(OWN.orderSeq = (OWN.orderSeq || 0) + 1), time:fmtTime(clockMin()), date:dateKey(), to:p.name, text:what, place:dest ? dest.name : '', status:'doing', result:'' };
+  if (!ord){ (OWN.orders = OWN.orders || []).push(o); if (OWN.orders.length > 60) OWN.orders.shift(); }
+  const finish = () => { if (o.status === 'done') return; o.status = 'done'; if (A) smUntag(A); if (!silent) smPush(k, { from:p.name, role:p.role, text:'Done: ' + low + '. ' + o.result }); };
+  const run = () => { if (o.ran) return; o.ran = true; try { o.result = smEffect(plan, p, dest, txt); } catch (e) { console.warn('order effect', e); o.result = 'Done.'; } if (A) smTag(A, plan.icon, plan.word + '…'); try { renderOwner(); } catch (e) { /* optional */ } setTimeout(finish, dur * 1000); };
+  OWN.notes.push('Owner order to ' + p.name + ': ' + what);
+  if (p.board){
+    run(); SM_QUIET = true; try { boardMinute('Owner instruction to ' + p.name + ': ' + what + ' → ' + o.result); } finally { SM_QUIET = false; }
+    return { ack:'Understood. I am dealing with it now and have minuted it in the Board record.' };
+  }
+  if (A && !A.absent && !A.leaving){
+    const tp = plan.kind === 'reward' ? { armFwd:0.4, armWave:0.5 } : plan.kind === 'clean' || plan.kind === 'fix' ? { armFwd:0.85, armWave:0.25 } : plan.kind === 'discipline' ? { armFwd:0.6 } : { armFwd:0.5 };
+    visit(A, dest ? dest.sp : { x:A.x, z:A.z, yaw:A.yaw, region:A.region }, tp, dur, "Carrying out the Owner's order: " + low); A.brisk = true;
+    smTag(A, plan.icon, dest ? 'on my way…' : plan.word + '…');
+    if (A.arriveCb){ const cb = A.arriveCb; A.arriveCb = () => { cb(); run(); }; } else run();
+    setTimeout(run, 120000);   // safety: if a bell interrupts the walk, the job is still carried out
+    return { ack:'Understood. ' + (dest ? 'Walking over to ' + dest.name + ' now to ' : 'Doing it right here: ') + low + '.' };
+  }
+  o.status = 'queued';
+  return { ack:'Understood. I am not on site right now, so I will do this as soon as I am in: ' + low + '.' };
+}
+/* visible overhead task label (and a brisk walk) for the built-in jobs too */
+function smVisual(p, id){
+  const t = smStaffOf(p), A = t && t.actor; if (!A || A.absent || A.leaving) return;
+  const I = { classwork:['📝', 'marking classwork'], queue:['🗂️', 'clearing the queue'], finance:['🧾', 'auditing fees & cash'], security:['🔒', 'checking gate PINs'], canteen:['🍲', 'checking canteen & hygiene'], boarding:['🛏️', 'boarding round'] }[id]; if (!I) return;
+  smTag(A, I[0], I[1] + '…'); setTimeout(() => smUntag(A), 60000);
+  let sp = null;
+  if (id === 'classwork'){ const key = Object.keys(ttRooms()).find(q => (ttTeacherOf(q) || {}).id === t.id), b = key && BLOCKS.find(q => q.ord + '|' + q.st === key); if (b) sp = { x:b.g.position.x + 0.55, z:b.g.position.z - (b.d - 0.5) / 2 + 0.55, yaw:0, region:'PRI' }; }
+  else if (id === 'queue' || id === 'finance') sp = { x:3.4, z:18.6, yaw:0, region:'REC' };
+  if (sp){ visit(A, sp, { armFwd:0.8 }, 50, "Owner's order: " + I[1]); A.brisk = true; }
+}
+function ordersSection(){
+  const L = (OWN.orders || []).slice(-8).reverse();
+  return `<section class="o-sec"><h3>Owner's Orders <small>${(OWN.orders || []).length} given</small></h3>${L.map(o => `<div class="o-tx"><span><b>${o.to}</b> · ${o.text}${o.place ? ' → ' + o.place : ''}</span><small>${o.time} · ${o.status}${o.result ? ' · ' + o.result : ''}</small></div>`).join('') || '<p class="o-empty">No custom orders yet. Type any instruction in Staff &amp; Board messages.</p>'}</section>`;
+}
+setInterval(() => { try { for (const o of OWN.orders || []){ if (o.status !== 'queued') continue; const t = OWN.staff.find(x => x.name === o.to), A = t && t.actor; if (A && !A.absent && !A.leaving){ o.status = 'doing'; o.ran = false; smCustom(smStaffP(t), o.text, 'dm:' + t.id, false, o); } } } catch (e) { /* optional */ } }, 4000);
 const SM_DO = { classwork:smDoClasswork, queue:smSweepWrap, finance:smDoFinance, security:smDoSecurity, canteen:smDoCanteen, boarding:smDoBoarding, board:smDoBoard };
 function smSweepWrap(p){ return p.board ? smDoClasswork(p) : smQueueSweep(p); }
 const SM_GLOBAL = { queue:1, finance:1, security:1, canteen:1, boarding:1, board:1 };
@@ -9959,18 +10092,41 @@ function smRespond(who, txt, k, group){
   if (group && ints.includes('classwork')) who.filter(p => p.type === 'teacher' && !resp.includes(p)).forEach(p => { try { const r = smDoClasswork(p); if (r) { silent.push(p.name); acted++; } } catch (e) { /* optional */ } });
   resp.forEach(p => {
     const myI = ints.find(i => smCan(i, p));
-    if (!myI){ say(p, ints.length ? 'That one belongs to the ' + SM_WHO[ints[0]] + '. I have noted it and will support them.' : smAnswer(p, txt)); return; }
-    say(p, SM_ACK[myI]);
+    if (!myI){ if (isChat(txt)) say(p, smAnswer(p, txt)); else { say(p, smCustom(p, txt, k).ack); acted++; } return; }
+    say(p, SM_ACK[myI]); try { smVisual(p, myI); } catch (e) { /* cosmetic */ }
     let res; const gKey = SM_GLOBAL[myI] && !(myI === 'board' && !/adjourn|convene|meeting|boardroom|sit\b|sitting|call/i.test(txt) || myI === 'board' && /report|review|results|budget/i.test(txt)) ? myI : null;   // Board reports are given by each officer; convening is done once
     if (gKey && ctx[gKey]) res = 'Agreed with the above. Nothing more needed from me.';
     else { try { res = SM_DO[myI](p, txt); } catch (e) { console.warn('staff action', e); res = 'I could not complete that just now. Please try again in a moment.'; } if (gKey) ctx[gKey] = true; if (res) acted++; }
-    say(p, res || 'I could not do that from my role.');
+    say(p, res || smCustom(p, txt, k).ack);
   });
+  if (group && !isChat(txt)){ const rest = who.filter(p => !resp.includes(p) && !ints.some(i => smCan(i, p))); rest.forEach(p => { try { smCustom(p, txt, k, true); acted++; } catch (e) { /* optional */ } });
+    if (rest.length) smPush(k, { from:'✔ Action report', role:'School system', text:rest.length + ' more ' + (rest.length === 1 ? 'person is' : 'people are') + ' also carrying out your order (' + rest.slice(0, 6).map(p => p.name).join(', ') + (rest.length > 6 ? ' and ' + (rest.length - 6) + ' more' : '') + ').' }); }
   if (silent.length) smPush(k, { from:'✔ Action report', role:'School system', text:silent.length + ' more teacher' + (silent.length === 1 ? '' : 's') + ' (' + silent.join(', ') + ') also marked their classwork and submitted logs to your laptop.' });
   if (acted) OWN.notes.push('Owner instruction carried out via Staff & Board chat (' + ints.join(', ') + ').');
   return acted;
 }
 
+function smMissingRoles(txt){
+  const hit = Object.keys(SUP).filter(t => SUP[t].kw && supCount(t) === 0 && SUP[t].kw.test(txt));
+  /* generic fix / repair words belong to the specialist when one is named: "fix the wifi" calls for ICT, not Maintenance */
+  if (hit.includes('maintenance') && hit.some(t => t !== 'maintenance' && SUP[t].x) && !/maintenance (officer|man|worker|staff)|plumb|electrician|carpent|generator/i.test(txt)) hit.splice(hit.indexOf('maintenance'), 1);
+  return hit.slice(0, 2);
+}
+function smHireNeeded(k, who, txt, types){
+  const task = String(txt).trim().replace(/[.!?\s]+$/, '').slice(0, 80), lines = [];
+  for (const type of types){
+    const D = SUP[type]; let made = 0;
+    while (OWN.candidates.filter(c => c.type === type).length < 2 && made < 2){ let c = genSupportCandidate(type); if (c.skill < 3 && Math.random() < 0.7) c = genSupportCandidate(type); OWN.candidates.push(c); made++; }
+    (OWN.pendingOrders = OWN.pendingOrders || []).push({ type, text:txt });
+    const cs = OWN.candidates.filter(c => c.type === type), lo = Math.min(...cs.map(c => c.ask)), hi = Math.max(...cs.map(c => c.ask));
+    const gate = D.fac && !facOpen(D.fac) ? ' First build the ' + FD[D.fac].name + ' (Campus tab).' : D.need && !D.need() ? ' ' + D.needMsg : '';
+    lines.push('We have no ' + D.title + ' on staff, so this needs hiring. I have added ' + cs.length + ' ' + D.title + ' candidate' + (cs.length === 1 ? '' : 's') + ' to Hire Staff (' + money(lo) + (hi > lo ? ' to ' + money(hi) : '') + ' a week, ' + cs.map(c => c.skill + '★').join(' / ') + ' skill).' + gate + ' Hire one and they will do "' + task + '" straight away.');
+    OWN.notes.push('Hire Staff: ' + D.title + ' candidates added for the Owner\'s order: ' + task);
+  }
+  const from = who.length ? who[0] : null;
+  smPush(k, { from:from ? from.name : '🧾 School Office', role:from ? from.role : 'Hire Staff', text:lines.join(' ') });
+  try { renderOwner(); } catch (e) { /* optional */ } toast(SUP[types[0]].title + ' added to Hire Staff');
+}
 function smSend(txt){
   txt = String(txt || '').trim(); if (!txt) return; const k = smCurKey(); if (!k) return toast('Choose someone to message first.');
   const me = '★ ' + (OLOOK.name || 'Owner') + ' · School Owner';
@@ -9978,6 +10134,8 @@ function smSend(txt){
   let who = [];
   if (k.startsWith('dm:')){ const c = smContacts().find(x => x.key === k); if (c) who = [c]; }
   else who = SM_GROUPS[k].who();
+  const miss = isChat(txt) ? [] : smMissingRoles(txt);
+  if (miss.length){ smHireNeeded(k, who, txt, miss); if (!who.length || !SM_INT.some(x => x[1].test(txt))) return; }   // the missing role is added to Hire Staff; built-in jobs still run
   if (!who.length) return toast(k.startsWith('dm:') ? 'That person is no longer on the team.' : 'Nobody is in this channel yet. Hire staff first.');
   smRespond(who, txt, k, !k.startsWith('dm:'));   // answers and acts immediately, then posts the result back to this thread
   OWN.notes.push('Staff & Board message sent to ' + (k.startsWith('dm:') ? who[0].name : SM_GROUPS[k].n) + ': ' + txt.slice(0, 70));
@@ -10082,7 +10240,7 @@ function makeStaffActor(s){
     if (!rc && s.wing && s.wing !== 'pre') A.offWing = true;
   } else {
     const D = SUP[s.type];
-    A = new Actor(s.name, look, true, D.col); A.svc = D.fac ? FD[D.fac].region : undefined; A.isCook = s.type === 'cook'; A.isNurse = s.type === 'nurse'; A.isDriver = s.type === 'driver'; A.isEscort = s.type === 'escort'; A.isGuard = s.type === 'guard'; A.isMatron = s.type === 'matron'; A.isAdmin = s.type === 'admin'; if (A.isMatron){ A.svc = 'BRD'; A.offWing = true; }
+    A = new Actor(s.name, look, true, D.col); A.svc = D.fac ? FD[D.fac].region : undefined; A.isCook = s.type === 'cook'; A.isNurse = s.type === 'nurse'; A.isDriver = s.type === 'driver'; A.isEscort = s.type === 'escort'; A.isGuard = s.type === 'guard'; A.isMatron = s.type === 'matron'; A.isAdmin = s.type === 'admin'; A.xrole = D.x ? s.type : undefined; if (A.isMatron){ A.svc = 'BRD'; A.offWing = true; }
     A.region = D.fac ? A.svc : 'OUT'; A.x = D.home[0]; A.z = D.home[1]; A.yaw = D.home[2];
   }
   A.nextThink = gameNow + 0.5; setPresent(A, false); s.actor = A;
@@ -10560,7 +10718,7 @@ function viewOps(){
   if (S.unread) tasks.push(`${S.unread} unread parent message${S.unread === 1 ? '' : 's'}`);
   const pend = `<section class="o-sec"><h3>Pending tasks <small>${tasks.length ? tasks.length + ' to look at' : 'all clear'}</small></h3>${tasks.length ? tasks.map(t => `<div class="o-req no"><i>!</i><span>${t}</span></div>`).join('') : '<div class="o-req"><i>✓</i><span>Nothing needs your attention right now.</span></div>'}
     <div class="o-btns" style="justify-content:flex-start;margin-top:8px"><button type="button" class="o-b" data-act="opsgo" data-v="adm">Admissions</button><button type="button" class="o-b" data-act="opsgo" data-v="staff">Staff</button><button type="button" class="o-b" data-act="opsgo" data-v="sup">Supplies</button></div></section>`;
-  let gate = ''; try { gate = gateSection(); } catch (e) { /* optional */ }
+  let gate = ''; try { gate = gateSection() + ordersSection(); } catch (e) { /* optional */ }
   return q + rooms + pend + gate + staff;
 }
 Object.assign(ACT, {
