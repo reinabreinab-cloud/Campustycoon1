@@ -6200,7 +6200,7 @@ function viewAdm(){
     const aw = a.wing || 'pre', W = WINGS[aw], afee = feeOf(aw), poor = afee * (1 - (a.burs || 0)) > a.maxFee, wfull = kidsIn(aw).length >= capacityOf(aw);
     const tn = termNow(), up = tn.active ? ' · pays ' + money(termFeeOf(aw)) + ' upfront for the term' : ' · billed at term start';
     const why = wfull ? '<span class="o-warn">' + (teachersIn(aw).length ? W.name + ' is full. Hire another teacher for it to admit more.' : 'Hire a ' + W.name + ' teacher first (Staff tab).') + '</span>' : poor ? `<span class="o-warn">${money(termFeeOf(aw))} per term is more than this family can afford. Lower the fee or offer a bursary to admit.</span>` : '<span class="o-ok">Ready to enrol' + up + '</span>';
-    return `<div class="o-item"><div class="o-main"><b>${a.child}, age ${a.age}</b><span>${W.name} · ${a.parent} · ${a.note}</span><div class="o-chips">${tierChip(tierOf(a))}${socSrcChip(a)}${promoChip(a)}${examChip(a)}${a.burs ? `<span class="o-chip">🎓 Bursary <b>${Math.round(a.burs * 100)}% off</b></span>` : ''}</div>${examLine(a)}<span>Will pay up to ${money(a.maxFee * FEE_WKS)} per term · waitlist ${a.wait} day${a.wait === 1 ? '' : 's'}</span>${why}</div>
+    return `<div class="o-item"><div class="o-main"><b>${a.child}, age ${a.age}</b><span>${W.name} · ${a.parent} · ${a.note}</span><div class="o-chips">${tierChip(tierOf(a))}${socSrcChip(a)}${promoChip(a)}${a.waitlisted ? '<span class="o-chip" title="' + (a.waitReason || '') + '">⏳ <b>Waitlisted</b></span>' : ''}${examChip(a)}${a.burs ? `<span class="o-chip">🎓 Bursary <b>${Math.round(a.burs * 100)}% off</b></span>` : ''}</div>${examLine(a)}<span>Will pay up to ${money(a.maxFee * FEE_WKS)} per term · waitlist ${a.wait} day${a.wait === 1 ? '' : 's'}</span>${why}</div>
       <div class="o-btns">${bursBtns(a)}<button type="button" class="o-b g" data-act="approve" data-v="${a.id}" ${wfull || poor ? 'disabled' : ''}>Approve</button><button type="button" class="o-b r" data-act="decline" data-v="${a.id}">Decline</button></div></div>`;
   }).join('') || (intakeOpen() ? '<p class="o-empty">No applicants waiting. New families arrive each day, and more when your reputation is high.' + (preIntakeOn(clockDate()) ? '' : ' Primary applications are open all year; Preschool reopens in ' + nextIntake() + '.') + '</p>' : '<p class="o-empty">Admissions are closed. Preschool places are only offered in September and January. Next intake: ' + nextIntake() + '.</p>');
   return `<section class="o-sec"><h3>Termly School Fees <small>Cuota Trimestral · Area average ${money(MARKET_FEE * FEE_WKS)}/term · you set the fee</small></h3>
@@ -10016,7 +10016,7 @@ function smPlan(txt){
   const T = (re) => re.test(txt);
   const kind = T(/disciplin|detention|punish|scold|demerit|misbehav|telling.?off|\bwarn/i) ? 'discipline' : T(/reward|praise|prize|merit|\bstar\b|well done|commend|congratulat/i) ? 'reward'
     : T(/litter|rubbish|\bclean|sweep|tidy|mess|dirty|wipe|mop|pick up/i) ? 'clean' : T(/fix|repair|broken|mend|replace/i) ? 'fix' : T(/announce|notice|inform parents|tell (the )?parents|letter/i) ? 'announce' : 'task';
-  const V = { discipline:['⚖️', 'disciplining'], reward:['⭐', 'rewarding'], clean:['🧹', 'cleaning'], fix:['🔧', 'fixing'], announce:['📢', 'announcing'], task:['📋', 'working on it'] }[kind];
+  const V = { discipline:['⚖️', 'disciplining'], reward:['⭐', 'rewarding'], clean:['🧹', 'cleaning'], fix:['🔧', 'fixing'], announce:['📢', 'announcing'], task:['📋', 'noting it'] }[kind];
   return { kid, room, pl, kind, icon:V[0], word:V[1] };
 }
 function smDest(plan){
@@ -10051,7 +10051,7 @@ function smEffect(plan, p, dest, txt){
     try { pmPush({ from:'School Office · Owner\'s notice', when:'group', mood:'good', text:'Notice from the Owner: ' + String(txt).trim().slice(0, 140), time:fmtTime(clockMin()) }); pmBadge(true); } catch (e) { /* optional */ }
     return 'Notice delivered and posted to the parents\' mailbox.';
   }
-  return 'Done at ' + where + ' and logged in the Owner\'s Orders record (Ops tab).';
+  return 'Logged in the Owner\'s Orders record (Ops tab). This is a general instruction with no direct effect on the simulation, so nothing else changed.';
 }
 function smCustom(p, txt, k, silent, ord){
   const what = String(txt).trim().replace(/^(please|kindly|could you|can you|i want you to|i need you to|go and|you should|you must)\s+/i, '').replace(/[.!?\s]+$/, '').slice(0, 90), low = what.charAt(0).toLowerCase() + what.slice(1);
@@ -10071,7 +10071,7 @@ function smCustom(p, txt, k, silent, ord){
     smTag(A, plan.icon, dest ? 'on my way…' : plan.word + '…');
     if (A.arriveCb){ const cb = A.arriveCb; A.arriveCb = () => { cb(); run(); }; } else run();
     setTimeout(run, 120000);   // safety: if a bell interrupts the walk, the job is still carried out
-    return { ack:'Understood. ' + (dest ? 'Walking over to ' + dest.name + ' now to ' : 'Doing it right here: ') + low + '.' };
+    return { ack: plan.kind === 'task' && !dest && !plan.kid && !plan.room ? 'Noted. I cannot change anything in the school for that one, so I have only logged it in the Owner\'s Orders: ' + low + '.' : 'Understood. ' + (dest ? 'Walking over to ' + dest.name + ' now to ' : 'Doing it right here: ') + low + '.' };
   }
   o.status = 'queued';
   return { ack:'Understood. I am not on site right now, so I will do this as soon as I am in: ' + low + '.' };
@@ -10107,20 +10107,152 @@ function smRespond(who, txt, k, group){
   if (group && ints.includes('classwork')) who.filter(p => p.type === 'teacher' && !resp.includes(p)).forEach(p => { try { const r = smDoClasswork(p); if (r) { silent.push(p.name); acted++; } } catch (e) { /* optional */ } });
   resp.forEach(p => {
     const myI = ints.find(i => smCan(i, p));
-    if (!myI){ if (isChat(txt)) say(p, smAnswer(p, txt)); else { say(p, smCustom(p, txt, k).ack); acted++; } return; }
+    if (!myI){ if (isChat(txt)) say(p, smAnswer(p, txt)); else if (ints.length) acted += smHandOff(p, ints, txt, k, isDm, who); else { say(p, smCustom(p, txt, k).ack); acted++; } return; }
     say(p, SM_ACK[myI]); try { smVisual(p, myI); } catch (e) { /* cosmetic */ }
     let res; const gKey = SM_GLOBAL[myI] && !(myI === 'board' && !/adjourn|convene|meeting|boardroom|sit\b|sitting|call/i.test(txt) || myI === 'board' && /report|review|results|budget/i.test(txt)) ? myI : null;   // Board reports are given by each officer; convening is done once
     if (gKey && ctx[gKey]) res = 'Agreed with the above. Nothing more needed from me.';
     else { try { res = SM_DO[myI](p, txt); } catch (e) { console.warn('staff action', e); res = 'I could not complete that just now. Please try again in a moment.'; } if (gKey) ctx[gKey] = true; if (res) acted++; }
     say(p, res || smCustom(p, txt, k).ack);
   });
-  if (group && !isChat(txt)){ const rest = who.filter(p => !resp.includes(p) && !ints.some(i => smCan(i, p))); rest.forEach(p => { try { smCustom(p, txt, k, true); acted++; } catch (e) { /* optional */ } });
+  if (group && !isChat(txt) && !ints.length){ const rest = who.filter(p => !resp.includes(p) && !ints.some(i => smCan(i, p))); rest.forEach(p => { try { smCustom(p, txt, k, true); acted++; } catch (e) { /* optional */ } });
     if (rest.length) smPush(k, { from:'✔ Action report', role:'School system', text:rest.length + ' more ' + (rest.length === 1 ? 'person is' : 'people are') + ' also carrying out your order (' + rest.slice(0, 6).map(p => p.name).join(', ') + (rest.length > 6 ? ' and ' + (rest.length - 6) + ' more' : '') + ').' }); }
   if (silent.length) smPush(k, { from:'✔ Action report', role:'School system', text:silent.length + ' more teacher' + (silent.length === 1 ? '' : 's') + ' (' + silent.join(', ') + ') also marked their classwork and submitted logs to your laptop.' });
   if (acted) OWN.notes.push('Owner instruction carried out via Staff & Board chat (' + ints.join(', ') + ').');
   return acted;
 }
 
+/* ======================================================================
+   REAL ACTIONS FROM STAFF & BOARD CHAT
+   Admit / decline applicants, change fees, launch promotions and hire teachers: each order runs the same game
+   function as the matching button on the Owner's laptop, then verifies the state really changed and reports it.
+   ====================================================================== */
+function smQuiet(fn){ const _t = toast, msgs = []; toast = m => { msgs.push(String(m)); }; try { fn(); } finally { toast = _t; } return msgs; }
+const SM_NUM = { one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9, ten:10, twelve:12, fifteen:15, twenty:20 };
+function admSelect(txt){
+  const L = String(txt).toLowerCase();
+  let list = OWN.applicants.slice();
+  const named = list.filter(a => { const f = a.child.split(' ')[0].toLowerCase(); return L.includes(a.child.toLowerCase()) || new RegExp('\\b' + smEsc(f) + '\\b').test(L); });
+  if (named.length) return named;
+  const gm = L.match(/year\s*(\d+)/), ord = /reception|\bkg\s?1\b/.test(L) ? 0 : gm ? +gm[1] : null;
+  if (ord != null) list = list.filter(a => gradeFor(a.wing || 'pre', a.age != null ? a.age : admAges(a.wing || 'pre')[0]).ord === ord);
+  const st = /\baura\b/.test(L) ? 'aura' : /\bvibe\b/.test(L) ? 'vibe' : /glow/.test(L) ? 'glow' : null;
+  if (st) list = list.filter(a => streamFor(examOf(a).pct) === st);
+  list.sort((a, b) => examOf(b).pct - examOf(a).pct);          // best entrance scores first
+  const nm = L.replace(/year\s*\d+/g, '').match(/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty)\b/);
+  if (nm && !/\ball\b|everyone|every\b/.test(L)){ const n = SM_NUM[nm[1]] || +nm[1]; if (n > 0) list = list.slice(0, n); }
+  return list;
+}
+const admClassOf = a => { const w = a.wing || 'pre', g = gradeFor(w, a.age != null ? a.age : admAges(w)[0]), st = streamFor(examOf(a).pct); return { w, g, st, key:g.ord + '|' + st, label:g.n + ' ' + streamBy(st).n }; };
+function admTry(a){
+  const C = admClassOf(a), msgs = smQuiet(() => ACT.approve(a.id)), ok = OWN.kids.includes(a.child) && !OWN.applicants.includes(a);
+  if (ok){
+    const pp = pupilOf(a.child); pp.status = 'Enrolled'; pp.enrolledOn = dateKey();
+    (OWN.admLog = OWN.admLog || []).push({ child:a.child, cls:roomLabel(roomKeyOf(a.child)), date:dateKey(), status:'Enrolled' }); if (OWN.admLog.length > 200) OWN.admLog.shift();
+    return { ok:true, a, cls:roomLabel(roomKeyOf(a.child)) };
+  }
+  const why = msgs[msgs.length - 1] || 'the admission could not be completed';
+  const cap = /full|hire|teacher|places|room for/i.test(why) && !/afford/i.test(why);
+  return { ok:false, a, C, why, cap, poor:/afford/i.test(why), closed:/closed/i.test(why) };
+}
+function smDoAdmit(p, txt){
+  if (!OWN.applicants.length) return 'There are no applicants waiting right now, so nobody was enrolled. New families arrive through the day and at day end.';
+  const sel = admSelect(txt);
+  if (!sel.length) return 'None of the ' + OWN.applicants.length + ' waiting applicants match that (' + OWN.applicants.slice(0, 4).map(a => a.child + ' ' + admClassOf(a).label).join(', ') + (OWN.applicants.length > 4 ? '…' : '') + '). Nobody was enrolled.';
+  const before = OWN.kids.length, res = sel.map(admTry);
+  const okR = res.filter(r => r.ok), wl = res.filter(r => !r.ok && r.cap), poor = res.filter(r => !r.ok && r.poor), other = res.filter(r => !r.ok && !r.cap && !r.poor);
+  wl.forEach(r => { const a = r.a; if (!a.waitlisted){ a.waitlisted = true; a.wait = Math.max(a.wait, 3) + 2; } a.waitReason = r.why; });   // waitlisted families are kept on the list a little longer
+  try { assignPupils(); } catch (e) { /* optional */ }
+  const by = {}; okR.forEach(r => { (by[r.cls] = by[r.cls] || []).push(r.a.child); });
+  const rosterN = lbl => OWN.kids.filter(n => roomLabel(roomKeyOf(n)) === lbl).length;
+  const joined = Object.keys(by).map(lbl => lbl + ' (' + by[lbl].join(', ') + '; now ' + rosterN(lbl) + '/' + ROOM_CAP + ')').join(', ');
+  const short = w => /full/i.test(w) ? 'class is full (' + ROOM_CAP + '/' + ROOM_CAP + ')' : /afford/i.test(w) ? 'fee too high for the family' : /teacher/i.test(w) ? 'needs a class teacher' : 'no free places';
+  const parts = [okR.length + ' of ' + sel.length + ' applicant' + (sel.length === 1 ? '' : 's') + ' accepted and now Enrolled'];
+  if (okR.length) parts.push('Joined: ' + joined);
+  if (wl.length){ const g = {}; wl.forEach(r => { const k = r.C.label + ' (' + short(r.why) + ')'; (g[k] = g[k] || []).push(r.a.child); }); parts.push(wl.length + ' waitlisted because of capacity: ' + Object.keys(g).map(k => k + ': ' + g[k].join(', ')).join('; ')); }
+  if (poor.length) parts.push(poor.length + ' still pending, the family cannot afford the fee (lower the fee or offer a bursary): ' + poor.map(r => r.a.child).join(', '));
+  if (other.length) parts.push(other.length + ' not admitted: ' + other.map(r => r.a.child + ' (' + r.why.replace(/\.$/, '') + ')').join('; '));
+  if (wl.some(r => /teacher|places/i.test(r.why) && !/full/i.test(r.why))) parts.push('Tell me to "hire a teacher" to open more classrooms');
+  parts.push('Enrolment is now ' + OWN.kids.length + ' of ' + capacity() + ' places' + (okR.length ? ' (+' + (OWN.kids.length - before) + ')' : ''));
+  try { renderOwner(); } catch (e) { /* optional */ }
+  return parts.join('. ') + '.';
+}
+function smDoDecline(p, txt){
+  if (!OWN.applicants.length) return 'There are no applicants waiting, so there was nothing to decline.';
+  const sel = admSelect(txt); if (!sel.length) return 'None of the waiting applicants match that, so nobody was declined.';
+  sel.forEach(a => ACT.decline(a.id)); try { renderOwner(); } catch (e) { /* optional */ }
+  return 'Declined ' + sel.length + ' application' + (sel.length === 1 ? '' : 's') + ' (' + sel.map(a => a.child).join(', ') + '). ' + OWN.applicants.length + ' still waiting.';
+}
+function smDoFee(p, txt){
+  const L = txt.toLowerCase(), w = /upper primary|jhs|junior|upper\b/.test(L) ? 'up' : /primary/.test(L) ? 'lp' : 'pre';
+  if (!wingOpen(w)) return WINGS[w].name + ' is not open yet, so it has no fee to change.';
+  const cur = w === 'pre' ? OWN.termFee : termFeeOf(w), pc = L.match(/(\d+(?:\.\d+)?)\s*%/), nm = L.replace(/,/g, '').match(/(\d{3,6})/), n = nm ? +nm[1] : null;
+  const dir = /lower|reduce|cut|drop|decrease|discount|cheaper/.test(L) ? -1 : 1;
+  let target = /\b(to|at)\b\s*[₵¢$]?\s*\d{3,}/.test(L) && n ? n : pc ? cur * (1 + dir * (+pc[1]) / 100) : n && /by|another|more|less/.test(L) ? cur + dir * n : n ? n : cur + dir * 100;
+  target = Math.max(500, Math.round(target / 50) * 50);
+  if (target === cur) return 'The ' + WINGS[w].name + ' fee is already ' + money(cur) + ' per term, so nothing changed.';
+  smQuiet(() => { if (w === 'pre') ACT.fee(target - cur); else ACT.wfee(w + ':' + (target - cur)); });
+  const now = w === 'pre' ? OWN.termFee : termFeeOf(w), mk = MARKET_FEE * FEE_WKS;
+  try { renderOwner(); } catch (e) { /* optional */ }
+  return now === cur ? 'I could not change the fee.' : WINGS[w].name + ' termly fee changed from ' + money(cur) + ' to ' + money(now) + ' (area average ' + money(mk) + '). ' + (now > mk + 60 * FEE_WKS ? 'That is well above the area average: fewer families will apply.' : now < mk - 40 * FEE_WKS ? 'That is below market: more families will apply but income per child falls.' : 'That is close to the area average.') + ' New invoices use the new fee.';
+}
+function smDoPromo(p, txt){
+  const L = txt.toLowerCase(), id = /banner|open house/.test(L) ? 'banner' : /referral/.test(L) ? 'referral' : 'ads', P = PROMOS[id];
+  if (OWN.promo.active[id]) return P.n + ' is already running (' + OWN.promo.active[id].left + ' day' + (OWN.promo.active[id].left === 1 ? '' : 's') + ' left, ' + OWN.promo.active[id].bought + ' Application Forms bought so far).';
+  const cash = OWN.cash, msgs = smQuiet(() => ACT.promolaunch(id));
+  if (!OWN.promo.active[id]) return 'Could not launch ' + P.n + ': ' + (msgs[msgs.length - 1] || 'not enough cash.');
+  return 'Launched ' + P.n + ' for ' + P.days + ' days. ' + OWN.promo.active[id].bought + ' famil' + (OWN.promo.active[id].bought === 1 ? 'y' : 'ies') + ' bought Application Forms straight away. Cash ' + money(cash) + ' → ' + money(OWN.cash) + '.';
+}
+function smDoHireTeacher(p, txt){
+  const nm = txt.toLowerCase().match(/\b(\d+|one|two|three|four|five)\b/), want = nm ? (SM_NUM[nm[1]] || +nm[1]) : 1, hired = [];
+  for (let i = 0; i < Math.min(want, 5); i++){
+    const need = w => { const rooms = new Set(OWN.kids.filter(n => wingOf(n) === w).map(roomKeyOf)); OWN.applicants.filter(a => (a.wing || 'pre') === w).forEach(a => rooms.add(admClassOf(a).key)); return rooms.size - teachersIn(w).length; };
+    const ws = openWings().filter(w => teachersIn(w).length < WINGS[w].maxT).sort((a, b) => need(b) - need(a));
+    if (!ws.length){ if (!hired.length) return 'Every open wing already has its full set of class teachers, so nobody was hired.'; break; }
+    const w = ws[0]; try { topUpTeachers(); } catch (e) { /* optional */ }
+    const cs = OWN.candidates.filter(c => c.type === 'teacher').sort((a, b) => b.skill - a.skill), fee = c => Math.round(Math.round(c.ask * WINGS[w].pay / 5) * 5 / 2);
+    const c = cs.find(x => fee(x) <= OWN.cash * 0.5) || cs.slice().sort((a, b) => a.ask - b.ask)[0];
+    if (!c) return hired.length ? 'Hired ' + hired.join(', ') + '. No more candidates available.' : 'There are no teacher candidates right now.';
+    const n0 = OWN.staff.length, msgs = smQuiet(() => ACT.hire(c.id + '|' + w));
+    if (OWN.staff.length === n0) return (hired.length ? 'Hired ' + hired.join(', ') + '. ' : '') + 'Could not hire ' + c.short + ': ' + (msgs[msgs.length - 1] || 'not enough cash for the sign-on fee.');
+    hired.push(c.short + ' (' + c.skill + '★, ' + WINGS[w].name + ', ' + money(OWN.staff[OWN.staff.length - 1].salary) + '/week)');
+  }
+  try { assignPupils(); renderOwner(); } catch (e) { /* optional */ }
+  return 'Hired ' + hired.join(', ') + '. ' + teachers().length + ' teacher' + (teachers().length === 1 ? '' : 's') + ' on staff, so ' + capacity() + ' places are now open for enrolment.';
+}
+Object.assign(SM_DO, { admit:smDoAdmit, decline:smDoDecline, fee:smDoFee, promo:smDoPromo, hirt:smDoHireTeacher });
+Object.assign(SM_ACK, { admit:'On it. Going through the applicants and enrolling those who qualify now.', decline:'On it. Declining those applications now.', fee:'On it. Updating the fee now.', promo:'On it. Launching the campaign now.', hirt:'On it. Hiring a class teacher now.' });
+Object.assign(SM_WHO, { admit:'Administrators, Reception or the Academic Director', decline:'Administrators, Reception or the Academic Director', fee:'Administrators, Reception or the Finance Director', promo:'Administrators, Reception or the Finance Director', hirt:'Administrators, Reception or the Academic Director' });
+Object.assign(SM_GLOBAL, { admit:1, decline:1, fee:1, promo:1, hirt:1 });
+{
+  const APP_W = /applicants?|applications?|pupils?|children|child|kids?|famil|waiting|everyone|them\b|\ball\b|reception|year\s*\d|aura\b|vibe\b|glow|places?/i;
+  const hasName = t => OWN.applicants.some(a => t.toLowerCase().includes(a.child.split(' ')[0].toLowerCase()));
+  SM_INT.unshift(
+    ['admit',   { test:t => /\b(accept|admit|approve|enrol+|enroll|take in|let in|offer (them )?(a )?places?)\b/i.test(t) && (APP_W.test(t) || hasName(t)) && !/proposal|budget|motion|expense|salary|exam results?|report/i.test(t) }],
+    ['decline', { test:t => /\b(decline|reject|turn away|turn down|refuse)\b/i.test(t) && (/applicants?|applications?|famil|waiting/i.test(t) || hasName(t)) }],
+    ['hirt',    { test:t => /\b(hire|recruit|employ|appoint)\b/i.test(t) && /\bteachers?\b/i.test(t) }],
+    ['fee',     { test:t => /\b(set|raise|lower|increase|reduce|cut|change|drop|put|make|decrease|update)\b/i.test(t) && /\b(school |termly |term |tuition )?fees?\b/i.test(t) && !/fee collection|feeding|reconcil|collect/i.test(t) }],
+    ['promo',   { test:t => /\b(launch|run|start|boost|begin|put up|do)\b/i.test(t) && /\b(ads?|adverts?|advertising|banners?|referrals?|promos?|promotions?|campaign)\b/i.test(t) }],
+  );
+  const _can = smCan;
+  smCan = function(id, p){
+    if (id === 'admit' || id === 'decline' || id === 'hirt') return p.board ? /Academic/.test(p.role) : (p.type === 'admin' || p.type === 'reception');
+    if (id === 'fee' || id === 'promo') return p.board ? /Finance/.test(p.role) : (p.type === 'admin' || p.type === 'reception');
+    return _can(id, p);
+  };
+}
+/* a recognised order given to someone who cannot do it goes to a colleague who can, or is refused honestly: never a fake "on it" */
+function smHandOff(p, ints, txt, k, isDm, who){
+  const i = ints[0], say = (q, text) => smPush(k, { from:q.name, role:q.role, text });
+  if (!isDm && who.some(q => q !== p && smCan(i, q))){ say(p, 'That one is for the ' + SM_WHO[i] + ' in this channel. They are dealing with it.'); return 0; }
+  const d = smContacts().find(q => q !== p && smCan(i, q));
+  if (!d){ say(p, 'That is not something I can do, and nobody on the team can right now. It needs ' + SM_WHO[i] + '. Hire one in the Staff tab.'); return 0; }
+  say(p, 'That is not my job, so I have passed it to ' + d.name + ' (' + d.role + ') and they are doing it now.');
+  let res; try { res = SM_DO[i](d, txt); } catch (e) { console.warn('hand-off', e); res = 'I could not complete that just now. Please try again in a moment.'; }
+  if (res) say(d, res);
+  return res ? 1 : 0;
+}
+
+window.__sm = { smSend, smContacts, smCurKey, SMS, smPush };
 function smMissingRoles(txt){
   const hit = Object.keys(SUP).filter(t => SUP[t].kw && supCount(t) === 0 && SUP[t].kw.test(txt));
   /* generic fix / repair words belong to the specialist when one is named: "fix the wifi" calls for ICT, not Maintenance */
