@@ -10051,7 +10051,7 @@ function smEffect(plan, p, dest, txt){
     try { pmPush({ from:'School Office · Owner\'s notice', when:'group', mood:'good', text:'Notice from the Owner: ' + String(txt).trim().slice(0, 140), time:fmtTime(clockMin()) }); pmBadge(true); } catch (e) { /* optional */ }
     return 'Notice delivered and posted to the parents\' mailbox.';
   }
-  return 'Done: carried out as ordered' + (dest ? ' at ' + where : '') + ' and recorded in the Owner\'s Orders (Ops tab).';
+  return 'Carried out as ordered' + (dest ? ' at ' + where : '') + ' and recorded in the Owner\'s Orders (Ops tab). This order did not match a game setting I can change (school schedule, class timetable, events, pupils\' classes, fees, hiring, building), so only the visit and the record happened. Try wording it like "start the school day at 07:30", "put Science in period 3 for Upper Primary" or "move Ama to Vibe".';
 }
 function smCustom(p, txt, k, silent, ord){
   const what = String(txt).trim().replace(/^(please|kindly|could you|can you|i want you to|i need you to|go and|you should|you must)\s+/i, '').replace(/[.!?\s]+$/, '').slice(0, 90), low = what.charAt(0).toLowerCase() + what.slice(1);
@@ -10344,6 +10344,230 @@ SM_INT.unshift(
 );
 // these run after admit/decline/hire/fee/promo in priority
 { const keep = ['admit', 'decline', 'hirt', 'fee', 'promo']; const front = SM_INT.filter(x => keep.includes(x[0])), rest = SM_INT.filter(x => !keep.includes(x[0])); SM_INT.length = 0; front.concat(rest).forEach(x => SM_INT.push(x)); }
+/* ======================================================================
+   OWNER ORDERS FOR THE SCHOOL ITSELF: SCHEDULE, TIMETABLE, EVENTS & PUPILS
+   Whatever the Owner types to a member of staff or the Board about the school day, the class timetables,
+   Open Days / events or pupils' classes is run through the SAME game functions as the matching buttons on the
+   Owner's laptop (ACT.spre / sdur / spub, DEPT, ACT.ttnew, ACT.opendayset, pupil stream and roll). Each order then
+   checks that the game state really changed and reports exactly what changed (or exactly why it could not).
+   ====================================================================== */
+{
+  const MONTHS = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
+  const M3 = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'], WKD = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const lessonN = () => { try { return lessonSlotsOf().length; } catch (e) { return 6; } };
+  const slotName = x => (ACT_BY[x.a] || {}).n || x.a;
+
+  /* ---------- reading dates, times and numbers out of free text ---------- */
+  function smDate(txt){
+    const L = String(txt).toLowerCase(), now = clockDate(); let m, d = null, mo = null;
+    m = L.match(/\b(\d{4})-(\d{2})-(\d{2})\b/); if (m) return keyOf(noon(+m[1], +m[2] - 1, +m[3]));
+    m = L.match(new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(' + MONTHS + ')\\b'));
+    if (m){ d = +m[1]; mo = M3.indexOf(m[2].slice(0, 3)); }
+    else { m = L.match(new RegExp('\\b(' + MONTHS + ')\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b')); if (m){ mo = M3.indexOf(m[1].slice(0, 3)); d = +m[2]; } }
+    if (d != null && d >= 1 && d <= 31){ let c = noon(now.getFullYear(), mo, d); if (keyOf(c) <= dateKey()) c = noon(now.getFullYear() + 1, mo, d); return keyOf(c); }
+    if (/\btomorrow\b/.test(L)) return tomorrowKey();
+    m = L.match(/\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/);
+    if (m){ const want = WKD.indexOf(m[1]), base = noon(now.getFullYear(), now.getMonth(), now.getDate()); for (let i = 1; i <= 14; i++){ const x = addDays(base, i); if (x.getDay() === want) return keyOf(x); } }
+    return null;
+  }
+  const TN = '(\\d{1,2})(?:[:.](\\d{2}))?(?!\\d)\\s*(am|pm)?(?!\\s*(?:min|mins|minutes|hours?|hrs?)\\b)';
+  function smClock(h, mi, ap, end){ h = +h; mi = +(mi || 0); if (ap){ ap = ap.toLowerCase(); if (ap === 'pm' && h < 12) h += 12; if (ap === 'am' && h === 12) h = 0; } else if (end && h < 8) h += 12; return h * 60 + mi; }
+  const T_START = new RegExp('\\b(?:start(?:s|ing)?|begin(?:s|ning)?|open(?:s|ing)?|gates?\\s+open)\\b[^\\d]{0,24}?' + TN, 'i');
+  const T_END = new RegExp('\\b(?:end(?:s|ing)?|finish(?:es|ing)?|clos(?:e|es|ing)|dismiss(?:al)?|home\\s+time)\\b[^\\d]{0,24}?' + TN, 'i');
+  const SLOT_KW = [['break', '(?<!lunch\\s)(?:morning\\s+)?break'], ['lunch', 'lunch'], ['assembly', 'assembly'], ['homeroom', 'home-?room'], ['period', '(?:academic\\s+)?(?:periods?|lessons?)'], ['dropoff', '(?:drop-?off|arrivals?)'], ['pickup', '(?:pick-?up|dismissal)']];
+  const slotMin = (L, kw) => { const a = L.match(new RegExp('\\b' + kw + '\\b[^\\d]{0,30}?(\\d{1,3})\\s*(?:min|mins|minutes)\\b', 'i')) || L.match(new RegExp('(\\d{1,3})\\s*(?:min|mins|minutes)(?:\\s+(?:long|each|per))?\\s*(?:for\\s+|of\\s+)?(?:the\\s+|a\\s+|every\\s+|each\\s+)?' + kw + '\\b', 'i')); return a ? +a[1] : null; };
+  const dayLine = d => fmtTime(d.start) + ' to ' + fmtTime(schedEnd(d)) + ' (' + (Math.round((schedEnd(d) - d.start) / 6) / 10) + ' hours)';
+
+  /* ---------- SCHEDULE (the school day: start/finish, periods, break, lunch, assembly, presets) ---------- */
+  function smSchedCore(txt){
+    const L = String(txt).toLowerCase(), snap = cloneD(SCHED.draft), notes = [], fail = []; let acted = false;
+    const D = () => SCHED.draft;
+    const pm = /\b(schedule|preset|timetable|plan|routine|school day|hours|day)\b/.test(L) && L.match(/\b(classic|half[- ]?day|full[- ]?day|default|standard|original)\b/);
+    if (pm){ const k = /classic/.test(pm[1]) ? 'classic' : /half/.test(pm[1]) ? 'half' : /full/.test(pm[1]) ? 'full' : 'default'; smQuiet(() => ACT.spre(k)); notes.push('loaded the ' + k + ' preset'); acted = true; }
+    const durHit = {};
+    SLOT_KW.forEach(([id, kw]) => { const n = slotMin(L, kw); if (n != null) durHit[id] = n; });
+    if (/\badd\b[^.]{0,24}\b(?:period|lesson)s?\b/.test(L)){ const n0 = D().slots.length; smQuiet(() => ACT.sadd()); if (D().slots.length > n0){ const nw = D().slots[D().slots.length - 2]; if (durHit.period != null){ nw.dur = clampN(durHit.period, 15, 180); delete durHit.period; } notes.push('added one academic period of ' + nw.dur + ' minutes'); acted = true; } else fail.push('could not add another period (the day cannot be longer than 11 hours)'); }
+    const rm = L.match(/\b(?:remove|delete|drop|cut out|get rid of|scrap)\b[^.]{0,24}?\b(period|lesson|break|assembly|homeroom|home-room|lunch)s?\b/);
+    if (rm){
+      const id = /period|lesson/.test(rm[1]) ? 'period' : rm[1].replace('-', ''); 
+      if (durHit[id] == null){ const sl = D().slots; let i = -1; sl.forEach((x, j) => { if (x.a === id && j > 0 && j < sl.length - 1) i = j; }); if (i < 0) fail.push('there is no ' + id + ' in the schedule I can remove'); else { const n0 = sl.length; smQuiet(() => ACT.sdel(i)); if (D().slots.length < n0){ notes.push('removed one ' + id); acted = true; } else fail.push('could not remove the ' + id + ' (a school day needs at least one activity between drop-off and pick-up)'); } }
+    }
+    Object.keys(durHit).forEach(id => {
+      const sl = D().slots, idx = sl.map((x, j) => x.a === id ? j : -1).filter(j => j >= 0);
+      if (!idx.length){ fail.push('there is no ' + id + ' slot in the current schedule'); return; }
+      idx.forEach(j => { const hi = (j === 0 || j === sl.length - 1) ? 90 : 180, v = clampN(durHit[id], 15, hi); if (v !== durHit[id]) fail.push(id + ' limited to ' + v + ' minutes (allowed 15 to ' + hi + ')'); sl[j].dur = v; });
+      notes.push(id + ' now ' + sl[idx[0]].dur + ' minutes' + (idx.length > 1 ? ' (all ' + idx.length + ' slots)' : '')); acted = true;
+    });
+    const ms = L.match(T_START), me = L.match(T_END);
+    if (ms){ const t = smClock(ms[1], ms[2], ms[3], false), v = clampN(t, 330, 570); if (v !== t) fail.push('start moved to ' + fmtTime(v) + ' (the gate can only open between 05:30 and 09:30)'); D().start = v; notes.push('school day starts at ' + fmtTime(v)); acted = true; }
+    if (me){
+      const target = smClock(me[1], me[2], me[3], true); let delta = target - schedEnd(D()); const P = D().slots.filter(x => x.a === 'period');
+      if (!P.length) fail.push('no academic periods to stretch or shorten to reach ' + fmtTime(target));
+      else {
+        const step = delta > 0 ? 5 : -5; let guard = 0;
+        while (delta !== 0 && Math.abs(delta) >= 5 && guard++ < 3000){ let moved = false; for (const x of P){ if (Math.abs(delta) < 5) break; const nd = x.dur + step; if (nd >= 15 && nd <= 180){ x.dur = nd; delta -= step; moved = true; } } if (!moved) break; }
+        if (schedEnd(D()) === target){ notes.push('day finishes at ' + fmtTime(target) + ' (academic periods adjusted)'); acted = true; }
+        else { notes.push('day finishes at ' + fmtTime(schedEnd(D())) + ' (closest possible to ' + fmtTime(target) + ')'); acted = true; fail.push('could not reach exactly ' + fmtTime(target) + ' with periods of 15 to 180 minutes'); }
+      }
+    }
+    if (!acted){
+      const A = SCHED.active, sl = slotsFrom(A);
+      return { changed:false, acted:false, msg:'No schedule change found in that order, so nothing was changed. Running now: ' + dayLine(A) + ': ' + sl.map(s => fmtTime(s.from) + ' ' + s.name).join(' · ') + '.' + (SCHED.pending ? ' Saved for ' + (SCHED.pendingKey === dateKey() ? 'today' : labelOf(SCHED.pendingKey)) + ': ' + dayLine(SCHED.pending) + '.' : '') + ' Tell me what to change, for example "start at 07:30", "make lunch 45 minutes", "add a period", "finish at 15:30" or "use the half-day schedule".' };
+    }
+    const len = schedEnd(D()) - D().start;
+    if (len > 660 || len < 180){ SCHED.draft = snap; return { changed:false, acted:true, msg:'Not changed: that would make the school day ' + (len > 660 ? 'longer than 11 hours' : 'shorter than 3 hours') + ' (' + Math.round(len / 6) / 10 + ' hours). The schedule stays as it was.' }; }
+    const msgs = smQuiet(() => ACT.spub()), saved = SCHED.pending && JSON.stringify(SCHED.pending) === JSON.stringify(SCHED.draft), warn = schedStats(D()).warn;
+    if (!saved) return { changed:false, acted:true, msg:(msgs[msgs.length - 1] || 'The schedule already matched that.') + ' Nothing was changed.' };
+    return { changed:true, acted:true, msg:'Schedule updated and published: ' + notes.join('; ') + '. New day: ' + dayLine(SCHED.pending) + '. It starts ' + (SCHED.pendingKey === dateKey() ? 'today' : labelOf(SCHED.pendingKey)) + ' and parents have been told.' + (fail.length ? ' Note: ' + fail.join('; ') + '.' : '') + (warn.length ? ' Warning: ' + warn.slice(0, 2).join(' ') : '') };
+  }
+  function smDoSchedule(p, txt){ const r = smSchedCore(txt); try { renderOwner(); } catch (e) { /* optional */ } return r.msg; }
+
+  /* ---------- TIMETABLE (subjects per period for each department, and each class's own weekly timetable) ---------- */
+  const SUBJ = [['Science Lab', /science lab|\blab\b/], ['Science', /\bscience\b/], ['Mathematics', /\bmath(?:s|ematics)?\b/], ['English Language', /\benglish\b/], ['Reading & Phonics', /\breading\b/], ['Handwriting & Writing', /handwriting/], ['Written Classwork', /written classwork|classwork/], ['Spanish / Español', /\bspanish\b|español/], ['Computing Lab', /computing|\bict\b|computer/], ['History & Geography', /history|geography/], ['Design & Technology', /design (?:&|and) tech|\bd&t\b|technology/], ['Social Studies', /social studies/], ['Creative Arts', /creative arts|\barts?\b/], ['Physical Education', /\bp\.?e\.?\b|physical education|\bsports?\b/], ['Religious & Moral Education', /\brme\b|religious|moral education/], ['Music & Drama', /music|drama/], ['ROT', /rotating|rotation|\brot\b/]];
+  const PREMAP = [['free', /free play/], ['play', /play ?ground|outdoor|\bplay\b/], ['phonics', /phonics|letters?/], ['numbers', /numbers?|counting/], ['spanish', /spanish|español/], ['arts', /\barts?\b|crafts?/], ['nap', /\bnap\b|quiet time|\brest\b/], ['circle', /circle/]];
+  const ORD = { first:1, second:2, third:3, fourth:4, fifth:5, sixth:6, seventh:7, eighth:8 };
+  const DEPT_NAME = { pre:'Preschool', lp:'Lower Primary', up:'Upper Primary' };
+  const deptsIn = L => { const o = []; if (/pre-?school|reception|nursery|kindergarten|\byear 1\b/.test(L)) o.push('pre'); if ((/lower primary|\bprimary\b|\byear [2-4]\b/.test(L)) && !/upper primary/.test(L)) o.push('lp'); if (/upper primary|\bks3\b|junior high|\bjhs\b|\byear [5-9]\b|\byear 10\b|\bform [1-3]\b/.test(L)) o.push('up'); return o; };
+  const periodsIn = seg => {
+    const out = new Set(); let m;
+    const g = seg.match(/\b(?:periods?|lessons?)\s*((?:\d{1,2}(?:\s*(?:,|and|&|to|-)\s*)?)+)/);
+    if (g){ const nums = (g[1].match(/\d{1,2}/g) || []).map(Number); if (nums.length === 2 && /\bto\b|-/.test(g[1])) for (let i = Math.min(...nums); i <= Math.max(...nums); i++) out.add(i); else nums.forEach(n => out.add(n)); }
+    const re = /\b(first|second|third|fourth|fifth|sixth|seventh|eighth|last)\s+(?:period|lesson)\b/g; while ((m = re.exec(seg))) out.add(m[1] === 'last' ? lessonN() : ORD[m[1]]);
+    return [...out];
+  };
+  const roomsIn = txt => { const L = String(txt).toLowerCase(); return Object.keys(ttRooms()).filter(k => L.includes(roomLabel(k).toLowerCase())); };
+  function smDoTimetable(p, txt){
+    const L = String(txt).toLowerCase(), done = [], fail = [], depts = deptsIn(L), n = lessonN();
+    /* 1) subject per period for a department */
+    const hasP = x => /(?:period|lesson)s?\s*\d|(?:first|second|third|fourth|fifth|sixth|seventh|eighth|last)\s+(?:period|lesson)/.test(x);
+    L.split(/;|\bthen\b|,(?!\s*\d)/).flatMap(sg => { const ps = sg.split(/\band\b/); return ps.length > 1 && ps.every(hasP) ? ps : [sg]; }).forEach(seg => {
+      const per = periodsIn(seg); if (!per.length) return;
+      let ds = deptsIn(seg); if (!ds.length) ds = depts;
+      const sub = SUBJ.find(([nm, re]) => re.test(seg)), pre = PREMAP.find(([id, re]) => re.test(seg));
+      if (!ds.length) ds = (sub && !(pre && /nap|play|free|circle/.test(pre[0]))) ? ['lp', 'up'] : (pre ? ['pre'] : []);
+      if (!ds.length || (!sub && !pre)){ fail.push('I could not tell which subject or which department for "' + seg.trim().slice(0, 40) + '"'); return; }
+      ds.forEach(d => {
+        let val = d === 'pre' ? (pre && pre[0]) : (sub && sub[0]);
+        if (d === 'up' && val === 'Science') val = 'Science Lab'; else if (d === 'lp' && val === 'Science Lab') val = 'Science';
+        if (!val){ fail.push((d === 'pre' ? 'Preschool uses activities (Phonics, Numbers, Spanish, Arts, Nap, Playground, Free Play, Circle Time)' : DEPT_NAME[d] + ' uses subjects') + ', so "' + seg.trim().slice(0, 30) + '" was not applied there'); return; }
+        if (d !== 'pre' && !DEPT_OPTS[d].includes(val)){ fail.push(val + ' is not offered in the ' + DEPT_NAME[d] + ' timetable'); return; }
+        per.forEach(i => { if (i < 1 || i > n){ fail.push('period ' + i + ' does not exist (the school day has ' + n + ' academic periods)'); return; } while (DEPT[d].length < i) DEPT[d].push('ROT'); DEPT[d][i - 1] = val; done.push(DEPT_NAME[d] + ' period ' + i + ' = ' + (d === 'pre' ? ACT_BY[val].n : rotName(val))); });
+      });
+    });
+    if (done.length){ try { ensureTT(); renderOwner(); } catch (e) { /* optional */ } return 'Timetable updated: ' + done.join('; ') + '. Every affected class timetable is rewritten by its class teacher from today.' + (fail.length ? ' Not applied: ' + fail.join('; ') + '.' : ''); }
+    /* 2) a fresh class timetable */
+    if (/\b(new|fresh|regenerate|rewrite|redo|re-?do|reshuffle|shuffle|reset)\b/.test(L) && /time-?table/.test(L)){
+      const all = ttRooms(), keys = Object.keys(all); let pick = roomsIn(txt);
+      if (!pick.length){ const gm = L.match(/\byear (\d{1,2})\b|\b(reception)\b/); if (gm) pick = keys.filter(k => +k.split('|')[0] === (gm[2] ? 0 : +gm[1])); }
+      if (!pick.length) pick = keys;
+      if (!pick.length) return 'There are no classes yet, so there is no class timetable to rewrite. Enrol pupils and hire class teachers first.';
+      const ok = [], no = []; pick.forEach(k => { const v0 = ((OWN.tt && OWN.tt.rooms && OWN.tt.rooms[k]) || {}).ver || 0; smQuiet(() => ACT.ttnew(k)); const v1 = ((OWN.tt && OWN.tt.rooms && OWN.tt.rooms[k]) || {}).ver || 0; (v1 > v0 ? ok : no).push(roomLabel(k)); });
+      try { renderOwner(); } catch (e) { /* optional */ }
+      return (ok.length ? 'Fresh timetable written for ' + ok.join(', ') + '. ' : '') + (no.length ? 'No class teacher yet, so nothing was written for ' + no.join(', ') + '.' : '');
+    }
+    /* 3) timetable wording that is really about times: the schedule */
+    const s = smSchedCore(txt); if (s.acted) return s.msg;
+    /* 4) read-only: today's lessons for a class, or the department pattern */
+    try {
+      ensureTT(); const ks = roomsIn(txt);
+      if (ks.length){
+        const k = ks[0], r = OWN.tt && OWN.tt.rooms && OWN.tt.rooms[k], dw = clockDate().getDay(), di = (dw >= 1 && dw <= 5 ? dw : 1) - 1;
+        if (!r) return roomLabel(k) + ' has no timetable yet: it needs a class teacher (Staff tab).';
+        const li = lessonSlotsOf(), S = slotsFrom(SCHED.active);
+        return roomLabel(k) + ' ' + ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'][di] + ' (written by ' + r.by + '): ' + li.map((o, i) => fmtTime(S[o.i].from) + ' ' + rotName(r.days[di][i])).join(' · ') + '. To change it, say for example "put Science in period 3 for Upper Primary".';
+      }
+    } catch (e) { /* fall through */ }
+    return 'No timetable change found in that order, so nothing was changed. Department pattern now (period 1 to ' + n + '): Preschool ' + DEPT.pre.slice(0, n).map(v => (ACT_BY[v] || {}).n || v).join(', ') + ' | Lower Primary ' + DEPT.lp.slice(0, n).map(rotName).join(', ') + ' | Upper Primary ' + DEPT.up.slice(0, n).map(rotName).join(', ') + '. Try "put Mathematics in period 1 for Upper Primary" or "write a new timetable for Year 3 Vibe".';
+  }
+
+  /* ---------- EVENTS (Open Days in the Assembly Hall, notices to parents, what is coming up) ---------- */
+  function smUpcoming(days){
+    const out = [], y = clockDate().getFullYear(), today = dateKey();
+    CAL_EVENTS.forEach(ev => [y, y + 1].forEach(yy => { const k = keyOf(calEvDate(yy, ev[0], ev[1])); if (k >= today && daysBetween(today, k) <= days) out.push({ key:k, name:ev[4] }); }));
+    ((OWN.open && OWN.open.list) || []).filter(e => !e.done).forEach(e => out.push({ key:e.key, name:(OD_TYPES[e.type] || {}).n + ' (Assembly Hall, 10:00 to 12:00)' }));
+    return out.sort((a, b) => a.key.localeCompare(b.key));
+  }
+  function smDoEvent(p, txt){
+    const L = String(txt).toLowerCase(), od = /open day|reading morning|cultural day/.test(L), pend = ((OWN.open && OWN.open.list) || []).filter(e => !e.done);
+    if (od && /\b(cancel|call off|scrap|postpone|remove|delete|drop)\b/.test(L)){
+      const key = smDate(txt), e = (key && pend.find(x => x.key === key)) || pend[0];
+      if (!e) return 'There is no Open Day scheduled, so there was nothing to cancel.';
+      if (e.live) return 'That Open Day is under way right now and cannot be cancelled.';
+      const n0 = OWN.open.list.length; smQuiet(() => ACT.opendaycancel(e.id)); try { renderOwner(); } catch (x) { /* optional */ }
+      return OWN.open.list.length < n0 ? 'Open Day on ' + odLabel(e.key) + ' (' + OD_TYPES[e.type].n + ') is cancelled.' : 'The Open Day could not be cancelled.';
+    }
+    if (od && /\b(schedule|book|hold|plan|set up|organi[sz]e|arrange|host|have|create|add|fix|put on)\b/.test(L)){
+      const type = /spanish|español|cultural/.test(L) ? 'spanish' : 'british', key = smDate(txt);
+      if (!key) return 'Which day should the ' + OD_TYPES[type].n + ' be? Give a date from tomorrow onwards, for example "next Saturday" or "12 December", at least a week after any other Open Day.';
+      const before = pend.length, msgs = smQuiet(() => ACT.opendayset(type + '|' + key)), now = ((OWN.open && OWN.open.list) || []).find(e => !e.done && e.key === key && e.type === type);
+      try { renderOwner(); } catch (x) { /* optional */ }
+      return now ? OD_TYPES[type].n + ' is scheduled for ' + odLabel(key) + ', 10:00 to 12:00 in the Assembly Hall (cost about ' + money(odCost()) + '). Parents come to see their children\'s work.' : 'Could not schedule it: ' + (msgs[msgs.length - 1] || 'requirements not met') + (/Assembly Hall/.test(msgs[msgs.length - 1] || '') ? ' Say "build the assembly hall" and I will start it.' : '');
+    }
+    if (/\b(announce|tell (?:the )?parents|inform (?:the )?parents|notify|invite)\b/.test(L)){
+      try { pmPush({ from:'School Office · Owner\'s notice', when:'group', mood:'good', text:'Notice from the Owner: ' + String(txt).trim().slice(0, 140), time:fmtTime(clockMin()) }); pmBadge(true); } catch (e) { return 'The notice could not be posted just now.'; }
+      return 'Notice posted to the parents\' mailbox.';
+    }
+    if (/\b(upcoming|coming up|what.?s on|which events|list|show|any events|next events?|this (?:week|month)|calendar)\b/.test(L) || /\bevents?\b/.test(L)){
+      const u = smUpcoming(60);
+      return u.length ? 'Coming up in the next 60 days: ' + u.slice(0, 8).map(e => labelOf(e.key) + ' ' + e.name).join(' · ') + '.' : 'No events in the next 60 days. You can schedule an Open Day (British Reading Morning or Spanish Cultural Day) in the Assembly Hall.';
+    }
+    if (od) return pend.length ? 'Open Day scheduled: ' + pend.map(e => OD_TYPES[e.type].n + ' on ' + odLabel(e.key)).join(', ') + '.' : 'No Open Day is scheduled. Say "schedule a British Reading Morning for next Saturday" (or a Spanish Cultural Day) and I will book it in the Assembly Hall.';
+    return null;
+  }
+
+  /* ---------- PUPILS (which class a child is in, moving between streams, leaving the school, class lists) ---------- */
+  function smPupilsIn(txt){
+    const L = String(txt).toLowerCase(), full = OWN.kids.filter(n => L.includes(n.toLowerCase())); if (full.length) return full;
+    const firsts = {}; OWN.kids.forEach(n => { const f = n.split(' ')[0]; (firsts[f] = firsts[f] || []).push(n); });
+    return Object.keys(firsts).filter(f => firsts[f].length === 1 && f.length > 2 && new RegExp('\\b' + smEsc(f) + '\\b').test(String(txt))).map(f => firsts[f][0]);   // first names must be capitalised and unique
+  }
+  function smDoPupils(p, txt){
+    const L = String(txt).toLowerCase(), kids = smPupilsIn(txt), rooms = roomsIn(txt), out = [], bad = [];
+    const st = (L.match(/\b(aura|vibe|glow)(?:-?\s?up)?\b/) || [])[1];
+    if (kids.length && st && /\b(move|transfer|switch|shift|change|put|place)\b/.test(L)){
+      kids.forEach(n => {
+        const cur = roomKeyOf(n), ord = cur.split('|')[0], dst = ord + '|' + st;
+        if (cur === dst){ bad.push(n + ' is already in ' + roomLabel(cur)); return; }
+        const full = OWN.kids.filter(q => roomKeyOf(q) === dst).length; if (full >= ROOM_CAP){ bad.push(roomLabel(dst) + ' is full (' + full + ' of ' + ROOM_CAP + '), so ' + n + ' stays in ' + roomLabel(cur)); return; }
+        pupilOf(n).stream = st; try { assignPupils(); } catch (e) { /* optional */ }
+        const t = ttTeacherOf(roomKeyOf(n)); out.push(n + ' moved from ' + roomLabel(cur) + ' to ' + roomLabel(roomKeyOf(n)) + (t ? ' (class teacher ' + t.short + ')' : ' (no class teacher yet: hire one in the Staff tab)'));
+      });
+    } else if (kids.length && /\b(withdraw|remove|take out|pull out|expel|unenrol|un-enrol|unenroll)\b/.test(L)){
+      const now = /\b(now|immediately|today|right away)\b/.test(L);
+      kids.forEach(n => {
+        if (now){ try { gradDropKid(n); } catch (e) { /* optional */ } try { assignPupils(); } catch (e) { /* optional */ } if (!OWN.kids.includes(n)) out.push(n + ' has left the school now'); else bad.push(n + ' could not be removed'); }
+        else { if (!OWN.leaving.includes(n)) OWN.leaving.push(n); out.push(n + ' is withdrawn and leaves when the term bill is settled (say "remove ' + n.split(' ')[0] + ' now" to remove them immediately)'); }
+      });
+    } else if (rooms.length || (kids.length && /\b(which class|what class|where is|who is|class of)\b/.test(L)) || /\b(class list|roll|register|how many|who is in|who.?s in|list)\b/.test(L)){
+      if (rooms.length) rooms.forEach(k => { const m = ttRooms()[k] || [], t = ttTeacherOf(k); out.push(roomLabel(k) + ': ' + m.length + ' of ' + ROOM_CAP + ' pupils' + (m.length ? ' (' + m.slice(0, 10).join(', ') + ')' : '') + ', class teacher ' + (t ? t.short : 'not hired yet')); });
+      else if (kids.length) kids.forEach(n => { const k = roomKeyOf(n), t = ttTeacherOf(k); out.push(n + ' is in ' + roomLabel(k) + ', age ' + pupAge(n) + ', class teacher ' + (t ? t.short : 'not hired yet')); });
+      else { const R = ttRooms(); out.push('Pupils on roll: ' + OWN.kids.length + '. ' + Object.keys(R).sort((a, b) => (+a.split('|')[0] - +b.split('|')[0]) || a.localeCompare(b)).map(k => roomLabel(k) + ' ' + R[k].length).join(' · ')); }
+    }
+    if (!out.length && !bad.length) return null;   // not a pupil order: fall back to the general order handler
+    try { renderOwner(); } catch (e) { /* optional */ }
+    return out.join('. ') + (out.length ? '.' : '') + (bad.length ? (out.length ? ' Could not do: ' : 'Could not do: ') + bad.join('; ') + '.' : '');
+  }
+
+  /* ---------- wire the four new order types into the staff / Board chat ---------- */
+  const isOrderish = L => /\b(set|make|change|move|put|add|remove|delete|start|begin|end|finish|close|open|use|switch|swap|shorten|lengthen|extend|reduce|increase|decrease|publish|save|update|schedule|book|hold|cancel|plan|organi[sz]e|arrange|write|rewrite|reshuffle|transfer|withdraw|announce|tell|teach)\b/i.test(L);
+  const subjAny = L => SUBJ.some(([n, re]) => re.test(L)) || (/pre-?school|reception|nursery/.test(L) && PREMAP.some(([n, re]) => re.test(L)));
+  const hasPeriodNo = L => /\b(?:periods?|lessons?)\s*\d|\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|last)\s+(?:period|lesson)\b/.test(L);
+  const ttTest = t => { try { const L = String(t).toLowerCase(); if (isChat(t)) return false; return /time-?table/.test(L) || (hasPeriodNo(L) && subjAny(L)); } catch (e) { return false; } };
+  const schTest = t => { try { const L = String(t).toLowerCase(); if (isChat(t) || ttTest(t) || /\bpins?\b/.test(L)) return false; if (/\b(school|classes|lessons|gates?)\b/.test(L) && (T_START.test(String(t)) || T_END.test(String(t)))) return true; if (/\b(end|close|finish|wrap up)\b/.test(L) && /\b(the |this |today'?s? )?(school )?day\b/.test(L) && !/\b(at|by|to)\s*\d|schedule|hours|period|break|lunch/.test(L)) return false; return /\b(schedule|bell|periods?|lessons? (?:length|time)|break ?time|lunch ?(?:time|break)|home-?room|assembly time|school hours|school day|opening time|closing time|start time|finish time|dismissal time|half[- ]?day|full[- ]?day|classic (?:schedule|day))\b/.test(L) && (isOrderish(L) || /\d/.test(L)); } catch (e) { return false; } };
+  const evTest = t => { try { const L = String(t).toLowerCase(); if (isChat(t) || /applicants?|promo|campaign|induction/.test(L)) return false; return /\b(open day|reading morning|cultural day)\b/.test(L) || (/\b(upcoming events?|events? (?:coming|this|next)|what.?s on|school events?|event calendar|school calendar)\b/.test(L)) || (/\b(announce|tell (?:the )?parents|inform (?:the )?parents|invite)\b/.test(L) && /\b(event|day|concert|ceremony|gala|festival|carnaval|prize|graduation|party|trip|meeting)\b/.test(L)); } catch (e) { return false; } };
+  const stuTest = t => { try { const L = String(t).toLowerCase(); if (isChat(t) || /\b(fire|sack|hire|salary|bonus|raise)\b/.test(L)) return false; const ref = smPupilsIn(t).length || roomsIn(t).length; return !!ref && /\b(move|transfer|switch|shift|change|put|place|withdraw|remove|take out|pull out|expel|unenrol|unenroll|un-enrol|class list|roll|register|who is|who.?s in|how many|list|which class|what class|where is)\b/.test(L); } catch (e) { return false; } };
+
+  Object.assign(SM_DO, { schedule:smDoSchedule, timetable:smDoTimetable, event:(p, t) => smDoEvent(p, t), student:smDoPupils });
+  Object.assign(SM_ACK, { schedule:'On it. Changing the school day now.', timetable:'On it. Updating the timetable now.', event:'On it. Dealing with the event now.', student:'On it. Updating the pupil records now.' });
+  Object.assign(SM_GLOBAL, { schedule:1, timetable:1, event:1, student:1 });
+  Object.assign(SM_WHO, { schedule:'any staff member', timetable:'any staff member', event:'any staff member', student:'any staff member' });
+  let at = 0; { const keep = ['admit', 'decline', 'hirt', 'fee', 'promo']; while (at < SM_INT.length && keep.includes(SM_INT[at][0])) at++; }
+  SM_INT.splice(at, 0, ['student', { test:stuTest }], ['event', { test:evTest }], ['timetable', { test:ttTest }], ['schedule', { test:schTest }]);
+
+  /* more buildable places the Owner can order by name (the same ACT.facbuild as the Campus tab) */
+  Object.assign(SM_BUILD, { boys:/boys.{0,3}(?:dorm|dormitory|hostel|boarding)/, girls:/girls.{0,3}(?:dorm|dormitory|hostel|boarding)/, mart:/mini.?mart|tienda|school shop|campus mart|tuck ?shop/ });
+}
+
 
 window.__sm = { smSend, smContacts, smCurKey, SMS, smPush };
 function smMissingRoles(txt){
