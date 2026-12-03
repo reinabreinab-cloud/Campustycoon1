@@ -3337,7 +3337,7 @@ function tap(px, py){
     if (bl && !(OWN.wings[bl.wing] && OWN.wings[bl.wing].status === 'building')){
       try { assignPupils(); const key = bl.ord + '|' + bl.st, kids = OWN.kids.filter(n => roomKeyOf(n) === key), t = OWN.staff.find(x => x.type === 'teacher' && x.room === key), S = BLK_ST.find(a => a[0] === bl.st);
         const here = actors.filter(a => !a.absent && a.region === 'PRI' && !a.pwalk && isClassKid(a) && wingOf(a.name) === bl.wing && roomKeyOf(a.name) === key).length;
-        return showTip(BLK_GRADE(bl.ord) + ' ' + S[1] + ' · classroom', kids.length + ' of ' + ROOM_CAP + ' pupils' + ' · ' + here + ' here now' + ' · ' + (t ? 'Class teacher: ' + t.name : 'No class teacher yet. Hire one in the Staff tab.'), S[2]); } catch (e) {}
+        return showTip(BLK_GRADE(bl.ord) + ' ' + S[1] + ' · classroom', kids.length + ' of ' + capK(key) + ' pupils' + ' · ' + here + ' here now' + ' · ' + (t ? 'Class teacher: ' + t.name : 'No class teacher yet. Hire one in the Staff tab.'), S[2]); } catch (e) {}
     }
   }
   { /* tap a building site to cancel its construction */
@@ -4031,7 +4031,7 @@ const CATALOG = {
 const START_CASH = 9600;
 const OWN = { firstDay:dateKey(), closed:0, cash:START_CASH, sat:70, fee:300, rep:62, kids:[], nextId:1, applicants:[], candidates:[], staff:[],
   stock:{ snacks:24, toys:5, hygiene:16 }, toyWear:0, pending:[], hist:[], tx:[], tab:'adm', spend:{ supplies:0, staff:0 }, extraRev:0, confirmFire:null, report:null, rosterFull:false };
-Object.assign(OWN, { termFee:3600, feeCap:400, interest:1, pupils:{}, leaving:[], billed:{}, tuiToday:0, notes:[], bill:null });
+Object.assign(OWN, { um:{ rules:[], roles:[], facs:[], cap:{}, lead:{}, roomCap:0, admPaused:false, seq:1, log:[] }, termFee:3600, feeCap:400, interest:1, pupils:{}, leaving:[], billed:{}, tuiToday:0, notes:[], bill:null });
 const WING_IDS = ['pre', 'lp', 'up'];
 const WINGS = {
   pre:{ name:'Preschool', short:'Preschool', grades:'Reception to Year 1', ages:[3, 5], ratio:10, phys:60, maxT:6, mult:1, pay:1, upkeep:0, mat:0 },
@@ -6268,10 +6268,10 @@ function viewSched(){
   const deptHtml = (d, sl) => {
     const per = sl.map((x, i) => ({ x, i })).filter(o => periodSlots({ slots:[d.slots[o.i]] }).length);
     const pre = per.map((o, j) => `<div class="o-item col"><div class="o-main"><b>Period ${j + 1} · ${fmtTime(o.x.from)} to ${fmtTime(o.x.from + o.x.dur)}</b><select class="o-sel" data-dpre="${j}" aria-label="Preschool activity for period ${j + 1}">${PRE_IDS.map(id => `<option value="${id}" ${preActFor(j).id === id ? 'selected' : ''}>${ACT_BY[id].n}</option>`).join('')}</select></div></div>`).join('');
-    const dsel = dp => `<h4 style="margin:12px 0 4px">${DEPT_META[dp].n} <small>${DEPT_META[dp].yrs}</small></h4><p class="o-note">${dp === 'lp' ? 'Foundational literacy and number work in shorter, simpler blocks with a rotating creative or practical subject.' : 'Specialist subjects, labs and computing, with a rotating humanities or practical subject. No Preschool activities.'} <i>Rotating</i> periods pick a different subject each day.</p>` + per.map((o, j) => `<div class="o-item col"><div class="o-main"><b>Period ${j + 1} · ${fmtTime(o.x.from)} to ${fmtTime(o.x.from + o.x.dur)}</b><select class="o-sel" data-dept="${dp}:${j}" aria-label="${DEPT_META[dp].n} subject for period ${j + 1}">${DEPT_OPTS[dp].map(v => `<option value="${v}" ${(DEPT[dp][j] || 'ROT') === v ? 'selected' : ''}>${rotName(v)}</option>`).join('')}</select></div></div>`).join('');
+    const dsel = dp => `<h4 style="margin:12px 0 4px">${DEPT_META[dp].n} <small>${DEPT_META[dp].yrs}</small></h4><p class="o-note">${dp === 'lp' ? 'Foundational literacy and number work.' : 'Specialist subjects, with rotations through the Science Lab, ICT Suite, D&T / Arts Studio and Library.'} <i>Auto</i> gives every class its own staggered subject. Choosing a subject here puts the whole department on it in that period every day.</p>` + per.map((o, j) => `<div class="o-item col"><div class="o-main"><b>Period ${j + 1} · ${fmtTime(o.x.from)} to ${fmtTime(o.x.from + o.x.dur)}</b><select class="o-sel" data-dept="${dp}:${j}" aria-label="${DEPT_META[dp].n} subject for period ${j + 1}">${DEPT_OPTS[dp].map(v => `<option value="${v}" ${(DEPT[dp][j] || 'AUTO') === v ? 'selected' : ''}>${rotName(v)}</option>`).join('')}</select></div></div>`).join('');
     return `<section class="o-sec"><h3>Department Classroom Schedules <small>inside the periods above</small></h3>
       <p class="o-note">Each department has its own classroom routine. The routines below only fill the academic periods of the general schedule. Breaks, lunch, assembly, arrivals and dismissal are shared, and each department has its own age-appropriate timetable, so Primary pupils never get Preschool activities. A change here takes effect from the next bell.</p>
-      <h4 style="margin:10px 0 4px">Preschool <small>Reception to Year 1</small></h4>${pre || '<p class="o-empty">Add an academic period to the general schedule first.</p>'}
+      <h4 style="margin:10px 0 4px">Preschool <small>Reception (the three streams take these in a staggered order)</small></h4>${pre || '<p class="o-empty">Add an academic period to the general schedule first.</p>'}
 ${dsel('lp')}${dsel('up')}</section>`;
   };
   const mid = ACTIVITIES.filter(a => GEN_IDS.includes(a.id));
@@ -7177,9 +7177,9 @@ const GEN_IDS = ['homeroom', 'assembly', 'period', 'break', 'lunch'], GEN_OK = G
 const PRE_IDS = ['circle', 'phonics', 'numbers', 'arts', 'spanish', 'nap', 'play', 'free'];
 /* Department Classroom Schedules: the Preschool fills each academic period with its own activity; Primary and Upper Primary take their subjects from each class's own timetable */
 const DEPT = { pre:['phonics', 'numbers', 'spanish', 'arts', 'nap', 'play'],
-  lp:['Mathematics', 'English Language', 'Reading & Phonics', 'Spanish / Español', 'Written Classwork', 'ROT'],                 // Lower Primary: foundational literacy and number, short specialist rotation at the end of the day
-  up:['Mathematics', 'English Language', 'Science Lab', 'Spanish / Español', 'Written Classwork', 'ROT'] };                       // Upper Primary / KS3: subject specialists, labs, computing and humanities rotation
-const DEPT_META = { pre:{ n:'Preschool', yrs:'Reception to Year 1' }, lp:{ n:'Lower Primary', yrs:'Years 2 to 4' }, up:{ n:'Upper Primary / KS3', yrs:'Years 5 to 10' } };
+  lp:Array(6).fill('AUTO'),   // AUTO = each class has its own staggered subject; the Owner may pin a period for the whole department
+  up:Array(6).fill('AUTO') };
+const DEPT_META = { pre:{ n:'Preschool', yrs:'Reception' }, lp:{ n:'Lower Primary', yrs:'Years 1 to 4' }, up:{ n:'Upper Primary / KS3', yrs:'Years 5 to 10' } };
 const deptOf = wg => wg === 'pre' ? 'pre' : wg === 'lp' ? 'lp' : 'up';
 const ACT_BY = Object.fromEntries(ACTIVITIES.map(a => [a.id, a]));
 const SCHED_PRESETS = {
@@ -7203,8 +7203,7 @@ function schedStats(d){
   d.slots.forEach(x => { const A = ACT_BY[x.a]; if (x.a === 'homeroom') m.homeroom += x.dur; else if (x.a === 'assembly') m.assembly += x.dur; else if (A.k === 'circle') m.circle += x.dur; else if (m[A.k] != null && A.k !== 'play' && A.k !== 'free' && A.k !== 'nap') m[A.k] += x.dur; });
   const P = periodSlots(d);
   P.forEach((x, j) => { const A = preActFor(j); if (A.k === 'nap') m.nap += x.dur; else if (A.k === 'play') m.play += x.dur; else if (A.k === 'free') m.free += x.dur; else m.preCircle += x.dur; });
-  const spMin = dp => P.reduce((a, x, j) => a + ((DEPT[dp][j] === 'Spanish / Español') ? x.dur : 0), 0);
-  m.spanish = Math.min(spMin('lp'), spMin('up'));   // Spanish minutes a day in the Lower and Upper Primary department timetables (the smaller of the two)
+  m.spanish = P.length ? Math.round(P.reduce((a, x) => a + x.dur, 0) / P.length) : 0;   // every class timetable holds at least one Spanish-curriculum period a day
   const len = schedEnd(d) - d.start, warn = [];
   let lf = m.circle >= 90 ? (m.circle <= 360 ? 1 : m.circle <= 420 ? 0.95 : 0.85) : 0.5 + 0.5 * m.circle / 90;
   if (m.circle < 90) warn.push('Only ' + m.circle + ' minutes of academic periods: children learn more slowly (aim for at least 90).');
@@ -7361,7 +7360,7 @@ function syncPrimaryPosts(){
       A.abort(); setPresent(A, true); A.leaving = false; A.region = 'PRI'; A.primePost = true; A.postKey = key;
       A.x = x; A.z = z; A.gy = 0.045; A.yaw = 0; A.yawT = 0; A.state = 'busy'; A.until = Infinity;
     }
-    try { const L = roomLessonNow(key), wr = mode === 'circle' && L !== 'Homeroom & Morning Prep' && !/Physical Education|Music & Drama/.test(L); A.desc = 'Teaching ' + BLK_GRADE(b.ord) + ' ' + BLK_ST.find(a => a[0] === b.st)[1] + ': ' + L + (mode === 'pickup' ? ' (marking the day\'s written classwork)' : wr ? (/^Exam Paper/.test(L) ? ' (invigilating the exam)' : ' (pupils writing classwork; marking at the desks)') : ''); } catch (e) { /* optional */ }
+    try { const L = roomLessonNow(key), wr = mode === 'circle' && L !== 'Homeroom & Morning Prep' && !/Physical Education|Music & Drama/.test(L); A.desc = 'Teaching ' + BLK_GRADE(b.ord) + ' ' + BLK_ST.find(a => a[0] === b.st)[1] + ': ' + L + (roomPlaceNow(key) ? ' (' + roomPlaceNow(key) + ' lesson)' : '') + (mode === 'pickup' ? ' (marking the day\'s written classwork)' : wr ? (/^Exam Paper/.test(L) ? ' (invigilating the exam)' : ' (pupils writing classwork; marking at the desks)') : ''); } catch (e) { /* optional */ }
   }
 }
 setInterval(() => { try { syncPrimaryPosts(); } catch (e) {} }, 700);
@@ -7395,52 +7394,137 @@ function recordArrivals(key){
   const P = dayPupils(); OWN.arrHist.push({ date:key, arrived:P.filter(k => !homeToday(k)).length, expected:P.length, boarders:OWN.kids.length - P.length }); if (OWN.arrHist.length > 30) OWN.arrHist.shift();
 }
 
-/* ---------- class timetables: every class gets its own, set by its teacher, and it changes every week and every day ---------- */
+/* ---------- class timetables: one school-wide master timetable, so every class has its own staggered week and no specialist room is double-booked ---------- */
 const TT_SPAN = 'Spanish / Español';
-const TT_POOL = {
-  pre:{ core:['Circle Time & Stories', 'Phonics & Letters', 'Numbers & Counting'], more:['Arts & Crafts', 'Music & Movement', 'Show and Tell', 'Nature & Discovery', 'Shapes & Colours'] },
-  pri:{ core:['Mathematics', 'English Language', 'Reading & Phonics', 'Written Classwork'], more:['Science', 'Handwriting & Writing', 'Social Studies', 'Creative Arts', 'Physical Education', 'Religious & Moral Education', 'Music & Drama'] },          // Lower Primary: foundational core blocks
-  up:{ core:['Mathematics', 'English Language', 'Science Lab', 'Written Classwork'], more:['Computing Lab', 'History & Geography', 'Design & Technology', 'Creative Arts', 'Physical Education', 'Religious & Moral Education', 'Music & Drama'], dbl:2 },   // Upper Primary / KS3: specialist, lab and language double blocks
-};
+const TT_ES = new Set([TT_SPAN, 'Lengua Castellana', 'Ciencias Sociales', 'Geografía e Historia']);   // Spanish-curriculum lessons: at least one a day
+const TT_SPECIAL = ['Science Lab', 'ICT Suite', 'D&T / Arts Studio', 'Library'];                       // one of each: only one class can be in it per period
+const TT_ICON = { 'Science Lab':'🔬', 'ICT Suite':'💻', 'D&T / Arts Studio':'🎨', 'Library':'📚' };
+const TT_ROOM_OF = s => /^(Science|Biology|Chemistry|Physics) Lab$/.test(s) ? 'Science Lab' : s === 'Computing Lab' ? 'ICT Suite' : s === 'Design & Technology' || s === 'Creative Arts' ? 'D&T / Arts Studio' : s === 'Library Reading' ? 'Library' : '';
 const DEPT_OPTS = {
-  lp:['Mathematics', 'English Language', 'Reading & Phonics', 'Handwriting & Writing', 'Written Classwork', 'Spanish / Español', 'Science', 'Social Studies', 'Creative Arts', 'Physical Education', 'Religious & Moral Education', 'Music & Drama', 'ROT'],
-  up:['Mathematics', 'English Language', 'Science Lab', 'Computing Lab', 'History & Geography', 'Design & Technology', 'Written Classwork', 'Spanish / Español', 'Creative Arts', 'Physical Education', 'Religious & Moral Education', 'Music & Drama', 'ROT'],
+  lp:['AUTO', 'Mathematics', 'English Language', 'Reading & Phonics', 'Handwriting & Writing', 'Written Classwork', 'Spanish / Español', 'Science', 'Social Studies', 'Creative Arts', 'Physical Education', 'Religious & Moral Education', 'Music & Drama'],
+  up:['AUTO', 'Mathematics', 'English Language', 'Science Lab', 'Computing Lab', 'History & Geography', 'Design & Technology', 'Written Classwork', 'Spanish / Español', 'Creative Arts', 'Library Reading', 'Physical Education', 'Religious & Moral Education', 'Music & Drama'],
 };
-const ROT_POOL = { lp:['Science', 'Creative Arts', 'Physical Education', 'Social Studies', 'Religious & Moral Education', 'Music & Drama', 'Handwriting & Writing'], up:['Computing Lab', 'History & Geography', 'Design & Technology', 'Creative Arts', 'Physical Education', 'Religious & Moral Education', 'Music & Drama'] };
-const rotName = v => v === 'ROT' ? 'Rotating specialist subject' : v;
-function deptDay(dp, n){ const used = new Set(); return Array.from({ length:n }, (_, j) => { const v = DEPT[dp][j] || 'ROT'; if (v !== 'ROT') return v; const c = ROT_POOL[dp].filter(x => !used.has(x) && !DEPT[dp].includes(x)), s = (c.length ? c : ROT_POOL[dp])[Math.floor(Math.random() * (c.length || ROT_POOL[dp].length))]; used.add(s); return s; }); }
+const rotName = v => v === 'AUTO' ? 'Auto (staggered by class)' : v;
+const ttBand = o => o === 0 ? 'pre' : o <= 2 ? 'ks1' : o <= 6 ? 'ks2' : 'ks3';
+const TT_BAND_NAME = { pre:'Preschool', ks1:'Years 1–2', ks2:'Years 3–6', ks3:'Years 7–10' };
+const ttPinDept = o => o === 0 ? null : o <= 4 ? 'lp' : 'up';
+const ttAllKeys = () => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].flatMap(o => ['aura', 'vibe', 'glow'].map(s => o + '|' + s));
 const lessonSlotsOf = () => SCHED.active.slots.map((x, i) => ({ x, i })).filter(o => ACT_BY[o.x.a].k === 'circle' && o.x.a !== 'homeroom');
-function ttShuffle(a){ for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-function ttDay(P, li){
-  const out = li.map(o => o.x.a === 'spanish' ? TT_SPAN : null); if (out.length && !out.includes(TT_SPAN)) out[Math.min(3, out.length - 1)] = TT_SPAN;   // one Spanish period every day, after Morning Break
-  const freeI = ttShuffle(out.map((v, i) => v ? -1 : i).filter(i => i >= 0));
-  P.core.forEach((c, k) => { if (k < freeI.length) out[freeI[k]] = c; });
-  const all = P.core.concat(P.more), cnt = s => out.filter(v => v === s).length;
-  for (let i = 0; i < out.length; i++){
-    if (out[i]) continue; let s, tries = 0;
-    do { s = all[Math.floor(Math.random() * all.length)]; tries++; } while (tries < 12 && (out[i - 1] === s || out[i + 1] === s || cnt(s) >= 2));
-    out[i] = s;
-  }
-  for (let q = 0, i = 0; P.dbl && q < P.dbl && i < out.length - 1; i += 2){   // longer double blocks for labs and specialist subjects
-    if (out[i] !== TT_SPAN && out[i + 1] !== TT_SPAN && /Lab|Technology|Computing|Education|Arts/.test(out[i])){ out[i + 1] = out[i]; q++; }
-  }
-  return out;
+function ttRng(str){ let h = 2166136261; for (let i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } let a = h >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const ttMix = (a, R) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const ttPerms = a => a.length < 2 ? [a] : a.flatMap((x, i) => ttPerms(a.slice(0, i).concat(a.slice(i + 1))).map(p => [x].concat(p)));
+/* weekly lesson load of a class, in priority order (30 lessons for a six-period day) */
+function ttLoad(o, s, wn){
+  const rep = (n, v) => Array(n).fill(v), band = ttBand(o);
+  if (band === 'ks1') return { rooms:[], daily:['Mathematics', 'Written Classwork'], es:[TT_SPAN, TT_SPAN, 'Lengua Castellana', TT_SPAN, TT_SPAN],
+    rest:[...rep(4, 'Reading & Phonics'), ...rep(3, 'English Language'), ...rep(2, 'Science'), 'Physical Education', 'Creative Arts', 'Music & Drama', 'Social Studies', 'Library Story Time', 'Handwriting & Writing'] };
+  const c = (o - 3) * 3 + s, dt = (wn + c) % 2 === 0, studio = dt ? 'Design & Technology' : 'Creative Arts', other = dt ? 'Creative Arts in Class' : 'Design Theory';
+  const sci = ['Biology', 'Chemistry', 'Physics'], q = (wn + c) % 3;
+  const lab = o <= 7 ? 'Science Lab' : sci[q] + ' Lab';
+  const rooms = [lab, 'Computing Lab', studio, 'Library Reading'];
+  if (band === 'ks2') return { c, rooms, daily:['Mathematics', 'Written Classwork'], es:[TT_SPAN, 'Lengua Castellana', TT_SPAN, 'Ciencias Sociales', TT_SPAN],
+    rest:[...rep(4, 'English Language'), 'Science', 'Physical Education', 'History & Geography', 'Computing', other, 'Religious & Moral Education', 'Music & Drama'] };
+  return { c, rooms, daily:['Mathematics', 'Written Classwork'], es:[TT_SPAN, 'Lengua Castellana', TT_SPAN, 'Geografía e Historia', TT_SPAN],
+    rest:[...rep(4, 'English Language'), ...(o <= 7 ? ['Science', 'Science'] : [sci[(q + 1) % 3], sci[(q + 2) % 3]]), 'Physical Education', 'History & Geography', 'Computer Science', other, 'Music & Drama'] };
 }
+/* Reception: the Preschool routine (Schedule tab) in a staggered order, so the three streams do different things at the same hour and each still gets its nap and playground */
+function ttPre(s, n, wn, occ, rev){
+  const acts = Array.from({ length:n }, (_, j) => preActFor(j)), rest = ['nap', 'play'].map(id => acts.findIndex(a => a.id === id));
+  const latin = n >= 4 && rest.every(i => i >= 0), learn = latin ? acts.filter((a, i) => !rest.includes(i)) : acts, L = learn.length;
+  return [0, 1, 2, 3, 4].map(d => {
+    const build = off => {
+      const q = learn.map((_, i) => learn[(i + off) % L].n); if (!latin) return q;
+      const nap = acts[rest[0]].n, play = acts[rest[1]].n, tail = [[null, nap, play], [nap, play, null], [play, null, nap]][s];
+      let k = 0; return Array.from({ length:n - 3 }, () => q[k++]).concat(tail.map(v => v || q[k++]));
+    };
+    const base = (s + d + wn) % L; if (!rev) return build(base);
+    const score = off => build(off).reduce((a, v, p) => a + (occ[d][p].filter(e => e.o === 0 && e.v === v).length) * 10, 0) + (off === base ? 1 : 0) + ((off - base - rev + 8 * L) % L) * 0.01;
+    return build(learn.map((_, i) => i).sort((a, b) => score(a) - score(b))[0]);
+  });
+}
+function ttSolve(k, n, wk, rev, occ, used){
+  const [o, st] = [+k.split('|')[0], k.split('|')[1]], s = ['aura', 'vibe', 'glow'].indexOf(st), wn = +(String(wk).split('W')[1] || 0), R = ttRng(wk + '|' + k + '|' + rev);
+  const days = [0, 1, 2, 3, 4].map(() => Array(n).fill('')), rooms = [0, 1, 2, 3, 4].map(() => Array(n).fill(''));
+  if (!o) return { days:ttPre(s, n, wn, occ, rev), rooms };
+  const L = ttLoad(o, s, wn), band = ttBand(o), pin = DEPT[ttPinDept(o)] || [];
+  let daily = L.daily.slice(), es = L.es.slice(), rest = L.rest.slice();
+  const take = v => { for (const a of [rest, es]){ const i = a.lastIndexOf(v); if (i >= 0){ a.splice(i, 1); return; } } };
+  if (n < 4) daily = daily.filter(v => v !== 'Written Classwork');   // a three-period half day keeps Maths and Spanish daily
+  /* 1) periods the Owner has pinned for the whole department */
+  for (let p = 0; p < n; p++){
+    const v = pin[p]; if (!v || v === 'AUTO') continue;
+    for (let d = 0; d < 5; d++){ days[d][p] = v; const rm = band === 'ks1' ? '' : TT_ROOM_OF(v); if (rm && !used[rm].has(d * n + p)){ used[rm].add(d * n + p); rooms[d][p] = rm; } take(v); }
+    daily = daily.filter(x => x !== v);
+  }
+  /* 2) specialist rooms: a fixed pattern in which no two classes ever share a room; a rewritten timetable takes any free period */
+  if (L.rooms.length){
+    const N = 5 * n, W = ttRng(wk + '|rooms'), dp = ttMix([0, 1, 2, 3, 4], W), pp = ttMix(Array.from({ length:n }, (_, i) => i), W);
+    L.rooms.forEach((subj, r) => {
+      const rm = TT_ROOM_OF(subj); if (days.some(x => x.includes(subj))) return;
+      const z = (L.c + r * 7) % N, pat = dp[z % 5] * n + pp[(Math.floor(z / 5) + z % 5) % n];   // spreads every room's bookings over all five days
+      const free = t => !used[rm].has(t) && !days[Math.floor(t / n)][t % n];
+      let t = !rev && L.c < N && free(pat) ? pat : -1;
+      if (t < 0){ const c = ttMix(Array.from({ length:N }, (_, i) => i).filter(free), R); const lessRooms = x => rooms[Math.floor(x / n)].filter(Boolean).length; c.sort((a, b) => lessRooms(a) - lessRooms(b)); if (c.length) t = c[0]; }
+      if (t >= 0){ used[rm].add(t); days[Math.floor(t / n)][t % n] = subj; rooms[Math.floor(t / n)][t % n] = rm; }
+      else rest.unshift(subj === 'Computing Lab' ? 'Computing' : subj.replace(/ Lab$| Reading$/, ''));
+    });
+  }
+  /* 3) share the remaining lessons across the week: Maths, Written Classwork and a Spanish-curriculum lesson every day, nothing twice in a day */
+  const bag = days.map(() => []), room = d => days[d].filter(v => !v).length - bag[d].length, has = (d, v) => days[d].includes(v) || bag[d].includes(v);
+  const put = (v, order) => { let c = order.filter(d => room(d) > 0 && !has(d, v)); if (!c.length) c = order.filter(d => room(d) > 0); if (!c.length) return false; c.sort((a, b) => room(b) - room(a)); bag[c[0]].push(v); return true; };
+  daily.forEach(v => ttMix([0, 1, 2, 3, 4], R).forEach(d => { if (room(d) > 0 && !days[d].includes(v)) bag[d].push(v); }));
+  const esLeft = ttMix(es, R);
+  [0, 1, 2, 3, 4].forEach(d => { if (esLeft.length && room(d) > 0 && !days[d].some(v => TT_ES.has(v))) bag[d].push(esLeft.shift()); });
+  const cnt = {}; rest.forEach(v => { cnt[v] = (cnt[v] || 0) + 1; });
+  const queue = esLeft.concat(rest); let free = [0, 1, 2, 3, 4].reduce((a, d) => a + room(d), 0);
+  const chosen = queue.slice(0, free); chosen.sort((a, b) => (cnt[b] || 0) - (cnt[a] || 0));
+  chosen.forEach(v => put(v, ttMix([0, 1, 2, 3, 4], R)));
+  [0, 1, 2, 3, 4].forEach(d => { while (room(d) > 0) put(['Private Study', 'Reading Practice', 'Maths Practice'][bag[d].length % 3], [d]); });
+  /* 4) order each day so this class is out of step with its sister streams first, then with the rest of its band and the school */
+  for (let d = 0; d < 5; d++){
+    const open = days[d].map((v, p) => v ? -1 : p).filter(p => p >= 0); let best = null, bs = 1e18;
+    for (const perm of ttPerms(bag[d])){
+      let sc = 0;
+      for (let i = 0; i < open.length && sc < bs; i++){
+        const p = open[i], v = perm[i];
+        for (const e of occ[d][p]) if (e.v === v) sc += e.o === o ? 1000 : ttBand(e.o) === band ? 10 : 1;
+        if (v === 'Mathematics' && p >= 4) sc += 2; if (v === 'Physical Education' && p === 0) sc += 1;
+        for (let q = 0; q < d; q++) if (days[q][p] === v) sc += 3;   // and not at the same hour every day
+        sc += R() * 0.5;
+      }
+      if (sc < bs){ bs = sc; best = perm; }
+    }
+    open.forEach((p, i) => { days[d][p] = best[i]; });
+  }
+  return { days, rooms };
+}
+let TT_CACHE = { key:'', m:null };
+function ttMaster(wk, n, revs){
+  const key = [wk, n, revs.join(','), DEPT.lp.join(','), DEPT.up.join(','), DEPT.pre.join(',')].join('#');
+  if (TT_CACHE.key === key) return TT_CACHE.m;
+  const m = {}, keys = ttAllKeys(), used = Object.fromEntries(TT_SPECIAL.map(r => [r, new Set()]));
+  const occ = [0, 1, 2, 3, 4].map(() => Array.from({ length:n }, () => []));
+  const book = (k, on) => { const x = m[k], o = +k.split('|')[0]; x.days.forEach((day, d) => day.forEach((v, p) => { if (on) occ[d][p].push({ k, o, v }); else occ[d][p] = occ[d][p].filter(e => e.k !== k); if (x.rooms[d][p]){ if (on) used[x.rooms[d][p]].add(d * n + p); else used[x.rooms[d][p]].delete(d * n + p); } })); };
+  for (const k of keys){ m[k] = ttSolve(k, n, wk, 0, occ, used); book(k, true); }
+  const seen = {};
+  for (const k of revs){ if (!m[k]) continue; seen[k] = (seen[k] || 0) + 1; book(k, false); m[k] = ttSolve(k, n, wk, seen[k], occ, used); book(k, true); }   // a rewritten class is fitted around everyone else
+  TT_CACHE = { key, m }; return m;
+}
+function ttState(){
+  const d = clockDate(), wk = d.getFullYear() + '-W' + isoWeek(d), T = OWN.tt = OWN.tt || { rooms:{} }; T.rooms = T.rooms || {};
+  if (T.wk !== wk){ T.wk = wk; T.revs = []; } T.revs = T.revs || [];
+  return T;
+}
+const ttNow = () => { const T = ttState(); return ttMaster(T.wk, lessonSlotsOf().length, T.revs); };
 function ttRooms(){ const m = {}; OWN.kids.forEach(n => { const k = roomKeyOf(n); (m[k] = m[k] || []).push(n); }); return m; }
 const ttTeacherOf = k => OWN.staff.find(t => t.type === 'teacher' && t.room === k) || null;
-function ttGen(k, kids, t, wk, sig, li, prev){
-  const wg = wingOf(kids[0]), P = wg === 'pre' ? TT_POOL.pre : (wg === 'up' || wg === 'jhs') ? TT_POOL.up : TT_POOL.pri;
-  return { wk, sig, by:t.name, ver:(prev ? prev.ver : 0) + 1, days:[0, 1, 2, 3, 4].map(() => wg === 'pre' ? li.map((o, j) => preActFor(j).n) : deptDay(deptOf(wg), li.length)) };   // Preschool classes follow the Preschool department routine; Primary and Upper Primary get subject timetables with daily Written Classwork
-}
-const sigFor = (kids, sig) => sig + '|' + DEPT[deptOf(wingOf(kids[0]))].join(',');
 function ensureTT(){
   assignPupils();
-  const d = clockDate(), wk = d.getFullYear() + '-W' + isoWeek(d), T = OWN.tt = OWN.tt || { rooms:{} }; T.rooms = T.rooms || {};
-  const li = lessonSlotsOf(), sig = li.map(o => o.x.a).join(','), rooms = ttRooms();
+  const T = ttState(), M = ttNow(), rooms = ttRooms();
   for (const k of Object.keys(rooms)){
-    const t = ttTeacherOf(k), cur = T.rooms[k]; if (!t) continue;
-    const sg = sigFor(rooms[k], sig);
-    if (!cur || cur.wk !== wk || cur.sig !== sg || !cur.by) T.rooms[k] = ttGen(k, rooms[k], t, wk, sg, li, cur);
+    const t = ttTeacherOf(k), cur = T.rooms[k]; if (!t || !M[k]) continue;
+    const sig = JSON.stringify([T.wk, M[k]]);
+    if (!cur || cur.sig !== sig) T.rooms[k] = { wk:T.wk, sig, by:t.name, ver:(cur ? cur.ver : 0) + 1, days:M[k].days, rooms:M[k].rooms };
     else if (cur.by !== t.name) cur.by = t.name;
   }
   for (const k of Object.keys(T.rooms)) if (!rooms[k]) delete T.rooms[k];
@@ -7451,10 +7535,17 @@ function roomLessonNow(k){
   const li = lessonSlotsOf(), idx = li.findIndex(o => 's' + o.i === p.id), dow = clockDate().getDay(), r = OWN.tt && OWN.tt.rooms && OWN.tt.rooms[k];
   return (r && idx >= 0 && dow >= 1 && dow <= 5 && r.days[dow - 1] && r.days[dow - 1][idx]) || perName(p);
 }
+/* the specialist room this class is booked into right now ('' = its own classroom) */
+function roomPlaceNow(k){
+  const p = periodAt(clockMin()); if (!p || p.kind !== 'circle') return '';
+  const idx = lessonSlotsOf().findIndex(o => 's' + o.i === p.id), dow = clockDate().getDay(), r = OWN.tt && OWN.tt.rooms && OWN.tt.rooms[k];
+  if (!r || !r.rooms || idx < 0 || dow < 1 || dow > 5 || /^Exam/.test(roomLessonNow(k))) return '';
+  return (r.rooms[dow - 1] || [])[idx] || '';
+}
 setInterval(() => { try { ensureTT(); } catch (e) {} }, 2000);
 Object.assign(ACT, {
   ttsel(v){ OWN.ttSel = v; },
-  ttnew(k){ const rooms = ttRooms(), t = ttTeacherOf(k); if (!rooms[k] || !t) return toast('This class needs a class teacher first.'); const li = lessonSlotsOf(); OWN.tt.rooms[k] = ttGen(k, rooms[k], t, OWN.tt.rooms[k] ? OWN.tt.rooms[k].wk : '', sigFor(rooms[k], li.map(o => o.x.a).join(',')), li, OWN.tt.rooms[k]); toast(t.short + ' wrote a fresh timetable for ' + roomLabel(k) + '.'); },
+  ttnew(k){ const rooms = ttRooms(), t = ttTeacherOf(k); if (!rooms[k] || !t) return toast('This class needs a class teacher first.'); ttState().revs.push(k); ensureTT(); toast(t.short + ' wrote a fresh timetable for ' + roomLabel(k) + '.'); },
 });
 function viewTT(){
   try { ensureTT(); } catch (e) {}
@@ -7463,25 +7554,26 @@ function viewTT(){
   const arr = `<section class="o-sec"><h3>Daily arrivals <small>Drop-off ${fmtTime(OPEN_MIN)} to ${fmtTime(OPEN_MIN + dropDur())}</small></h3>
     <div class="o-chips"><span class="o-chip">Today <b>${on ? a.n + ' of ' + a.t : 'No school today'}</b></span>${a.b ? `<span class="o-chip">Boarders on campus <b>${a.b}</b></span>` : ''}<span class="o-chip">Day pupils <b>${a.t}</b></span></div>
     <p class="o-note">Children arrive one by one through the welcome window, so the count climbs until ${fmtTime(OPEN_MIN + dropDur())}. It also shows beside the clock at the top.</p>${arrRows || '<p class="o-empty">Daily totals appear here after each school day.</p>'}</section>`;
-  const rooms = ttRooms(), keys = Object.keys(rooms).sort((x, y) => (+x.split('|')[0] - +y.split('|')[0]) || x.localeCompare(y));
-  if (!keys.length) return arr + viewLitter() + '<section class="o-sec"><h3>Class timetables</h3><p class="o-empty">Enrol pupils and hire class teachers. Each class then gets its own timetable.</p></section>';
-  if (!OWN.ttSel || !rooms[OWN.ttSel]) OWN.ttSel = keys[0];
-  const k = OWN.ttSel, t = ttTeacherOf(k), r = OWN.tt && OWN.tt.rooms && OWN.tt.rooms[k], dow = clockDate().getDay();
-  const picker = keys.map(q => `<button type="button" class="o-b ${q === k ? 'g' : ''}" data-act="ttsel" data-v="${q}">${roomLabel(q)} (${rooms[q].length})</button>`).join('');
-  let tbl = '';
-  if (!t) tbl = `<p class="o-note o-warn">${roomLabel(k)} has no class teacher yet, so nobody has written a timetable. Hire a teacher in the Staff tab.</p>`;
-  else if (r){
-    let li = 0; const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'], cell = 'border:1px solid rgba(128,128,128,.35);padding:4px 5px;';
-    const rows = SCHED.active.slots.map((x, i) => {
-      const A = ACT_BY[x.a], from = BELLS[i] ? BELLS[i].from : 0, tm = fmtTime(from).replace(':00', '');
-      if (A.k !== 'circle') return `<tr><td style="${cell}white-space:nowrap">${tm}</td><td colspan="5" style="${cell}text-align:center;opacity:.65">${A.n}</td></tr>`;
-      const idx = li++; return `<tr><td style="${cell}white-space:nowrap">${tm}<br><small>Period ${idx + 1}</small></td>${days.map((_, d) => `<td style="${cell}${d + 1 === dow ? 'background:rgba(61,170,74,.2);font-weight:700;' : ''}">${(r.days[d] && r.days[d][idx]) || ''}</td>`).join('')}</tr>`;
-    }).join('');
-    tbl = `<p class="o-note">${wingOf(rooms[k][0]) === 'pre' ? '<b>Preschool department routine</b> (edit it in the Schedule tab). ' : `${DEPT_META[deptOf(wingOf(rooms[k][0]))].n} department timetable (edit it in the Schedule tab), with <b>Written Classwork</b> every day. `}Set by <b>${t.name}</b> for this week (version ${r.ver}). Right now: <b>${roomLessonNow(k)}</b>. Teachers write a new timetable every week, and each day of the week is different.</p>
-      <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="${cell}"></th>${days.map((d, i) => `<th style="${cell}${i + 1 === dow ? 'background:rgba(61,170,74,.2);' : ''}">${d}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
-      <div class="o-btns" style="justify-content:flex-start;margin-top:8px"><button type="button" class="o-b p" data-act="ttnew" data-v="${k}">Ask ${t.short} for a new timetable</button></div>`;
-  }
-  return arr + viewLitter() + `<section class="o-sec"><h3>Class timetables <small>${keys.length} class${keys.length === 1 ? '' : 'es'}</small></h3><div class="o-btns" style="justify-content:flex-start;margin-bottom:8px">${picker}</div>${tbl}</section>`;
+  const rooms = ttRooms(), keys = ttAllKeys(), M = ttNow();
+  if (!OWN.ttSel || !M[OWN.ttSel]) OWN.ttSel = keys.find(q => rooms[q]) || keys[0];
+  const k = OWN.ttSel, t = ttTeacherOf(k), r = M[k], o = +k.split('|')[0], dow = clockDate().getDay(), days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'], cell = 'border:1px solid rgba(128,128,128,.35);padding:4px 5px;';
+  const picker = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(g => `<div class="o-btns" style="justify-content:flex-start;margin-bottom:4px">${keys.filter(q => +q.split('|')[0] === g).map(q => `<button type="button" class="o-b ${q === k ? 'g' : ''}" data-act="ttsel" data-v="${q}">${roomLabel(q)}${rooms[q] ? ' (' + rooms[q].length + ')' : ''}</button>`).join('')}</div>`).join('');
+  const tag = rm => rm ? `<br><small>${TT_ICON[rm]} ${rm}${rm === 'Library' && !libOn() ? ' (not built: reads in class)' : ''}</small>` : '';
+  let li = 0;
+  const rows = SCHED.active.slots.map((x, i) => {
+    const A = ACT_BY[x.a], tm = fmtTime(BELLS[i] ? BELLS[i].from : 0).replace(':00', '');
+    if (!(A.k === 'circle' && x.a !== 'homeroom')) return `<tr><td style="${cell}white-space:nowrap">${tm}</td><td colspan="5" style="${cell}text-align:center;opacity:.65">${A.n}</td></tr>`;
+    const idx = li++; return `<tr><td style="${cell}white-space:nowrap">${tm}<br><small>Period ${idx + 1}</small></td>${days.map((_, d) => `<td style="${cell}${d + 1 === dow ? 'background:rgba(61,170,74,.2);font-weight:700;' : ''}">${r.days[d][idx] || ''}${tag(r.rooms[d][idx])}</td>`).join('')}</tr>`;
+  }).join('');
+  const who = t && rooms[k] ? `Taught by <b>${t.name}</b>${OWN.tt.rooms[k] ? ' (version ' + OWN.tt.rooms[k].ver + ')' : ''}. Right now: <b>${roomLessonNow(k)}</b>${roomPlaceNow(k) ? ' in the ' + roomPlaceNow(k) : ''}. ` : `<span class="o-warn">${rooms[k] ? 'No class teacher yet (hire one in the Staff tab).' : 'No pupils enrolled yet.'}</span> `;
+  const intro = `<p class="o-note"><b>${roomLabel(k)} · ${TT_BAND_NAME[ttBand(o)]} timetable.</b> ${who}${o === 0 ? 'The Preschool routine (Schedule tab), staggered between the three streams.' : o <= 2 ? 'Foundational literacy and number, with Maths, Written Classwork and a Spanish-curriculum lesson every day.' : 'Maths, Written Classwork and a Spanish-curriculum lesson every day, plus weekly bookings in the Science Lab, ICT Suite, D&T / Arts Studio and Library.'} A new week brings a new timetable.</p>`;
+  const tbl = `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="${cell}"></th>${days.map((d, i) => `<th style="${cell}${i + 1 === dow ? 'background:rgba(61,170,74,.2);' : ''}">${d}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
+    ${t && rooms[k] ? `<div class="o-btns" style="justify-content:flex-start;margin-top:8px"><button type="button" class="o-b p" data-act="ttnew" data-v="${k}">Ask ${t.short} for a new timetable</button></div>` : ''}`;
+  const di = dow >= 1 && dow <= 5 ? dow - 1 : 0, n = lessonSlotsOf().length, heads = Array.from({ length:n }, (_, p) => `<th style="${cell}">P${p + 1}</th>`).join('');
+  const board = (title, body) => `<details style="margin-top:8px"><summary><b>${title}</b></summary><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr><th style="${cell}"></th>${heads}</tr></thead><tbody>${body}</tbody></table></div></details>`;
+  const all = board('Whole school, ' + ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'][di] + ': all ' + keys.length + ' classes side by side', keys.map(q => `<tr><td style="${cell}white-space:nowrap"><b>${roomLabel(q)}</b></td>${M[q].days[di].map((v, p) => `<td style="${cell}">${M[q].rooms[di][p] ? TT_ICON[M[q].rooms[di][p]] + ' ' : ''}${v}</td>`).join('')}</tr>`).join(''));
+  const spec = board('Specialist room bookings, same day', TT_SPECIAL.map(rm => `<tr><td style="${cell}white-space:nowrap"><b>${TT_ICON[rm]} ${rm}</b></td>${Array.from({ length:n }, (_, p) => `<td style="${cell}">${keys.filter(q => M[q].rooms[di][p] === rm).map(roomLabel).join(', ') || '<span style="opacity:.5">free</span>'}</td>`).join('')}</tr>`).join(''));
+  return arr + viewLitter() + `<section class="o-sec"><h3>Class timetables <small>${keys.length} classes</small></h3>${picker}${intro}${tbl}${all}${spec}</section>`;
 }
 
 /* ---------- every pupil is a real person: Primary & Upper Primary pupils walk their own compound and sit in their own classroom ---------- */
@@ -7530,7 +7622,7 @@ function thinkPri(A){
     const idx = Math.max(0, OWN.kids.filter(n => roomKeyOf(n) === room).indexOf(A.name)), bd = b.d - 0.5, col = idx % 5, row = Math.floor(idx / 5) % 3;
     const x = b.g.position.x + (col - 2) * 0.42, z = b.g.position.z - bd / 2 + 1.0 + row * 0.45;
     const ls = mode === 'circle' ? roomLessonNow(room) : '', wc = mode === 'circle' && !!ls && ls !== 'Homeroom & Morning Prep' && !/Physical Education|Music & Drama/.test(ls);   // pupils write classwork in their exercise books in every written subject, British and Spanish
-    return visit(A, { x, z, yaw:Math.PI, region:'PRI' }, wc ? { armFwd:0.9, armWave:0.25 } : { armFwd:0.1 }, 1e9, mode === 'pickup' ? 'Detention (Level 2 infraction): working silently at their desk' : mode === 'dropoff' ? 'Morning registration at their desk' : wc ? (/^Exam Paper/.test(ls) ? 'Sitting an exam paper (' + ls.replace('Exam Paper: ', '') + ')' : /Written Classwork/.test(ls) ? 'Written Classwork: writing in their exercise book at their desk' : 'Writing classwork in ' + ls + ': exercise book at their desk') : 'In class: ' + ls);
+    return visit(A, { x, z, yaw:Math.PI, region:'PRI' }, wc ? { armFwd:0.9, armWave:0.25 } : { armFwd:0.1 }, 1e9, mode === 'pickup' ? 'Detention (Level 2 infraction): working silently at their desk' : mode === 'dropoff' ? 'Morning registration at their desk' : wc ? (/^Exam Paper/.test(ls) ? 'Sitting an exam paper (' + ls.replace('Exam Paper: ', '') + ')' : /Written Classwork/.test(ls) ? 'Written Classwork: writing in their exercise book at their desk' : 'Writing classwork in ' + ls + (roomPlaceNow(room) ? ' (' + roomPlaceNow(room) + ' lesson)' : '') + ': exercise book at their desk') : 'In class: ' + ls);
   }
   const w = priWander(P, wing), d = mode === 'snack' ? (lunchPeriod() ? 'Canteen lunch: eating in their shift' : 'Morning Break: at the Cafeteria and Campus Mart') : mode === 'play' ? 'Morning Assembly: lining up with their class' : mode === 'pickup' ? 'Waiting to be collected' : mode === 'dropoff' ? 'Settling in' : 'Moving between classes';
   visit(A, { x:w.x, z:w.z, yaw:rnd(-3, 3), region:'PRI' }, {}, rnd(5, 11), d);
@@ -7564,7 +7656,8 @@ function thinkPreKid(A){
   const room = roomKeyOf(A.name), kids = OWN.kids.filter(n => roomKeyOf(n) === room), idx = Math.max(0, kids.indexOf(A.name)), bd = b.d - 0.5, col = idx % 5, row = Math.floor(idx / 5) % 3;
   const x = b.g.position.x + (col - 2) * 0.42, z = b.g.position.z - bd / 2 + 1.0 + row * 0.45;
   let l = ''; try { l = roomLabel(room); } catch (e) {}
-  const d = mode === 'dropoff' ? 'Morning registration at their desk in ' + l : preMode === 'play' ? 'Play-based learning in ' + l : preMode === 'snack' ? 'Snack time in ' + l : preMode === 'nap' ? 'Quiet rest time in ' + l : 'Circle time in ' + l + ': listening to the story';
+  let own = ''; try { if (mode === 'circle') own = roomLessonNow(room); } catch (e) { /* optional */ }
+  const d = mode === 'dropoff' ? 'Morning registration at their desk in ' + l : own && !/^(Period \d|Homeroom|School closed)/.test(own) ? own + ' in ' + l : preMode === 'play' ? 'Play-based learning in ' + l : preMode === 'snack' ? 'Snack time in ' + l : preMode === 'nap' ? 'Quiet rest time in ' + l : 'Circle time in ' + l + ': listening to the story';
   if (A.region !== 'PRI') A.snapIn = true;   // lesson already under way: in their seat at once
   visit(A, { x, z, yaw:Math.PI, region:'PRI' }, { armFwd: preMode === 'circle' || mode === 'dropoff' ? 0.1 : 0.5 }, rnd(8, 12), d);
   return true;
@@ -9073,7 +9166,8 @@ const streamFor = pct => pct >= 85 ? 'aura' : pct >= 65 ? 'vibe' : 'glow';
 const streamTag = id => { const s = streamBy(id); return `<span class="o-chip" style="background:${s.bg};color:${s.col}">${s.icon} <b>${s.n}</b></span>`; };
 
 /* grade level = the pupil's wing + age: Reception, Year 1-7 (KG1, KG2, Primary 1-6), JHS 1-3 */
-const ROOM_CAP = 10;
+let ROOM_CAP = 10;
+const capK = k => { const t = String(k).split('|').pop().toLowerCase(), st = t.startsWith('aura') ? 'aura' : t.startsWith('vibe') ? 'vibe' : t.startsWith('glow') ? 'glow' : t, c = OWN.um && OWN.um.cap && OWN.um.cap[st]; return c > 0 ? c : ROOM_CAP; };   // per-stream classroom size set by the Owner, else the school-wide size
 function gradeFor(w, a){                                   // Reception (KG1), Year 1 (KG2), Years 2-7 (Primary 1-6), then JHS
   if (w === 'pre') return a <= 4 ? { n:'Reception', ord:0 } : { n:'Year 1', ord:1 };
   const g = clampN(a - 4, 2, 10); return { n:'Year ' + g, ord:g };   // Years 8, 9, 10 = Form 1, 2, 3 (ages 12, 13, 14)
@@ -9101,7 +9195,7 @@ function classRoll(){
     const a = OWN.applicants.find(x => x.id == id), n0 = OWN.kids.length;
     if (a && intakeOpenFor(a.wing || 'pre')){
       const w = a.wing || 'pre', g = gradeFor(w, a.age != null ? a.age : admAges(w)[0]), st = streamFor(examOf(a).pct), key = g.ord + '|' + st, here = OWN.kids.filter(n => wingOf(n) === w && roomKeyOf(n) === key).length;
-      if (here >= ROOM_CAP) return toast(g.n + ' ' + streamBy(st).n + ' is full (' + ROOM_CAP + ' of ' + ROOM_CAP + '). ' + a.child + ' would join this classroom.');
+      if (here >= capK(key)) return toast(g.n + ' ' + streamBy(st).n + ' is full (' + capK(key) + ' of ' + capK(key) + '). ' + a.child + ' would join this classroom.');
       const used = new Set(kidsIn(w).map(roomKeyOf)); used.add(key);
       if (here === 0 && teachersIn(w).length < used.size) return toast(a.child + ' would start the ' + g.n + ' ' + streamBy(st).n + ' classroom. Hire a class teacher for ' + WINGS[w].name + ' first.');
     }
@@ -9153,13 +9247,13 @@ function classroomsHtml(){
     <p class="o-note">Every grade has three classrooms, one per stream (Aura, Vibe, Glow-Up), and each classroom has its own class teacher and up to ${ROOM_CAP} pupils.</p>
     ${ws.map(w => WING_GRADES[w].map(o => `<div class="o-item col"><div class="o-main"><b>${gradeName(o)}</b> <small>${WINGS[w].name}</small>${STREAMS.map(sm => {
       const k = o + '|' + sm.id, ps = kidsIn(w).filter(n => roomKeyOf(n) === k), t = teachersIn(w).find(x => x.room === k);
-      return `<span><b style="color:${sm.col}">${sm.icon} ${sm.n}</b> · ${ps.length}/${ROOM_CAP} pupils · ${t ? 'Teacher: <b>' + t.name + '</b>' : ps.length ? '<span class="o-warn">no teacher yet</span>' : 'empty classroom'} ${roomBadge(k, ps.length, t)}</span>`;
+      return `<span><b style="color:${sm.col}">${sm.icon} ${sm.n}</b> · ${ps.length}/${capK(k)} pupils · ${t ? 'Teacher: <b>' + t.name + '</b>' : ps.length ? '<span class="o-warn">no teacher yet</span>' : 'empty classroom'} ${roomBadge(k, ps.length, t)}</span>`;
     }).join('')}</div></div>`).join('')).join('')}</section>`;
 }
 function rollRows(){
   const roll = classRoll(); if (!roll.length) return '<p class="o-empty">No pupils enrolled yet.</p>';
   return roll.map(R => `<div class="o-item col"><div class="o-main"><b>${R.g.n}</b> <small>${R.aura.length + R.vibe.length + R.glow.length} pupils in 3 classrooms</small>
-    ${STREAMS.map(s => `<span><b style="color:${s.col}">${s.icon} ${s.n}</b> (${R[s.id].length}/${ROOM_CAP}): ${R[s.id].map(n => n + ' ' + pupilOf(n).ent + '%').join(', ') || 'no pupils'}</span>`).join('')}</div></div>`).join('');
+    ${STREAMS.map(s => `<span><b style="color:${s.col}">${s.icon} ${s.n}</b> (${R[s.id].length}/${capK(s.id)}): ${R[s.id].map(n => n + ' ' + pupilOf(n).ent + '%').join(', ') || 'no pupils'}</span>`).join('')}</div></div>`).join('');
 }
 function streamSection(){
   return `<section class="o-sec"><h3>Grade Levels &amp; Streams <small>Aura · Vibe · Glow-Up</small></h3>${streamKey()}
@@ -9367,7 +9461,7 @@ function cwLog(t, key, kids){
   const subs = [...new Set((r.days[dow - 1] || []).filter(x => x && !/Physical Education|Music & Drama/.test(x)))]; if (!subs.length) return false;
   const sc = {}; kids.forEach(n => { sc[n] = {}; subs.forEach(sj => { sc[n][sj] = markOf(n, sj); }); });
   const avgOf = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0;
-  const rows = subs.map(sj => { const v = kids.map(n => sc[n][sj]); return { sj, lang:sj === TT_SPAN ? 'Spanish' : 'British', avg:avgOf(v), ok:v.filter(x => x >= 60).length, N:v.length }; });
+  const rows = subs.map(sj => { const v = kids.map(n => sc[n][sj]); return { sj, lang:TT_ES.has(sj) ? 'Spanish' : 'British', avg:avgOf(v), ok:v.filter(x => x >= 60).length, N:v.length }; });
   const per = kids.map(n => ({ n, v:avgOf(subs.map(sj => sc[n][sj])) })).sort((a, b) => a.v - b.v), hi = per[per.length - 1], lo = per.slice(0, Math.min(2, per.length)).filter(x => x !== hi);
   const bA = avgOf(rows.filter(x => x.lang === 'British').map(x => x.avg)), eA = avgOf(rows.filter(x => x.lang === 'Spanish').map(x => x.avg)), all = avgOf(rows.map(x => x.avg));
   const text = 'Written Classwork log, ' + labelOf(dateKey()) + '. Pupils wrote in their exercise books in every lesson; I marked it all today.\n' +
@@ -10164,7 +10258,7 @@ function smDoAdmit(p, txt){
   try { assignPupils(); } catch (e) { /* optional */ }
   const by = {}; okR.forEach(r => { (by[r.cls] = by[r.cls] || []).push(r.a.child); });
   const rosterN = lbl => OWN.kids.filter(n => roomLabel(roomKeyOf(n)) === lbl).length;
-  const joined = Object.keys(by).map(lbl => lbl + ' (' + by[lbl].join(', ') + '; now ' + rosterN(lbl) + '/' + ROOM_CAP + ')').join(', ');
+  const joined = Object.keys(by).map(lbl => lbl + ' (' + by[lbl].join(', ') + '; now ' + rosterN(lbl) + '/' + capK(lbl) + ')').join(', ');
   const short = w => /full/i.test(w) ? 'class is full (' + ROOM_CAP + '/' + ROOM_CAP + ')' : /afford/i.test(w) ? 'fee too high for the family' : /teacher/i.test(w) ? 'needs a class teacher' : 'no free places';
   const parts = [okR.length + ' of ' + sel.length + ' applicant' + (sel.length === 1 ? '' : 's') + ' accepted and now Enrolled'];
   if (okR.length) parts.push('Joined: ' + joined);
@@ -10423,11 +10517,11 @@ SM_INT.unshift(
   function smDoSchedule(p, txt){ const r = smSchedCore(txt); try { renderOwner(); } catch (e) { /* optional */ } return r.msg; }
 
   /* ---------- TIMETABLE (subjects per period for each department, and each class's own weekly timetable) ---------- */
-  const SUBJ = [['Science Lab', /science lab|\blab\b/], ['Science', /\bscience\b/], ['Mathematics', /\bmath(?:s|ematics)?\b/], ['English Language', /\benglish\b/], ['Reading & Phonics', /\breading\b/], ['Handwriting & Writing', /handwriting/], ['Written Classwork', /written classwork|classwork/], ['Spanish / Español', /\bspanish\b|español/], ['Computing Lab', /computing|\bict\b|computer/], ['History & Geography', /history|geography/], ['Design & Technology', /design (?:&|and) tech|\bd&t\b|technology/], ['Social Studies', /social studies/], ['Creative Arts', /creative arts|\barts?\b/], ['Physical Education', /\bp\.?e\.?\b|physical education|\bsports?\b/], ['Religious & Moral Education', /\brme\b|religious|moral education/], ['Music & Drama', /music|drama/], ['ROT', /rotating|rotation|\brot\b/]];
+  const SUBJ = [['Science Lab', /science lab|\blab\b/], ['Science', /\bscience\b/], ['Mathematics', /\bmath(?:s|ematics)?\b/], ['English Language', /\benglish\b/], ['Reading & Phonics', /\breading\b/], ['Handwriting & Writing', /handwriting/], ['Written Classwork', /written classwork|classwork/], ['Spanish / Español', /\bspanish\b|español/], ['Computing Lab', /computing|\bict\b|computer/], ['History & Geography', /history|geography/], ['Design & Technology', /design (?:&|and) tech|\bd&t\b|technology/], ['Social Studies', /social studies/], ['Creative Arts', /creative arts|\barts?\b/], ['Physical Education', /\bp\.?e\.?\b|physical education|\bsports?\b/], ['Religious & Moral Education', /\brme\b|religious|moral education/], ['Music & Drama', /music|drama/], ['AUTO', /\bauto(?:matic)?\b|stagger|rotating|rotation|\brot\b/]];
   const PREMAP = [['free', /free play/], ['play', /play ?ground|outdoor|\bplay\b/], ['phonics', /phonics|letters?/], ['numbers', /numbers?|counting/], ['spanish', /spanish|español/], ['arts', /\barts?\b|crafts?/], ['nap', /\bnap\b|quiet time|\brest\b/], ['circle', /circle/]];
   const ORD = { first:1, second:2, third:3, fourth:4, fifth:5, sixth:6, seventh:7, eighth:8 };
   const DEPT_NAME = { pre:'Preschool', lp:'Lower Primary', up:'Upper Primary' };
-  const deptsIn = L => { const o = []; if (/pre-?school|reception|nursery|kindergarten|\byear 1\b/.test(L)) o.push('pre'); if ((/lower primary|\bprimary\b|\byear [2-4]\b/.test(L)) && !/upper primary/.test(L)) o.push('lp'); if (/upper primary|\bks3\b|junior high|\bjhs\b|\byear [5-9]\b|\byear 10\b|\bform [1-3]\b/.test(L)) o.push('up'); return o; };
+  const deptsIn = L => { const o = []; if (/pre-?school|reception|nursery|kindergarten/.test(L)) o.push('pre'); if ((/lower primary|\bprimary\b|\byear [1-4]\b/.test(L)) && !/upper primary/.test(L)) o.push('lp'); if (/upper primary|\bks3\b|junior high|\bjhs\b|\byear [5-9]\b|\byear 10\b|\bform [1-3]\b/.test(L)) o.push('up'); return o; };
   const periodsIn = seg => {
     const out = new Set(); let m;
     const g = seg.match(/\b(?:periods?|lessons?)\s*((?:\d{1,2}(?:\s*(?:,|and|&|to|-)\s*)?)+)/);
@@ -10451,7 +10545,7 @@ SM_INT.unshift(
         if (d === 'up' && val === 'Science') val = 'Science Lab'; else if (d === 'lp' && val === 'Science Lab') val = 'Science';
         if (!val){ fail.push((d === 'pre' ? 'Preschool uses activities (Phonics, Numbers, Spanish, Arts, Nap, Playground, Free Play, Circle Time)' : DEPT_NAME[d] + ' uses subjects') + ', so "' + seg.trim().slice(0, 30) + '" was not applied there'); return; }
         if (d !== 'pre' && !DEPT_OPTS[d].includes(val)){ fail.push(val + ' is not offered in the ' + DEPT_NAME[d] + ' timetable'); return; }
-        per.forEach(i => { if (i < 1 || i > n){ fail.push('period ' + i + ' does not exist (the school day has ' + n + ' academic periods)'); return; } while (DEPT[d].length < i) DEPT[d].push('ROT'); DEPT[d][i - 1] = val; done.push(DEPT_NAME[d] + ' period ' + i + ' = ' + (d === 'pre' ? ACT_BY[val].n : rotName(val))); });
+        per.forEach(i => { if (i < 1 || i > n){ fail.push('period ' + i + ' does not exist (the school day has ' + n + ' academic periods)'); return; } while (DEPT[d].length < i) DEPT[d].push(d === 'pre' ? 'circle' : 'AUTO'); DEPT[d][i - 1] = val; done.push(DEPT_NAME[d] + ' period ' + i + ' = ' + (d === 'pre' ? ACT_BY[val].n : rotName(val))); });
       });
     });
     if (done.length){ try { ensureTT(); renderOwner(); } catch (e) { /* optional */ } return 'Timetable updated: ' + done.join('; ') + '. Every affected class timetable is rewritten by its class teacher from today.' + (fail.length ? ' Not applied: ' + fail.join('; ') + '.' : ''); }
@@ -10474,7 +10568,7 @@ SM_INT.unshift(
         const k = ks[0], r = OWN.tt && OWN.tt.rooms && OWN.tt.rooms[k], dw = clockDate().getDay(), di = (dw >= 1 && dw <= 5 ? dw : 1) - 1;
         if (!r) return roomLabel(k) + ' has no timetable yet: it needs a class teacher (Staff tab).';
         const li = lessonSlotsOf(), S = slotsFrom(SCHED.active);
-        return roomLabel(k) + ' ' + ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'][di] + ' (written by ' + r.by + '): ' + li.map((o, i) => fmtTime(S[o.i].from) + ' ' + rotName(r.days[di][i])).join(' · ') + '. To change it, say for example "put Science in period 3 for Upper Primary".';
+        return roomLabel(k) + ' ' + ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'][di] + ' (written by ' + r.by + '): ' + li.map((o, i) => fmtTime(S[o.i].from) + ' ' + r.days[di][i] + (r.rooms && r.rooms[di][i] ? ' (' + r.rooms[di][i] + ')' : '')).join(' · ') + '. To change it, say for example "put Science in period 3 for Upper Primary".';
       }
     } catch (e) { /* fall through */ }
     return 'No timetable change found in that order, so nothing was changed. Department pattern now (period 1 to ' + n + '): Preschool ' + DEPT.pre.slice(0, n).map(v => (ACT_BY[v] || {}).n || v).join(', ') + ' | Lower Primary ' + DEPT.lp.slice(0, n).map(rotName).join(', ') + ' | Upper Primary ' + DEPT.up.slice(0, n).map(rotName).join(', ') + '. Try "put Mathematics in period 1 for Upper Primary" or "write a new timetable for Year 3 Vibe".';
@@ -10528,7 +10622,7 @@ SM_INT.unshift(
       kids.forEach(n => {
         const cur = roomKeyOf(n), ord = cur.split('|')[0], dst = ord + '|' + st;
         if (cur === dst){ bad.push(n + ' is already in ' + roomLabel(cur)); return; }
-        const full = OWN.kids.filter(q => roomKeyOf(q) === dst).length; if (full >= ROOM_CAP){ bad.push(roomLabel(dst) + ' is full (' + full + ' of ' + ROOM_CAP + '), so ' + n + ' stays in ' + roomLabel(cur)); return; }
+        const full = OWN.kids.filter(q => roomKeyOf(q) === dst).length; if (full >= capK(dst)){ bad.push(roomLabel(dst) + ' is full (' + full + ' of ' + capK(dst) + '), so ' + n + ' stays in ' + roomLabel(cur)); return; }
         pupilOf(n).stream = st; try { assignPupils(); } catch (e) { /* optional */ }
         const t = ttTeacherOf(roomKeyOf(n)); out.push(n + ' moved from ' + roomLabel(cur) + ' to ' + roomLabel(roomKeyOf(n)) + (t ? ' (class teacher ' + t.short + ')' : ' (no class teacher yet: hire one in the Staff tab)'));
       });
@@ -10539,7 +10633,7 @@ SM_INT.unshift(
         else { if (!OWN.leaving.includes(n)) OWN.leaving.push(n); out.push(n + ' is withdrawn and leaves when the term bill is settled (say "remove ' + n.split(' ')[0] + ' now" to remove them immediately)'); }
       });
     } else if (rooms.length || (kids.length && /\b(which class|what class|where is|who is|class of)\b/.test(L)) || /\b(class list|roll|register|how many|who is in|who.?s in|list)\b/.test(L)){
-      if (rooms.length) rooms.forEach(k => { const m = ttRooms()[k] || [], t = ttTeacherOf(k); out.push(roomLabel(k) + ': ' + m.length + ' of ' + ROOM_CAP + ' pupils' + (m.length ? ' (' + m.slice(0, 10).join(', ') + ')' : '') + ', class teacher ' + (t ? t.short : 'not hired yet')); });
+      if (rooms.length) rooms.forEach(k => { const m = ttRooms()[k] || [], t = ttTeacherOf(k); out.push(roomLabel(k) + ': ' + m.length + ' of ' + capK(k) + ' pupils' + (m.length ? ' (' + m.slice(0, 10).join(', ') + ')' : '') + ', class teacher ' + (t ? t.short : 'not hired yet')); });
       else if (kids.length) kids.forEach(n => { const k = roomKeyOf(n), t = ttTeacherOf(k); out.push(n + ' is in ' + roomLabel(k) + ', age ' + pupAge(n) + ', class teacher ' + (t ? t.short : 'not hired yet')); });
       else { const R = ttRooms(); out.push('Pupils on roll: ' + OWN.kids.length + '. ' + Object.keys(R).sort((a, b) => (+a.split('|')[0] - +b.split('|')[0]) || a.localeCompare(b)).map(k => roomLabel(k) + ' ' + R[k].length).join(' · ')); }
     }
@@ -10655,13 +10749,434 @@ window.addEventListener('keydown', e => { if (SMS.open && e.key === 'Escape'){ e
 { const _bm = boardMinute; boardMinute = function(t){ _bm.apply(this, arguments); if (!SM_QUIET) smBoardPost('Board minute: ' + t); }; }
 smBadge();
 
+
+/* ======================================================================
+   UNIVERSAL LIVE STATE & RULE MUTATOR
+   Any free-text order from the Owner (Staff & Board chat) is parsed and applied straight to the live game state:
+   cash, fees, salaries, pupil stats, classroom size per stream, prefects, admissions, custom rules / events / buffs / policies,
+   brand-new staff roles (auto-added to Hire Staff) and new facilities. Every change is confirmed with an exact Before -> After log,
+   the game is auto-saved at once, and anything needing new 3D assets / code also gets a copyable Build Patch note.
+   ====================================================================== */
+const UMX = {};
+const umEsc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const umFmt = v => (typeof v === 'number' ? (Number.isInteger(v) ? String(v) : String(Math.round(v * 100) / 100)) : String(v));
+const umSub = /\b(lower|reduce|cut|decrease|drop|deduct|subtract|remove|less|take (?:away|off)|minus|slash|withdraw|spend|fine|penali[sz]e|lose|dock|charge)\b/i;
+const umAdd = /\b(raise|increase|add|give|boost|bump|top ?up|plus|more|grant|donate|inject|deposit|reward|bonus|award|improve|increment|hike|lift)\b/i;
+const umK = (n, k) => n * (/^k$/i.test(k || '') ? 1e3 : /^m$/i.test(k || '') ? 1e6 : 1);
+/* numbers in a sentence, ignoring ones that are part of a class name or a head count */
+function umNums(L){
+  const clean = L.replace(/\b(year|form|class|grade|kg|level|term|week|day|days|period|p)\s*\d+/g, ' ').replace(/\b\d+\s*(pupils?|students?|children|kids|teachers?|staff|people|members?|seats?|places?|minutes?|mins?|hours?|days?|weeks?|terms?)\b/g, m => /\b(pupils?|students?|children|kids|seats?|places?)\b/.test(m) && /capacity|per class|class size/.test(L) ? m : ' ');
+  const out = [], re = /([+-]?)\s*(?:₵|¢|gh₵|ghs\s?|ghc\s?)?\s*(\d[\d,]*(?:\.\d+)?)\s*(k|m)?\b\s*(%)?/gi; let m;
+  while ((m = re.exec(clean))){ const v = umK(parseFloat(m[2].replace(/,/g, '')), m[3]); if (Number.isFinite(v)) out.push({ v:m[1] === '-' ? -v : v, pct:!!m[4], i:m.index }); }
+  return out;
+}
+/* what to do with a number: { mode:'set'|'add'|'pct', val } */
+function umSpec(L){
+  const ns = umNums(L); if (!ns.length) return null;
+  const n = ns[0], toNum = /\b(?:to|at|=|equal to|of exactly)\s*(?:be\s*)?(?:₵|¢|gh₵|ghs\s?|ghc\s?)?\s*\d/.test(L), setW = /\b(set|make|change|update|fix|peg|put|reset|standardi[sz]e)\b/.test(L);
+  const sub = umSub.test(L) && !/\bset\b.*\bto\b/.test(L), add = umAdd.test(L);
+  if (n.pct && !toNum) return { mode:'pct', val:(sub && !add ? -1 : 1) * Math.abs(n.v) };
+  if (toNum || (setW && !sub && !add)) return { mode:'set', val:n.v };
+  return { mode:'add', val:(n.v < 0 ? -1 : sub && !add ? -1 : 1) * Math.abs(n.v) };
+}
+const umApplySpec = (cur, sp, lo, hi) => { let v = sp.mode === 'set' ? sp.val : sp.mode === 'pct' ? cur * (1 + sp.val / 100) : cur + sp.val; v = Math.round(v * 100) / 100; return lo != null ? Math.min(hi, Math.max(lo, v)) : v; };
+const umAvg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length * 10) / 10 : 0;
+
+/* ---- who is meant: pupils, staff ---- */
+function umPupils(L){
+  const kids = OWN.kids; let sel = null, label = '';
+  const named = kids.filter(n => { const l = n.toLowerCase(), f = l.split(' ')[0]; return L.includes(l) || (f.length > 2 && new RegExp('\\b' + umEsc(f) + '\\b').test(L) && !/^(year|reception|aura|vibe|glow|form|term|class)$/.test(f)); });
+  if (named.length && named.length <= 12) return { list:named, label:named.length === 1 ? named[0] : named.length + ' named pupils' };
+  const gm = L.match(/\byear\s*(\d+)/), fm = L.match(/\bform\s*([123])\b/), ord = /\breception\b|\bkg\s?1\b/.test(L) ? 0 : gm ? +gm[1] : fm ? 7 + +fm[1] : null;
+  const st = /\baura\b/.test(L) ? 'aura' : /\bvibe\b/.test(L) ? 'vibe' : /glow/.test(L) ? 'glow' : null;
+  const wing = /pre-?school/.test(L) ? 'pre' : /lower primary/.test(L) ? 'lp' : /upper primary|\bjhs\b/.test(L) ? 'up' : null;
+  if (ord != null || st || wing){
+    sel = kids.filter(n => (ord == null || gradeLevelOf(n).ord === ord) && (!st || streamOf(n) === st) && (!wing || wingOf(n) === wing));
+    label = (ord != null ? gradeName(ord) + ' ' : '') + (st ? streamBy(st).n + ' ' : '') + (wing ? WINGS[wing].name + ' ' : '') + 'pupils';
+    return { list:sel, label:label.trim() };
+  }
+  return { list:kids.slice(), label:'all pupils', all:true };
+}
+const umStaffKeys = { teacher:/teachers?|class teachers?/, reception:/receptionists?|nann(?:y|ies)/, cook:/cooks?|chefs?/, driver:/drivers?/, nurse:/nurses?/, guard:/guards?|security/, matron:/matrons?|houseparents?/, escort:/escorts?/, admin:/admin(?:istrators?)?/ };
+function umStaff(L){
+  const all = OWN.staff, named = all.filter(t => { const f = String(t.short || t.name).toLowerCase(); return f.length > 2 && new RegExp('\\b' + umEsc(f) + '\\b').test(L); });
+  if (named.length) return { list:named, label:named.map(t => t.short).slice(0, 4).join(', ') + (named.length > 4 ? '…' : '') };
+  if (/\b(all|every|each)\s+(staff|employees|workers|team)\b|\beveryone\b|\ball staff\b|\bstaff\b.*\b(all|everyone)\b/.test(L)) return { list:all.slice(), label:'all staff' };
+  for (const [ty, re] of Object.entries(umStaffKeys)) if (re.test(L)){ const l = all.filter(t => t.type === ty); return { list:l, label:l.length ? l.length + ' ' + ty + (l.length === 1 ? '' : 's') : 'no ' + ty + 's on staff' }; }
+  for (const ty of Object.keys(SUP)){ const D = SUP[ty]; if (D.x && D.kw && D.kw.test(L)){ const l = all.filter(t => t.type === ty); return { list:l, label:l.length ? l.length + ' ' + D.title.toLowerCase() : 'no ' + D.title.toLowerCase() + ' on staff' }; } }
+  return null;
+}
+
+/* ---- each handler: returns { lines:[ 'Label: before → after', ... ], patch?:string, note?:string } or null if it is not for it ---- */
+const UM_H = [];
+const umH = (id, test, run) => UM_H.push({ id, test, run });
+
+/* 1. CASH / BUDGET */
+umH('cash', L => /\b(cash|budget|balance|treasury|funds?|bank|money|kitty|account)\b/.test(L) && !/\b(fee|salary|salaries|payroll|wage|rule|policy|every|each|daily|weekly)\b/.test(L) && umNums(L).length, L => {
+  const sp = umSpec(L), soc = /social|marketing|advert|promo/.test(L), cur = soc ? OWN.social.budget : OWN.cash; if (!sp) return null;
+  const v = Math.round(umApplySpec(cur, sp)), d = v - cur;
+  if (soc) OWN.social.budget = Math.max(0, v); else { OWN.cash = v; logTx('Owner order: cash ' + (d >= 0 ? 'added' : 'removed'), d); }
+  return { lines:[(soc ? 'Social-media budget' : 'School cash') + ': ' + money(cur) + ' → ' + money(v) + ' (' + (d >= 0 ? '+' : '') + money(d).replace('-₵', '₵-') + ')'] };
+});
+
+/* 2. FEES */
+umH('fees', L => /\b(fees?|tuition|school fees?|boarding|transport|bus fare)\b/.test(L) && !/\b(rule|policy|every|each|daily|weekly|monthly|waive|exempt)\b/.test(L) && umNums(L).length, L => {
+  const sp = umSpec(L); if (!sp) return null; const lines = [];
+  if (/boarding/.test(L)){ const cur = OWN.boardFee, v = Math.max(0, Math.round(umApplySpec(cur, sp))); OWN.boardFee = v; return { lines:['Boarding fee: ' + money(cur) + ' → ' + money(v)] }; }
+  if (/transport|bus fare|bus fee/.test(L)){ const cur = OWN.transFee || 0, v = Math.max(0, Math.round(umApplySpec(cur, sp))); OWN.transFee = v; return { lines:['Transport fee: ' + money(cur) + ' → ' + money(v)] }; }
+  const ws = /pre-?school|reception|year 1\b/.test(L) ? ['pre'] : /lower primary/.test(L) ? ['lp'] : /upper primary|jhs/.test(L) ? ['up'] : openWings();
+  ws.forEach(w => {
+    if (!wingOpen(w)){ lines.push(WINGS[w].name + ': not open yet, no fee to change'); return; }
+    const cur = termFeeOf(w), v = Math.max(0, Math.round(umApplySpec(cur, sp) / 10) * 10);
+    if (w === 'pre'){ OWN.termFee = v; OWN.fee = v / FEE_WKS; } else { OWN.wFee = OWN.wFee || {}; OWN.wFee[w] = v; }
+    lines.push(WINGS[w].name + ' termly fee: ' + money(cur) + ' → ' + money(termFeeOf(w)));
+  });
+  return { lines };
+});
+
+/* 3. SALARIES & BONUSES */
+umH('salary', L => /\b(salary|salaries|wages?|payroll|pay ?rise|pay ?cut|raise|bonus)\b/.test(L) && !/\b(every|each (?:week|month|term|day)|daily|weekly|monthly|termly|policy|rule)\b/.test(L) && umNums(L).length && umStaff(L), L => {
+  const sp = umSpec(L), S = umStaff(L); if (!sp || !S) return null; if (!S.list.length) return { lines:['Nobody to change: ' + S.label + '. Hire them first, then repeat the order.'], none:true }; const lines = [], bonus = /\bbonus\b/.test(L);
+  if (bonus){ let tot = 0; S.list.forEach(t => { const amt = sp.mode === 'pct' ? Math.round(t.salary * Math.abs(sp.val) / 100) : Math.abs(Math.round(sp.val)); tot += amt; t.stress = Math.max(0, t.stress - 12); }); const c0 = OWN.cash; OWN.cash -= tot; OWN.spend.staff += tot; logTx('Owner bonus: ' + S.label, -tot); return { lines:['Bonus paid to ' + S.label + ' (' + S.list.length + '): ' + money(tot) + ' in total, stress −12 each', 'School cash: ' + money(c0) + ' → ' + money(OWN.cash)] }; }
+  const w0 = OWN.staff.reduce((a, t) => a + t.salary, 0);
+  S.list.slice(0, 40).forEach(t => { const cur = t.salary, v = Math.max(0, Math.round(umApplySpec(cur, sp) / 5) * 5); t.salary = v; if (S.list.length <= 6) lines.push(t.short + ' (' + t.role + ') weekly salary: ' + money(cur) + ' → ' + money(v)); });
+  if (S.list.length > 6) lines.push(S.label + ' (' + S.list.length + ') weekly salary: ' + sp.mode + ' ' + (sp.mode === 'pct' ? sp.val + '%' : money(sp.val)) + ' applied to each');
+  const w1 = OWN.staff.reduce((a, t) => a + t.salary, 0); lines.push('Total weekly payroll: ' + money(w0) + ' → ' + money(w1)); return { lines };
+});
+
+/* 4. PUPIL STATS, GRADES, DISCIPLINE */
+const UM_STAT = [['disc', /discipline|behaviou?r|conduct/, 'Discipline', 0, 100], ['civic', /civic|citizenship/, 'Civic sense', 0, 100], ['morale', /morale|mood|happiness/, 'Morale', 0, 100], ['sr', /stress/, 'Stress', 0, 100],
+  ['rel', /teacher relationship|relationship/, 'Teacher relationship', 0, 100], ['cha', /charisma/, 'Charisma', 0, 100], ['pop', /popularity/, 'Popularity', 0, 100], ['spk', /speaking|public speaking/, 'Public speaking', 0, 100],
+  ['help', /helpful(?:ness)?/, 'Helpfulness', -10, 20], ['dem', /demerits?/, 'Disciplinary demerits', 0, 9], ['tardy', /tardiness|lateness|late marks?/, 'Tardiness', 0, 99], ['uni', /uniform/, 'Uniform score', 0, 100],
+  ['acad', /academics?|grades?|marks?|scores?|results?|performance/, 'Academic score', 0, 100], ['lrn', /learning/, 'Learning progress', 0, 1e5], ['ab', /\bability|aptitude\b/, 'Ability', -30, 30]];
+umH('pupil', L => UM_STAT.some(s => s[1].test(L)) && umNums(L).length && !/\b(every|each (?:week|month|term|day)|daily|weekly|monthly|termly|policy|rule|for \d+ days)\b/.test(L) && !umStaff(L), L => {
+  const stat = UM_STAT.find(s => s[1].test(L)), sp = umSpec(L); if (!stat || !sp) return null; const P = umPupils(L); if (!P.list.length) return { lines:['No pupils match "' + P.label + '" yet (the school has ' + OWN.kids.length + ' enrolled), so nothing changed.'], none:true };
+  const get = n => stat[0] === 'acad' ? acadOf(n) : stat[0] === 'lrn' ? Math.round(pupilOf(n).lrn * 100) / 100 : stat[0] === 'ab' ? pupilOf(n).ab : chrOf(n)[stat[0]];
+  const set = (n, v) => { if (stat[0] === 'acad'){ const p = pupilOf(n); p.hist = p.hist || []; if (p.hist.length) p.hist[p.hist.length - 1].s = v; else p.hist.push({ id:'owner-' + dateKey(), s:v }); } else if (stat[0] === 'lrn') pupilOf(n).lrn = v; else if (stat[0] === 'ab') pupilOf(n).ab = v; else chrOf(n)[stat[0]] = v; };
+  const bef = P.list.map(get); P.list.forEach((n, i) => set(n, umApplySpec(bef[i], sp, stat[3], stat[4])));
+  const aft = P.list.map(get), lines = [];
+  if (P.list.length <= 6) P.list.forEach((n, i) => lines.push(n + ' · ' + stat[2] + ': ' + umFmt(bef[i]) + ' → ' + umFmt(aft[i]))); else lines.push(P.label + ' (' + P.list.length + ') · average ' + stat[2] + ': ' + umAvg(bef) + ' → ' + umAvg(aft));
+  if (stat[0] === 'disc' || stat[0] === 'dem') lines.push('Recorded on each pupil\'s Discipline file');
+  return { lines };
+});
+
+/* 4b. STAFF STRESS / ENERGY */
+umH('staffstat', L => /\b(stress|energy|tired|rested)\b/.test(L) && umStaff(L) && umNums(L).length && !umLead(L), L => {
+  const S = umStaff(L), sp = umSpec(L), key = /energy|rested/.test(L) ? 'energy' : 'stress'; if (!S || !sp) return null; if (!S.list.length) return { lines:['Nobody to change: ' + S.label + '.'], none:true };
+  const bef = S.list.map(t => t[key]); S.list.forEach(t => { t[key] = umApplySpec(t[key], sp, 0, 100); });
+  return { lines:[S.label + ' · ' + key + ': ' + (S.list.length === 1 ? umFmt(bef[0]) + ' → ' + umFmt(S.list[0][key]) : umAvg(bef) + ' → ' + umAvg(S.list.map(t => t[key])) + ' (average of ' + S.list.length + ')')] };
+});
+/* 5. CLASSROOM CAPACITY PER STREAM */
+umH('cap', L => /\b(capacity|class size|classroom size|max(?:imum)?(?: pupils)?|pupils per class(?:room)?|seats|places per)\b/.test(L) && /\b(aura|vibe|glow|stream|class|classroom|pupils|all)\b/.test(L) && umNums(L).length, L => {
+  const ns = umNums(L).filter(x => !x.pct); if (!ns.length) return null; const n = Math.round(Math.min(40, Math.max(1, Math.abs(ns[0].v)))), u = OWN.um, lines = [];
+  const sts = ['aura', 'vibe', 'glow'].filter(s => new RegExp(s === 'glow' ? 'glow' : '\\b' + s + '\\b').test(L));
+  if (sts.length){ sts.forEach(s => { const cur = capK(s); u.cap[s] = n; lines.push(streamBy(s).icon + ' ' + streamBy(s).n + ' classroom capacity: ' + cur + ' → ' + n + ' pupils'); }); }
+  else { const cur = ROOM_CAP; ROOM_CAP = n; u.roomCap = n; u.cap = {}; lines.push('Classroom capacity (Aura, Vibe and Glow-Up): ' + cur + ' → ' + n + ' pupils'); }
+  umCaps(); try { assignPupils(); } catch (e) { /* optional */ }
+  const out = { lines };
+  if (n > 10) out.patch = umPatch('Classroom capacity above 10 pupils', ['Runtime: capacity set to ' + n + ' (admissions, rosters, Classrooms tab, timetable room checks all use it).', 'New assets/code needed: each class block (BLOCKS in "CLASS BLOCKS", ~line 2081) has a fixed set of desk/pupil meshes; extra pupils beyond the existing desks are enrolled and counted but are not drawn at a desk.', 'Patch: in the class-block builder, create ' + n + ' desk+pupil mesh pairs per block (loop up to capK(stream)) and widen the block depth by ~0.45 per extra row.']);
+  return out;
+});
+function umCaps(){ const u = OWN.um, m = Math.max(ROOM_CAP, ...['aura', 'vibe', 'glow'].map(s => u.cap[s] || 0)); WINGS.pre.ratio = WINGS.lp.ratio = WINGS.up.ratio = Math.max(10, m); }
+
+/* 6. PREFECTS & LEADERSHIP */
+umH('lead', L => /\b(prefects?|deputy|head ?boy|head ?girl|delegad[oa]|class captain|monitor|school captain|house captain|senior prefect)\b/.test(L) && /\b(appoint|make|name|elect|promote|remove|dismiss|sack|strip|demote|resign|fire|assign|choose|set)\b/.test(L), L => {
+  const named = OWN.kids.filter(n => { const l = n.toLowerCase(), f = l.split(' ')[0]; return L.includes(l) || (f.length > 2 && new RegExp('\\b' + umEsc(f) + '\\b').test(L)); }), lines = [], rm = /\b(remove|dismiss|sack|strip|demote|resign|fire)\b/.test(L);
+  const title = /head ?boy/.test(L) ? 'Head Boy' : /head ?girl/.test(L) ? 'Head Girl' : /school captain/.test(L) ? 'School Captain' : /house captain/.test(L) ? 'House Captain' : null;
+  if (title){
+    const u = OWN.um, cur = u.lead[title] || 'vacant';
+    if (!rm && !named.length) return { lines:['Tell me which pupil (by name) should be ' + title + '.'], none:true };
+    if (rm){ delete u.lead[title]; lines.push(title + ': ' + cur + ' → vacant'); } else { const n = named[0], c = chrOf(n); u.lead[title] = n; c.morale = clampN(c.morale + 8, 0, 100); c.civic = clampN(c.civic + 5, 0, 100); lines.push(title + ': ' + cur + ' → ' + n); lines.push(n + ' · morale +8, civic sense +5'); }
+    return { lines };
+  }
+  const dep = /\bdeputy|subdelegad/.test(L), P = OWN.pref;
+  if (rm && !named.length){ const P2 = umPupils(L); if (P2.all && !/\ball\b|every/.test(L)) return { lines:['Which class? Name a year and stream (e.g. "remove the prefect of Year 3 Aura") or say "remove all prefects".'] }; const keys = [...new Set(P2.list.map(roomKeyOf))]; keys.forEach(k => { const R = prefRoom(k); if (!R.prefect && !R.deputy) return; lines.push(roomLabel(k) + ' Prefect: ' + (R.prefect || 'none') + ' → none' + (R.deputy ? '; Deputy: ' + R.deputy + ' → none' : '')); R.prefect = R.deputy = null; R.policy = null; }); return { lines:lines.length ? lines : ['No prefects were found for that class, so nothing changed.'] }; }
+  if (!named.length) return { lines:['Tell me which pupil (name) to make prefect or deputy.'], none:true };
+  named.slice(0, 6).forEach(n => {
+    const k = roomKeyOf(n), R = prefRoom(k), c = chrOf(n);
+    if (rm){ if (R.prefect === n){ lines.push(roomLabel(k) + ' Prefect: ' + n + ' → ' + (R.deputy || 'none')); R.prefect = R.deputy; R.deputy = null; } else if (R.deputy === n){ lines.push(roomLabel(k) + ' Deputy: ' + n + ' → none'); R.deputy = null; } return; }
+    if (dep){ lines.push(roomLabel(k) + ' Deputy: ' + (R.deputy || 'none') + ' → ' + n); if (R.prefect === n) R.prefect = null; R.deputy = n; }
+    else { lines.push(roomLabel(k) + ' Prefect: ' + (R.prefect || 'none') + ' → ' + n); if (R.deputy === n) R.deputy = null; R.prefect = n; R.policy = c.manifesto || R.policy; R.since = dateKey(); }
+    c.morale = clampN(c.morale + (dep ? 5 : 10), 0, 100); P.council = true;
+  });
+  return { lines:lines.length ? lines : ['Nobody holding that post was found, so nothing changed.'] };
+});
+
+/* 7. ADMISSIONS ON / OFF */
+umH('adm', L => /\b(admissions?|applications?|intake|enrol+ment)\b/.test(L) && /\b(pause|stop|suspend|freeze|halt|close|resume|restart|reopen|re-open|unfreeze|lift)\b/.test(L) && !umNums(L).length, L => {
+  const on = /\b(resume|restart|reopen|re-open|unfreeze|lift)\b/.test(L), cur = OWN.um.admPaused; OWN.um.admPaused = !on;
+  return { lines:['Admissions: ' + (cur ? 'paused by the Owner' : 'running as normal') + ' → ' + (on ? 'running as normal' : 'paused by the Owner (no applicant can be accepted until you resume)')] };
+});
+
+/* 8. BRAND-NEW STAFF ROLES -> Hire Staff */
+const UM_KNOWN = /\b(teachers?|receptionists?|nann(?:y|ies)|nurses?|cooks?|chefs?|drivers?|guards?|security|matron|houseparents?|escorts?|admin(?:istrators?)?|cleaners?|janitors?|lab tech\w*|coach(?:es)?|librarians?|counsel+ors?|maintenance|handyman|ict|it technicians?|board)\b/;
+function umRole(title){
+  const t = title.replace(/\b\w/g, c => c.toUpperCase()), id = 'x_' + t.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 24); if (!id || id === 'x_') return null;
+  const had = !!SUP[id]; if (!had){
+    const cols = ['#C0392B', '#8E44AD', '#16A085', '#D35400', '#2C3E50', '#B7950B', '#1ABC9C', '#7D3C98'], col = cols[(OWN.um.roles.length + id.length) % cols.length], hx = 14.5 + (OWN.um.roles.length % 8) * 1.1;
+    const first = t.split(' ')[0];
+    SUP[id] = XR(t, first + ' ', col, col, [hx, 21.3, 0], XPOOL, ['Skills: ' + t.toLowerCase() + ' duties, reliable and keen to learn the school.', 'Experienced ' + t.toLowerCase() + ' recommended by another school.', 'Hard-working ' + t.toLowerCase() + ' with excellent references.', 'Calm, organised ' + t.toLowerCase() + ' who works well with pupils and staff.'], s => 260 + s * 70, new RegExp('\\b' + umEsc(t.toLowerCase()) + 's?\\b', 'i'));
+    SUP[id].max = 3; XSTOPS[id] = [['OUT', 4.0, 21.3, 'Carrying out ' + t.toLowerCase() + ' duties'], ['REC', 3.0, 17.4, 'Reporting to Reception'], ['YARD', 16.5, 16.5, 'Checking on ' + t.toLowerCase() + ' work around the grounds']];
+    OWN.um.roles.push({ id, title:t });
+  }
+  return { id, t, had };
+}
+umH('role', L => !!umNewRole(L), L => {
+  const title = umNewRole(L), R = umRole(title), type = R.id, lines = [], c0 = OWN.candidates.filter(c => c.type === type).length;
+  let made = 0; while (OWN.candidates.filter(c => c.type === type).length < 3 && made < 3){ OWN.candidates.push(genSupportCandidate(type)); made++; }
+  const cs = OWN.candidates.filter(c => c.type === type);
+  lines.push('Staff role "' + R.t + '": ' + (R.had ? 'already registered' : 'did not exist → registered with the school'));
+  lines.push('Hire Staff candidates for ' + R.t + ': ' + c0 + ' → ' + cs.length + ' (' + cs.map(c => c.short + ' ' + c.skill + '★ ' + money(c.ask) + '/wk').join(', ') + ')');
+  lines.push('Open the Owner\'s laptop → Hire Staff to sign one; they appear on campus as a ' + R.t + '.');
+  OWN.notes.push('Hire Staff: new role "' + R.t + '" created by the Owner\'s order.');
+  return { lines };
+});
+function umNewRole(L){
+  const m = L.match(/\b(?:hire|recruit|employ|advertise for|bring in|find us|get us|appoint)\s+(?:(?:a|an|some|another|one|two|three|\d+)\s+)(?:new\s+)?([a-z][a-z\-\/ ]{2,34}?)(?=\s+(?:for|to|who|that|so|at|in|on|by|as|and|please|today|now|asap|with)\b|[.,!?]|$)/) || L.match(/\bcreate (?:a |an )?(?:new )?(?:staff )?role (?:of |for |called |named )?(?:a |an |the )?([a-z][a-z\-\/ ]{2,34}?)(?=[.,!?]|$| for | to )/);
+  if (!m) return null;
+  const t = m[1].trim().replace(/\b(staff|member|person|someone|people|new|extra|more|role|position)\b/g, '').replace(/\s+/g, ' ').trim();
+  if (!t || t.split(' ').length > 4 || /^(it|them|him|her|more|one|two|three|someone|somebody)$/.test(t) || UM_KNOWN.test(t)) return null;
+  if (Object.keys(SUP).some(k => !k.startsWith('x_') && SUP[k].kw && SUP[k].kw.test(t))) return null;   // roles the game already knows (nurse, cook…) keep their own flow
+  return t;
+}
+
+/* 9. NEW FACILITIES / ASSETS that the game has no model for */
+const UM_ASSET = /\b(swimming pool|pool|chapel|church|mosque|prayer (?:hall|room)|robotics (?:lab|room)|science lab|computer lab|ict lab|stadium|amphitheat(?:re|er)|garden|farm|greenhouse|statue|fountain|observatory|gym(?:nasium)?|tennis court|basketball court|football pitch|cinema|theat(?:re|er)|music room|art studio|workshop|zoo|water tower|solar (?:panels?|farm)|helipad|bookshop|clinic|museum|aquarium|climbing wall|skate ?park|playground (?:extension|equipment)|sports hall|lecture hall|cafeteria extension|rooftop garden|shade|gazebo)\b/;
+umH('fac', L => /\b(build|construct|add|install|open|create|set up|put up|erect|commission)\b/.test(L) && UM_ASSET.test(L) && !Object.values(SM_BUILD).some(r => r.test(L)), L => {
+  const m = L.match(UM_ASSET)[1], nm = m.replace(/\b\w/g, c => c.toUpperCase()), cost = umNums(L).filter(x => !x.pct)[0], c = cost ? Math.round(cost.v) : 0, u = OWN.um, lines = [];
+  const had = u.facs.find(f => f.name === nm); if (had) return { lines:[nm + ': already registered (' + had.since + ')'] };
+  const f = { name:nm, since:dateKey(), up:0 }; const up = L.match(/(?:upkeep|maintenance|running cost)[^\d₵]*(?:₵|ghs?\s?)?([\d,]+)/); if (up) f.up = +up[1].replace(/,/g, '');
+  u.facs.push(f); const c0 = OWN.cash, s0 = OWN.sat, r0 = OWN.rep;
+  if (c){ OWN.cash -= c; logTx('Owner order: build ' + nm, -c); } OWN.sat = clampN(OWN.sat + 1, 0, 100); OWN.rep = clampN(OWN.rep + 1, 0, 100);
+  lines.push('Campus facility "' + nm + '": none → registered' + (f.up ? ' (upkeep ' + money(f.up) + ' a day)' : ''));
+  if (c) lines.push('School cash: ' + money(c0) + ' → ' + money(OWN.cash)); lines.push('Parent satisfaction: ' + Math.round(s0) + ' → ' + Math.round(OWN.sat), 'School reputation: ' + Math.round(r0) + ' → ' + Math.round(OWN.rep));
+  return { lines, patch:umPatch('New campus asset: ' + nm, ['Runtime: "' + nm + '" is registered in the live state (OWN.um.facs), its upkeep and reputation/satisfaction effects are active and saved.', 'Not in the build: there is no 3D model for it, so nothing new is drawn on the campus yet.', 'Patch: add a builder function (e.g. build' + nm.replace(/\s+/g, '') + '()) beside the other facility builders (FD / FAC3 section): a footprint of ~10 x 8 on a free pad, a label via addLabel("' + nm + '"), and an entry in FD so the Campus tab can show it. Link it to OWN.um.facs[].name so the runtime record and the model share one id.']) };
+});
+
+/* 10. CUSTOM RULES, EVENTS, BUFFS, DEBUFFS, POLICIES (registered into the live day-end loop) */
+const umLead = L => /\b(every|each (?:day|week|term|month|monday|tuesday|wednesday|thursday|friday)|from now on|new (?:rule|policy|event)|for \d+ (?:school )?days|daily|weekly|monthly|termly)\b/.test(L);
+const UM_FX = [
+  ['morale', /morale|mood|happiness|spirit/, 'pupil morale'], ['disc', /discipline|behaviou?r|conduct/, 'pupil discipline'], ['civic', /civic|citizenship/, 'civic sense'], ['sr', /\bstress\b|anxiety/, 'pupil stress'],
+  ['rel', /teacher relationship/, 'teacher relationship'], ['lrn', /learning|academics?|grades?|marks|scores?|performance|results?/, 'learning'], ['sat', /parent satisfaction|satisfaction/, 'parent satisfaction'], ['rep', /reputation/, 'reputation'],
+  ['tstress', /(?:teacher|staff) stress/, 'staff stress'], ['tenergy', /(?:teacher|staff) energy|energy/, 'staff energy'], ['cash', /\b(cash|money|funds?|income|revenue|cedis|donation|levy)\b/, 'cash'],
+];
+const UM_INFER = [
+  [/strict|zero.?tolerance|detention|discipline|no phones?|ban(?:ned)? phones?|curfew/, [['disc', 0.5], ['morale', -0.3]], 'stricter discipline: discipline +0.5, morale −0.3 a day'],
+  [/uniform|dress.?code|shoes/, [['disc', 0.2], ['civic', 0.1]], 'smarter appearance: discipline +0.2, civic +0.1 a day'],
+  [/homework|assignments?/, [['lrn', 3], ['sr', 0.3]], 'more homework: learning +3%, stress +0.3 a day'],
+  [/no homework|ban homework|abolish homework/, [['sr', -0.4], ['lrn', -2]], 'no homework: stress −0.4, learning −2% a day'],
+  [/tutoring|extra lessons?|revision|study (?:group|hour|time)|booster/, [['lrn', 4], ['sr', 0.3]], 'extra study: learning +4%, stress +0.3 a day'],
+  [/sports?|games?|recess|play|nap|music|art\b|dance|drumming|festival|party|treat|celebrat|picnic|movie|talent/, [['morale', 0.6], ['sr', -0.3]], 'fun time: morale +0.6, stress −0.3 a day'],
+  [/reading|library|spelling|quiz|debate|spanish/, [['lrn', 3]], 'enrichment: learning +3% a day'],
+  [/parents?|open day|meeting|newsletter|feedback|communicat/, [['sat', 0.3]], 'closer to families: parent satisfaction +0.3 a day'],
+  [/free (?:lunch|meals?|breakfast)|bursar|scholarship|discount|waive|feeding programme/, [['sat', 0.3], ['rep', 0.1]], 'generosity: parent satisfaction +0.3, reputation +0.1 a day (no cost was stated)'],
+  [/clean|hygiene|tidy|litter|wash/, [['sat', 0.1], ['rep', 0.05]], 'cleaner school: satisfaction +0.1, reputation +0.05 a day'],
+  [/teachers?.*(?:break|rest|day off|wellness)|staff (?:wellness|rest)/, [['tstress', -1.5], ['tenergy', 1]], 'staff wellbeing: staff stress −1.5, energy +1 a day'],
+];
+const UM_DOW = { sun:0, mon:1, tue:2, wed:3, thu:4, fri:5, sat:6 };
+function umScope(L){   // who a pupil effect applies to (default: every pupil)
+  const P = umPupils(L); return P.all ? { all:true, label:'all pupils' } : { names:P.list.slice(0, 200), label:P.label, cls:true };
+}
+function umParseRule(txt){
+  const L = txt.toLowerCase(), fx = [], noNum = L.replace(/\byear\s*\d+|\bform\s*\d|\bkg\s?\d/g, ' ');
+  let freq = 'daily', dow = null, every = 1, left = null;
+  const dm = L.match(/\bevery\s+(sun|mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?)\w*/) || L.match(/\b(?:on|each)\s+(sun|mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?)\w*s\b/);
+  if (dm){ freq = 'weekly'; dow = UM_DOW[dm[1].slice(0, 3)]; }
+  else if (/\bevery (\d+) days\b/.test(L)){ freq = 'days'; every = +L.match(/\bevery (\d+) days\b/)[1]; }
+  else if (/\b(monthly|every month|each month)\b/.test(L)) freq = 'monthly';
+  else if (/\b(termly|every term|each term|once a term)\b/.test(L)) freq = 'termly';
+  else if (/\b(weekly|every week|each week|once a week)\b/.test(L)){ freq = 'weekly'; dow = 5; }
+  else if (/\b(daily|every day|each day|every school day|every morning|each morning|from now on|always|permanent(?:ly)?)\b/.test(L)) freq = 'daily';
+  else if (/\b(today|tomorrow|tonight|this once|one.?off|once\b|now\b)/.test(L) || /\b(festival|party|competition|tournament|trip|celebration|event|holiday|day)\b/.test(L) && !/\b(rule|policy|every|always)\b/.test(L)) freq = 'once';
+  const fd = L.match(/\bfor (?:the next |next )?(\d+) (school )?(days?|weeks?|terms?)\b/); if (fd){ left = +fd[1] * (/week/.test(fd[3]) ? 5 : /term/.test(fd[3]) ? 60 : 1); if (freq === 'once') freq = 'daily'; }
+  const kind = /\bdebuff|curse|penalt|\bslump|bad luck|setback\b/.test(L) ? 'debuff' : /\bbuff|boost|blessing|bonus|\bperk\b/.test(L) ? 'buff' : /\bpolicy|\brule\b|ban\b|mandatory|compulsory|require|must\b|allowed|curfew|code\b/.test(L) ? 'policy' : 'event';
+  const neg = /\b(drop|reduce|lower|cut|decrease|lose|penal|fine|curse|debuff|minus|worse|ban|deduct|charge)\b/, posW = /\b(raise|increase|boost|add|give|gain|improve|reward|bonus|plus|better|buff|award|grant|donate)\b/;
+  for (const [k, re, nm] of UM_FX){
+    const a = new RegExp('([+-]?)\\s*(\\d+(?:\\.\\d+)?)\\s*(%|points?|pts?)?\\s*(?:extra |more |less |fewer |to |of )?(?:' + re.source + ')'), b = new RegExp('(?:' + re.source + ')\\s*(?:by|of|to|[:=+\\-])?\\s*([+-]?)\\s*(?:₵|¢|gh₵|ghs\\s?)?(\\d+(?:\\.\\d+)?)\\s*(%|points?|pts?)?');
+    if (k === 'cash') continue;
+    const m = noNum.match(a) || noNum.match(b); if (!m || fx.some(f => f.k === k)) continue;
+    let v = parseFloat(m[2]); const sgn = m[1] === '-' ? -1 : m[1] === '+' ? 1 : (neg.test(L) && !posW.test(L) || kind === 'debuff') ? -1 : 1; fx.push({ k, v:sgn * v, nm });
+  }
+  const cm = noNum.match(/\b(give|pay|award|donate|charge|fine|deduct|collect|levy|cost|costs|receive|earn|fundrais\w*)\b[^.₵\d]*(?:₵|¢|gh₵|ghs\s?|ghc\s?)\s*([\d,]+(?:\.\d+)?)\s*(k|m)?/), cm2 = cm ? null : noNum.match(/(?:₵|¢|gh₵|ghs\s?|ghc\s?)\s*([\d,]+(?:\.\d+)?)\s*(k|m)?[^.]*?\b(fee|levy|fine|donation|prize|bonus|reward|cost|charge)\b/);
+  if (cm || cm2){ const amt = umK(parseFloat(String(cm ? cm[2] : cm2[1]).replace(/,/g, '')), cm ? cm[3] : cm2[2]), word = cm ? cm[1] : cm2[3], out = /^(give|pay|award|prize|bonus|reward|cost|costs)$/.test(word);
+    const per = /\b(each|every|per|all)\s+(teachers?|staff)\b/.test(L) ? 'staff' : /\b(each|every|per|all)\s+(pupils?|students?|children|child|kids?)\b|\bper (?:pupil|child)\b|\b(?:each|every)\s+(?:parent|family)\b/.test(L) ? 'pupil' : null;
+    fx.push({ k:'cash', v:(out ? -1 : 1) * amt, per, nm:'cash' }); }
+  let inferred = null; if (!fx.length){
+    const hit = UM_INFER.filter(r => r[0].test(L)); const nohw = /\b(no|ban|abolish|stop|end)\b.*homework/.test(L);
+    const pick = nohw ? UM_INFER.filter(r => r[2].startsWith('no homework')) : hit.filter(r => !(r[2].startsWith('more homework') && /\b(no|ban|abolish)\b.*homework/.test(L)));
+    pick.slice(0, 2).forEach(r => r[1].forEach(([k, v]) => { if (!fx.some(f => f.k === k)) fx.push({ k, v:(kind === 'debuff' ? -1 : 1) * v, nm:UM_FX.find(q => q[0] === k)[2], inferred:true }); })); if (pick.length) inferred = pick.map(r => r[2]).join('; ');
+  }
+  const nameM = txt.match(/["“]([^"”]{3,50})["”]/), name = nameM ? nameM[1] : txt.replace(/^(please|kindly|from now on|new (?:rule|policy|event)[:,]?)\s*/i, '').replace(/[.!?\s]+$/, '');
+  const nm2 = name.length > 60 ? name.slice(0, 60).replace(/\s+\S*$/, '') : name;
+  return { kind, name:nm2.charAt(0).toUpperCase() + nm2.slice(1), text:txt.trim().slice(0, 200), freq, dow, every, left, fx, scope:umScope(L), inferred, staffScope:/\b(teachers?|staff)\b/.test(L) && !/\b(pupils?|students?|children)\b/.test(L) };
+}
+const umWhen = r => r.freq === 'weekly' ? 'every ' + ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][r.dow == null ? 5 : r.dow] : r.freq === 'days' ? 'every ' + r.every + ' days' : r.freq === 'once' ? 'once' : r.freq === 'daily' ? 'every school day' : 'every ' + r.freq.replace('ly', '').replace('term', 'term').replace('month', 'month');
+const umFxTxt = f => f.nm + ' ' + (f.v >= 0 ? '+' : '') + umFmt(f.v) + (f.k === 'lrn' ? '%' : '') + (f.per ? ' per ' + f.per : '');
+function umRun(r){   // apply one rule once; returns text of what changed
+  const out = [], kids = r.scope && r.scope.all ? OWN.kids : (r.scope.names || []).filter(n => OWN.kids.includes(n)), staff = OWN.staff.filter(t => t.type === 'teacher' || !r.staffScope || true);
+  for (const f0 of r.fx){ const f = r.staffScope && f0.k === 'sr' ? { ...f0, k:'tstress', nm:'staff stress' } : f0;
+    if (f.k === 'cash'){ const n = f.per === 'staff' ? OWN.staff.length : f.per === 'pupil' ? kids.length : 1, d = Math.round(f.v * n), c0 = OWN.cash; OWN.cash += d; logTx('Rule: ' + r.name, d); out.push('Cash ' + money(c0) + ' → ' + money(OWN.cash)); continue; }
+    if (f.k === 'sat'){ const b = OWN.sat; OWN.sat = clampN(OWN.sat + f.v, 0, 100); out.push('Parent satisfaction ' + umFmt(b) + ' → ' + umFmt(OWN.sat)); continue; }
+    if (f.k === 'rep'){ const b = OWN.rep; OWN.rep = clampN(OWN.rep + f.v, 0, 100); out.push('Reputation ' + umFmt(b) + ' → ' + umFmt(OWN.rep)); continue; }
+    if (f.k === 'tstress' || f.k === 'tenergy'){ const key = f.k === 'tstress' ? 'stress' : 'energy', l = OWN.staff.filter(t => t.type === 'teacher'), b = umAvg(l.map(t => t[key])); l.forEach(t => { t[key] = clampN(t[key] + f.v, 0, 100); }); out.push('Teacher ' + key + ' ' + b + ' → ' + umAvg(l.map(t => t[key]))); continue; }
+    if (f.k === 'lrn'){ const b = umAvg(kids.map(n => pupilOf(n).lrn)); kids.forEach(n => { pupilOf(n).lrn = Math.max(0, pupilOf(n).lrn + EXP_RATE * f.v / 100); }); out.push('Learning (' + kids.length + ' pupils) ' + b + ' → ' + umAvg(kids.map(n => pupilOf(n).lrn))); continue; }
+    const b = umAvg(kids.map(n => chrOf(n)[f.k])); kids.forEach(n => { const c = chrOf(n); c[f.k] = clampN(c[f.k] + f.v, 0, 100); }); out.push(f.nm + ' (' + kids.length + ' pupils) avg ' + b + ' → ' + umAvg(kids.map(n => chrOf(n)[f.k])));
+  }
+  r.runs = (r.runs || 0) + 1; r.last = dateKey(); return out;
+}
+function umDue(r){
+  if (!r.active) return false; const d = clockDate(), key = dateKey();
+  if (r.last === key) return false;
+  if (r.freq === 'daily') return true; if (r.freq === 'once') return !r.runs;
+  if (r.freq === 'weekly') return d.getDay() === (r.dow == null ? 5 : r.dow);
+  if (r.freq === 'days') return !r.last || Math.round((new Date(key) - new Date(r.last)) / 864e5) >= r.every;
+  if (r.freq === 'monthly') return !r.last || String(r.last).slice(0, 7) !== String(key).slice(0, 7);
+  if (r.freq === 'termly'){ const tn = termNow(), id = tn && tn.active ? tn.term.id : ''; return !!id && r.termId !== id && (r.termId = id, true); }
+  return false;
+}
+function umDayTick(){
+  const u = OWN.um; if (!u || !u.rules.length) return;
+  for (const r of u.rules){
+    try {
+      if (!umDue(r)) continue; const o = umRun(r); u.log.push({ d:dateKey(), r:r.name, o:o.join('; ') }); if (u.log.length > 60) u.log.shift();
+      OWN.notes.push('Custom ' + r.kind + ' "' + r.name + '" ran: ' + o.join('; '));
+      if (r.kind === 'event' || r.kind === 'buff') { try { pmPush({ from:'School Office · ' + r.name, when:'group', mood:'good', text:r.text, time:fmtTime(clockMin()) }); } catch (e) { /* optional */ } }
+      if (r.left != null){ r.left--; if (r.left <= 0){ r.active = false; OWN.notes.push('Custom ' + r.kind + ' "' + r.name + '" has ended.'); } }
+      if (r.freq === 'once') r.active = false;
+    } catch (e) { console.warn('custom rule', r.name, e); }
+  }
+  u.rules = u.rules.filter(r => r.active);
+  if (u.rules.length > 80) u.rules.shift();
+}
+{ const _ed = endDay; endDay = function(){ const r = _ed.apply(this, arguments); try { umDayTick(); } catch (e) { console.warn('rule tick', e); } return r; }; }
+const umRuleTest = L => /\b(rule|policy|buff|debuff|curse|blessing|perk|event|festival|party|competition|tournament|celebration|tradition|ban|mandatory|compulsory|curfew|every\b|each (?:day|week|term|month|friday|monday)|from now on|daily|weekly|monthly|termly|starting|introduce|require|must|from today|always|never|new (?:rule|policy|event|tradition))\b/.test(L);
+umH('rule', L => umRuleTest(L) && (umLead(L) || !/\b(hire|recruit|salary|fee|prefect|capacity|admissions?)\b/.test(L)), (L, txt) => {
+  const R = umParseRule(txt), u = OWN.um; R.id = u.seq++; R.active = true; R.created = dateKey(); R.runs = 0;
+  const lines = ['Custom rules active: ' + u.rules.filter(r => r.active).length + ' → ' + (u.rules.filter(r => r.active).length + 1)];
+  lines.push('Registered ' + R.kind + ' #' + R.id + ' "' + R.name + '" · runs ' + umWhen(R) + (R.left ? ' for ' + R.left + ' school days' : R.freq === 'once' ? '' : ' until cancelled') + ' · applies to ' + (R.staffScope ? 'staff' : R.scope.label));
+  if (R.fx.length) lines.push('Effect each run: ' + R.fx.map(umFxTxt).join(', ')); else lines.push('Effect: recorded as a school policy; no numbers could be read from the order, so it has no stat effect yet. Add numbers ("…boost morale by 3") and I will wire them in.');
+  if (R.inferred) lines.push('(Inferred from keywords: ' + R.inferred + '. Give me exact numbers to override.)');
+  u.rules.push(R);
+  if (R.freq === 'once' || umDue(R)){ if (R.fx.length){ const o = umRun(R); o.forEach(x => lines.push('First run today: ' + x)); u.log.push({ d:dateKey(), r:R.name, o:o.join('; ') }); } if (R.freq === 'once') R.active = false; }
+  else lines.push('Next run: ' + umWhen(R) + ' at school-day end');
+  OWN.notes.push('Owner created custom ' + R.kind + ': ' + R.name);
+  return { lines };
+});
+/* cancel a rule */
+umH('unrule', L => /\b(cancel|remove|delete|repeal|abolish|end|stop|scrap|undo|revoke)\b/.test(L) && /\b(rule|policy|event|buff|debuff|modifier|tradition)\b/.test(L), L => {
+  const u = OWN.um, id = (L.match(/#(\d+)|\brule (\d+)/) || [])[1] || (L.match(/#(\d+)|\brule (\d+)/) || [])[2], act = u.rules.filter(r => r.active); let hit = id ? act.filter(r => r.id === +id) : act.filter(r => L.includes(r.name.toLowerCase().slice(0, 18)) || r.name.toLowerCase().split(' ').filter(w => w.length > 4).some(w => L.includes(w)));
+  if (!hit.length && /\ball\b/.test(L)) hit = act; if (!hit.length) return { lines:['No active custom rule matches that. Active: ' + (act.map(r => '#' + r.id + ' ' + r.name).join('; ') || 'none')] };
+  const n0 = act.length; hit.forEach(r => { r.active = false; }); u.rules = u.rules.filter(r => r.active);
+  return { lines:['Custom rules active: ' + n0 + ' → ' + u.rules.filter(r => r.active).length, 'Cancelled: ' + hit.map(r => '#' + r.id + ' ' + r.name).join('; ')] };
+});
+
+function umPatch(title, parts){ return 'BUILD PATCH NOTE · ' + title + '\n' + parts.map((p, i) => (i + 1) + '. ' + p).join('\n') + '\n(Runtime changes above are already live and saved.)'; }
+
+/* ---- verification for orders that the older handlers carry out: compare the live state before and after ---- */
+function umTrack(){
+  const t = {}, k = OWN.kids, ch = k.map(n => OWN.pupils[n] && OWN.pupils[n].chr).filter(Boolean);
+  t['School cash'] = money(OWN.cash); wingsOpen().forEach(w => { t[WINGS[w].name + ' termly fee'] = money(termFeeOf(w)); }); t['Boarding fee'] = money(OWN.boardFee);
+  t['Pupils enrolled'] = k.length; t['Applicants waiting'] = OWN.applicants.length; t['Staff on payroll'] = OWN.staff.length; t['Weekly payroll'] = money(OWN.staff.reduce((a, s) => a + s.salary, 0));
+  t['Parent satisfaction'] = Math.round(OWN.sat); t['School reputation'] = Math.round(OWN.rep); t['Classroom capacity'] = ROOM_CAP + (Object.keys(OWN.um.cap).length ? ' (' + Object.entries(OWN.um.cap).map(([a, b]) => a + ' ' + b).join(', ') + ')' : '');
+  t['School day'] = fmtTime(SCHED.active.start) + ' to ' + fmtTime(schedEnd(SCHED.active)) + ', ' + SCHED.active.slots.length + ' blocks'; t['Hire Staff candidates'] = OWN.candidates.length; t['Pupils with a Prefect post'] = Object.values(OWN.pref.rooms).reduce((a, R) => a + (R.prefect ? 1 : 0) + (R.deputy ? 1 : 0), 0);
+  t['Average pupil discipline'] = umAvg(ch.map(c => c.disc)); t['Average pupil morale'] = umAvg(ch.map(c => c.morale)); t['Average academic score'] = k.length ? umAvg(k.map(acadOf)) : 0; t['Owner orders given'] = (OWN.orders || []).length;
+  t['Campus facilities open'] = Object.values(OWN.fac || {}).filter(f => f && f.status === 'open').length; t['Admissions'] = OWN.um.admPaused ? 'paused' : 'normal'; t['Custom rules active'] = OWN.um.rules.filter(r => r.active).length;
+  return t;
+}
+const wingsOpen = () => { try { return openWings(); } catch (e) { return ['pre']; } };
+
+/* ---- the entry point ---- */
+const UM_Q = /^\s*(what|how|why|when|who|which|where|is|are|do|does|did|tell me|show|list|status|report|explain|any)\b[^]*\?\s*$/i;
+function umTry(txt){
+  const L = String(txt).toLowerCase().replace(/[’']/g, "'");
+  if (UM_Q.test(txt) || (isChat(txt) && !/\d/.test(txt))) return null;
+  const lead = umLead(L);
+  const order = lead ? ['unrule', 'rule'] : ['unrule', 'cap', 'lead', 'adm', 'role', 'fac', 'staffstat', 'salary', 'fees', 'pupil', 'cash', 'rule'];
+  const before = umTrack();
+  for (const id of order){
+    const h = UM_H.find(x => x.id === id); let hit = false; try { hit = h.test(L, txt); } catch (e) { hit = false; }
+    if (!hit) continue;
+    if (id === 'rule' && !lead && SM_INT.some(x => { try { return x[1].test(txt); } catch (e) { return false; } })) continue;   // an older handler owns ordinary one-off orders (admit, timetable, events…)
+    let res = null; try { res = h.run(L, txt); } catch (e) { console.warn('universal mutator', id, e); res = null; }
+    if (res) return umFinish(res, id, before);
+  }
+  return null;
+}
+function umFinish(res, id, before){
+  const after = umTrack(), diffs = [];
+  Object.keys(after).forEach(k => { if (String(before[k]) !== String(after[k]) && !(id === 'cap' && k === 'Classroom capacity') && !res.lines.some(l => l.startsWith(k))) diffs.push('Also changed · ' + k + ': ' + before[k] + ' → ' + after[k]); });
+  try { renderOwner(); } catch (e) { /* optional */ } try { toast((res.none ? 'No change: ' : 'Done: ') + res.lines[0]); } catch (e) { /* optional */ }
+  const text = res.none ? 'ℹ️ No change made:\n' + res.lines.map(l => '• ' + l).join('\n') : '✔ Done. Verified in the live game state:\n' + res.lines.concat(diffs).map(l => '• ' + l).join('\n') + '\n💾 Auto-saved.';
+  if (!res.none) UM_SAVE(); return { text, patch:res.patch || null };
+}
+function UM_SAVE(){ try { saveGame(false); } catch (e) { try { saveSoon(); } catch (e2) { /* optional */ } } }
+function umWho(k, who){
+  if (k === 'board'){ const f = who.find(p => /Finance/.test(p.role)) || who[0]; return f; }
+  return who[0] || null;
+}
+{
+  const _send = smSend;
+  smSend = function(txt){
+    txt = String(txt || '').trim(); if (!txt) return; const k = smCurKey(); if (!k) return _send(txt);
+    let who = []; try { if (k.startsWith('dm:')){ const c = smContacts().find(x => x.key === k); if (c) who = [c]; } else who = SM_GROUPS[k].who(); } catch (e) { who = []; }
+    let res = null; const before = (() => { try { return umTrack(); } catch (e) { return null; } })();
+    if (who.length && before){ try { res = umTry(txt); } catch (e) { console.warn('universal mutator', e); res = null; } }
+    if (res){
+      smPush(k, { from:'★ ' + (OLOOK.name || 'Owner') + ' · School Owner', mine:true, text:txt });
+      const p = umWho(k, who); smPush(k, { from:p.name, role:p.role + (p.board && !/\(Board\)/.test(p.role) ? ' (Board)' : ''), text:res.text, patch:res.patch || undefined });
+      OWN.notes.push('Owner order applied to the live state: ' + txt.slice(0, 80)); return;
+    }
+    _send(txt);
+    if (!who.length || !before) return;
+    try {   // older handlers (admit, timetable, build, schedule…) also get an exact Before → After confirmation
+      const after = umTrack(), diffs = Object.keys(after).filter(x => String(before[x]) !== String(after[x])).map(x => '• ' + x + ': ' + before[x] + ' → ' + after[x]);
+      if (diffs.length){ const p = umWho(k, who); smPush(k, { from:'✔ Verification log', role:p ? p.name + ' confirms' : 'School system', text:'Exact Before → After for your order:\n' + diffs.join('\n') + '\n💾 Auto-saved.' }); UM_SAVE(); }
+      else UM_SAVE();
+    } catch (e) { console.warn('verification log', e); }
+  };
+  window.__sm.smSend = smSend;
+}
+/* admissions paused by the Owner */
+{ const _a = ACT.approve; ACT.approve = function(id){ if (OWN.um && OWN.um.admPaused) return toast('Admissions are paused by the Owner. Say "resume admissions" to continue.'); return _a.apply(this, arguments); }; }
+/* custom roles and classroom sizes must exist before a save is checked and loaded */
+{
+  const _rs = readSave;
+  readSave = function(raw){
+    try { const o = JSON.parse(raw), u = o && o.own && o.own.um; if (u && Array.isArray(u.roles)) u.roles.forEach(r => { if (r && typeof r.title === 'string' && r.title.length < 40) umRole(r.title); }); } catch (e) { /* the normal check reports a damaged save */ }
+    const d = _rs(raw);
+    try { const u = d.own.um; if (u && u.roomCap > 0) ROOM_CAP = u.roomCap; OWN.um.cap = u && u.cap || {}; umCaps(); } catch (e) { /* optional */ }
+    return d;
+  };
+}
+/* Owner's laptop: a short list of the custom rules in force */
+{
+  const _os = ordersSection;
+  ordersSection = function(){
+    let extra = ''; try {
+      const u = OWN.um, act = u.rules.filter(r => r.active);
+      extra = `<section class="o-sec"><h3>Custom rules &amp; events <small>${act.length} active</small></h3>${act.map(r => `<div class="o-tx"><span><b>#${r.id} ${r.name.replace(/[<>&]/g, '')}</b> · ${r.kind} · ${umWhen(r)}</span><small>${r.fx.map(umFxTxt).join(', ') || 'policy only'} · ran ${r.runs}×</small></div>`).join('') || '<p class="o-note">None yet. Tell any staff member or the Board in chat, e.g. "Every Friday give all pupils +3 morale".</p>'}${u.facs.length ? '<p class="o-note"><b>Registered facilities:</b> ' + u.facs.map(f => f.name).join(', ') + '</p>' : ''}${u.roles.length ? '<p class="o-note"><b>Custom roles:</b> ' + u.roles.map(f => f.title).join(', ') + '</p>' : ''}</section>`;
+    } catch (e) { /* optional */ }
+    return _os.apply(this, arguments) + extra;
+  };
+}
+/* Build Patch notes show with a Copy button */
+{
+  const st = document.createElement('style'); st.textContent = '#sm-ui .sm-msg{white-space:pre-wrap}#sm-ui .um-patch{margin:8px 0 6px;padding:8px 10px;background:#101820;color:#d6f5e6;border-radius:10px;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow:auto;max-height:220px}#sm-ui .um-copy{min-height:34px;padding:0 12px;border:0;border-radius:9px;background:#1F6FD1;color:#fff;font-weight:700}';
+  document.head.appendChild(st);
+  const _r = smRender; smRender = function(){ _r.apply(this, arguments);
+    try { const k = smCurKey(), T = k && OWN.sm.threads[k]; if (T) smListEl.querySelectorAll('.sm-msg').forEach((el, i) => { const m = T.msgs[i]; if (m && m.patch && !el.querySelector('.um-patch')){ const pre = document.createElement('pre'); pre.className = 'um-patch'; pre.textContent = m.patch; const b = document.createElement('button'); b.type = 'button'; b.className = 'um-copy'; b.textContent = 'Copy Build Patch'; b.dataset.mid = m.id; el.appendChild(pre); el.appendChild(b); } }); } catch (e) { /* optional */ }
+  };
+  smEl.addEventListener('click', e => { const b = e.target.closest('.um-copy'); if (!b) return; const k = smCurKey(), T = k && OWN.sm.threads[k], m = T && T.msgs.find(x => String(x.id) === b.dataset.mid); if (m && m.patch){ try { navigator.clipboard.writeText(m.patch).then(() => toast('Build Patch copied')); } catch (e2) { toast('Select the patch text to copy it'); } } }, true);
+}
+window.__um = { hire:type => { const c = OWN.candidates.find(x => x.type === type); if (c) hireSupport(c); return OWN.staff.length; }, day:() => endDay(), run:umTry, track:umTrack, parse:umParseRule, tick:umDayTick, rules:() => OWN.um };
+
 let saveReady = false;
 function snapshot(){
   const kids = actors.filter(a => !a.adult && !a.isParent && !a.isBoarder && !a.isVisitor && OWN.kids.includes(a.name)).map(a => ({ name:a.name, look:a.look, idx:a.kidIdx }));
   const rep = (k, v) => (v instanceof Actor) ? { __look:v.look } : (v && v.isObject3D) || typeof v === 'function' ? undefined : v;
   return JSON.stringify({ v:1, at:Date.now(), seq:kidSeq, own:OWN, kids,
     kn:{ seen:KN.seen, next:KN.next }, pm:{ list:PM.list, reqs:PM.reqs, unread:PM.unread, nextId:PM.nextId },
-    hic:{ list:HIC.list, nextId:HIC.nextId, today:HIC.today, lastInsp:HIC.lastInsp }, sched:{ active:SCHED.active, draft:SCHED.draft, pending:SCHED.pending, pendingKey:SCHED.pendingKey }, dept:{ pre:DEPT.pre.slice(), lp:DEPT.lp.slice(), up:DEPT.up.slice() },
+    hic:{ list:HIC.list, nextId:HIC.nextId, today:HIC.today, lastInsp:HIC.lastInsp }, sched:{ active:SCHED.active, draft:SCHED.draft, pending:SCHED.pending, pendingKey:SCHED.pendingKey }, dept:{ v:2, pre:DEPT.pre.slice(), lp:DEPT.lp.slice(), up:DEPT.up.slice() },
     exams:EXAMS, needs:{ energy:NEEDS.energy, hunger:NEEDS.hunger, fun:NEEDS.fun }, school:{ closedKey:SCHOOL.closedKey, deliveredKey:SCHOOL.deliveredKey }, facDay:FAC_DAY }, rep);
 }
 let saving = false, saveAgain = false, manualWaiting = false;
@@ -10830,7 +11345,7 @@ function restoreGame(raw){
       SCHED.draft = draft || cloneD(SCHED.active); SCHED.pending = pending && str(d.sched.pendingKey) ? pending : null; SCHED.pendingKey = SCHED.pending ? d.sched.pendingKey : null;
     }
     if (isObj(d.dept) && Array.isArray(d.dept.pre)){ const pre = d.dept.pre.filter(id => PRE_IDS.includes(id)).slice(0, 20); if (pre.length) DEPT.pre = pre; }
-    if (isObj(d.dept)) ['lp', 'up'].forEach(k => { if (Array.isArray(d.dept[k])){ const v = d.dept[k].filter(x => DEPT_OPTS[k].includes(x)).slice(0, 20); if (v.length) DEPT[k] = v; } });
+    if (isObj(d.dept) && d.dept.v === 2) ['lp', 'up'].forEach(k => { if (Array.isArray(d.dept[k])){ const v = d.dept[k].filter(x => DEPT_OPTS[k].includes(x)).slice(0, 20); if (v.length) DEPT[k] = v; } });
     if (isObj(d.exams)) Object.assign(EXAMS, hydrate({ ...EXAMS }, d.exams));
     EXAMS.results = listOf(EXAMS.results);
     if (isObj(d.needs)) ['energy', 'hunger', 'fun'].forEach(k => { NEEDS[k] = num(d.needs[k], NEEDS[k], 0, 100); });
@@ -11128,7 +11643,7 @@ function roomRows(){
   assignPupils(); const rows = [];
   for (const w of openWings()) for (const o of WING_GRADES[w]) for (const sm of STREAMS){
     const k = o + '|' + sm.id, ps = kidsIn(w).filter(n => roomKeyOf(n) === k), t = teachersIn(w).find(x => x.room === k);
-    rows.push({ w, o, sm, k, n:ps.length, t, full:ps.length >= ROOM_CAP, wait:ps.length > 0 && !t });
+    rows.push({ w, o, sm, k, n:ps.length, t, full:ps.length >= capK(k), wait:ps.length > 0 && !t });
   }
   return rows;
 }
@@ -11139,7 +11654,7 @@ function lessonNow(t){
 const chipX = (txt, bg, col) => `<span class="o-chip" style="background:${bg};color:${col}"><b>${txt}</b></span>`;
 function roomBadge(k, n, t){
   const out = [];
-  if (n >= ROOM_CAP) out.push(chipX('● Full ' + n + '/' + ROOM_CAP, '#FDE2E0', '#B3261E'));
+  if (n >= capK(k)) out.push(chipX('● Full ' + n + '/' + capK(k), '#FDE2E0', '#B3261E'));
   if (n > 0 && !t) out.push(chipX('⏳ Waiting for Teacher', '#FFF0CC', '#8A5A00'));
   else if (n > 0 && t){ const L = lessonNow(t); out.push(L ? chipX(L.ic + ' In lesson: ' + L.name + (L.bil ? ' · bilingual teacher' : ''), '#DDF3E1', '#1B6B2A') : chipX('Not in session', '#E8ECF4', '#4A5470')); }
   return out.join(' ');
@@ -11257,7 +11772,7 @@ function addRoster(){
     const notes = OWN.notes.length, mail = PM.list.length, unread = PM.unread;
     for (const w of wings) for (const o of WING_GRADES[w]) for (const sm of STREAMS){
       const key = o + '|' + sm.id, inClass = () => kidsIn(w).filter(n => roomKeyOf(n) === key).length;
-      for (let tries = 0; inClass() < ROOM_CAP && tries < 80; tries++){
+      for (let tries = 0; inClass() < capK(key) && tries < 80; tries++){
         const before = { cash:OWN.cash, extra:OWN.extraRev, tx:OWN.tx.length, n:OWN.kids.length };
         const a = genApplicant(false, w); a.age = w === 'pre' ? (o === 0 ? 3 + (tries % 2) : 5) : o + 4; a.maxFee = 1e7; a.board = false; a.burs = 0; a.src = null;
         for (let k = 0; k < 300; k++){ delete a.exam; a.exam = examOf(a); if (streamFor(a.exam.pct) === sm.id) break; }
