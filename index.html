@@ -6039,7 +6039,7 @@ const modal = mk(`<div id="own-ui" role="dialog" aria-modal="true" aria-label="O
   <div class="o-tabs" role="tablist" aria-label="Management tabs"></div><div class="o-body" id="own-body"></div>
   <div class="o-foot"><span id="own-foot"></span></div></div></div>`);
 stageEl.append(hudEl, modal, mk('<div id="own-toast" role="status" aria-live="polite"></div>'));
-const TABS = [['ops', 'Live Actions'], ['adm', 'Admissions & Fees'], ['staff', 'Staff'], ['social', 'Social Media'], ['sup', 'Supplies'], ['fin', 'Finance Ledger'], ['exam', 'Exams & Terms'], ['asmt', 'Assessments & Reports'], ['grow', 'Expansion'], ['fac', 'Campus'], ['sched', 'Schedule'], ['tt', 'Class Life'], ['snack', 'Snack Cards & Crates'], ['pass', 'Pick-Up Passes']];
+const TABS = [['ops', 'Live Actions'], ['adm', 'Admissions & Fees'], ['staff', 'Staff'], ['social', 'Social Media'], ['sup', 'Supplies'], ['fin', 'Finance Ledger'], ['exam', 'Exams & Terms'], ['asmt', 'Assessments & Reports'], ['lp', 'Lesson Points'], ['stand', 'Class Positions'], ['grow', 'Expansion'], ['fac', 'Campus'], ['sched', 'Schedule'], ['tt', 'Class Life'], ['snack', 'Snack Cards & Crates'], ['pass', 'Pick-Up Passes']];
 const tabsEl = modal.querySelector('.o-tabs'), bodyEl = modal.querySelector('#own-body');
 tabsEl.innerHTML = TABS.map(([id, nm]) => `<button type="button" role="tab" class="o-tab" data-act="tab" data-v="${id}">${nm}</button>`).join('');
 
@@ -6316,7 +6316,7 @@ function renderOwner(){
   tabsEl.querySelectorAll('.o-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.v === OWN.tab)));
   if (modal.classList.contains('open')){
     const top = bodyEl.scrollTop, same = bodyEl.dataset.tab === OWN.tab;
-    bodyEl.innerHTML = { ops:viewOps, adm:viewAdm, staff:viewStaff, social:viewSocial, sup:viewSup, fin:viewFin, exam:viewExam, asmt:viewAsmt, grow:viewGrow, fac:viewFac, sched:viewSched, tt:viewTT, snack:viewSnack, pass:viewPass, board:viewBoard, cal:viewCal }[OWN.tab](); bodyEl.dataset.tab = OWN.tab; bodyEl.scrollTop = same ? top : 0;
+    bodyEl.innerHTML = { ops:viewOps, adm:viewAdm, staff:viewStaff, social:viewSocial, sup:viewSup, fin:viewFin, exam:viewExam, asmt:viewAsmt, lp:viewLP, stand:viewStand, grow:viewGrow, fac:viewFac, sched:viewSched, tt:viewTT, snack:viewSnack, pass:viewPass, board:viewBoard, cal:viewCal }[OWN.tab](); bodyEl.dataset.tab = OWN.tab; bodyEl.scrollTop = same ? top : 0;
   }
   modal.querySelector('#own-sub').textContent = dateFull() + ' · Cash ' + money(OWN.cash);
   modal.querySelector('#own-foot').textContent = OWN.kids.length + ' children · ' + teachers().length + ' teacher' + (teachers().length === 1 ? '' : 's') + ' · ' + OWN.staff.filter(isRec).length + ' reception/nanny · Reputation ' + OWN.rep;
@@ -9357,7 +9357,7 @@ function prefectSection(){
 /* ======================================================================
    ASSESSMENTS & REPORTS: every teacher write-up goes to the Owner's Laptop inbox, tagged with the 10 assessment types
    ====================================================================== */
-Object.assign(OWN, { asmt:{ items:[], nextId:1, f:'pending', dayN:0, diagTerm:'' } });
+Object.assign(OWN, { asmt:{ items:[], nextId:1, f:'all', dayN:0, diagTerm:'', q:'', cls:'', band:'', page:0 } });
 const ASM_KIND = { 1:'Assessment log', 2:'Exam remark', 3:'Diagnostic note', 4:'Placement note', 5:'Assessment log', 6:'Assessment log', 7:'Portfolio feedback', 8:'Assessment log', 9:'Assessment log', 10:'Exam remark' };
 const asmBy = n => ASSESS.find(a => a.n === n);
 const firstName = n => String(n).split(' ')[0];
@@ -9382,7 +9382,7 @@ function submitAsm(t, key, type, ctx, subj, kids, text, customScores){
     key, grade: gradeName(+o), stream: s.n, icon: s.icon, type, kind: ASM_KIND[type], ctx, subj,
     kids: kids.slice(), scores, text, status: 'pending', fb: '', chk: false
   });
-  if (A.items.length > 500){
+  if (A.items.length > 1500){
     const i = A.items.map(x => x.status).lastIndexOf('signed');
     A.items.splice(i >= 0 ? i : A.items.length - 1, 1);
   }
@@ -9405,6 +9405,7 @@ function asmText(type, ctx, subj, kids){
 }
 /* every school day each Primary / Upper Primary class teacher marks the written classwork from all of that day's lessons and submits one log with scores to the Owner's laptop */
 function cwLog(t, key, kids){
+  return false;   // replaced by per-lesson classwork / project / assignment points (see Lesson Points)
   if (calExamNow()) return false;   // exam week: pupils sit papers instead of daily classwork
   if (OWN.asmt.items.some(x => x.key === key && x.d === dateKey() && x.kind === 'Written Classwork log')) return false;   // one log per class per day
   const r = OWN.tt && OWN.tt.rooms && OWN.tt.rooms[key], dow = clockDate().getDay(); if (!r || dow < 1 || dow > 5 || !kids.length) return false;
@@ -9463,13 +9464,15 @@ function examRemarks(ex, r){
     const ord = sc.slice().sort((a, b) => a.s - b.s), hi = ord[N - 1], lo = ord.slice(0, Math.min(3, N)).filter(x => x !== hi);
     const remarks = `Pupil remarks: ${firstName(hi.n)} (${hi.s}%) ${hi.s >= 70 ? 'is excellent and ready for extension' : hi.s >= 50 ? 'is working steadily' : 'needs urgent small-group support and a call home'}` + (lo.length ? '; ' + lo.map(x => `${firstName(x.n)} (${x.s}%) needs ${x.s < 50 ? 'urgent small-group support and a call home' : 'targeted practice'}`).join('; ') : '') + '.';
     const subjLine = best ? ` Strongest subject: ${best[0]} (${best[1]}%). Weakest: ${worst[0]} (${worst[1]}%).` : '';
-    submitAsm(t, key, 2, ex.name, worst ? worst[0] : 'All subjects', kids, `${ex.name} (summative): the class averaged ${avg}% against a school average of ${r.avg}%.${subjLine} ${remarks}`);
+    submitAsm(t, key, 2, ex.name, 'All subjects', kids, `${ex.name} (summative): the class averaged ${avg}% against a school average of ${r.avg}%.${subjLine} ${remarks}`, sc.map(x => ({ n:x.n, v:x.s })));
+    { const it = OWN.asmt.items[0]; if (it){ it.sjm = {}; sc.forEach(x => { it.sjm[x.n] = Object.assign({}, x.sj || {}); }); it.max = 100; it.kind = 'Exam marks (each subject /100)'; } }
     if (ex.kind === 'main'){
-      submitAsm(t, key, 10, ex.name, 'All subjects', kids, `${ex.name} (standardized): every stream sat the same paper under identical conditions and the same marking scheme, so the results compare fairly across Aura, Vibe and Glow-Up. This class scored ${avg}% (school average ${r.avg}%). ${remarks}`);
+      submitAsm(t, key, 10, ex.name, 'All subjects', kids, `${ex.name} (standardized): every stream sat the same paper under identical conditions and the same marking scheme, so the results compare fairly across Aura, Vibe and Glow-Up. This class scored ${avg}% (school average ${r.avg}%). ${remarks}`, sc.map(x => ({ n:x.n, v:x.s })));
+      { const it = OWN.asmt.items[0]; if (it){ it.max = 100; it.kind = 'Exam overall mark (/100)'; } }
       submitAsm(t, key, 7, 'Term portfolio review', 'All subjects', kids, `Portfolio feedback at the end of term. I reviewed each pupil's collected work against their exam result. ${firstName(hi.n)}'s portfolio shows the clearest growth across the term; ${lo.length ? lo.map(x => firstName(x.n)).join(' and ') : 'The rest of the class'} need more finished pieces next term. Portfolios go home with the report.`);
       submitAsm(t, key, 9, 'Exam reflection', 'All subjects', kids, `Self-assessment after the Main Exam: pupils filled in an exam-reflection sheet, naming one thing they did well and one target for next term. Most targets matched the marking (class average ${avg}%). ${lo.length ? lo.map(x => firstName(x.n)).join(' and ') : 'The rest of the class'} need help choosing realistic targets.`);
     }
-    if (ex.n === 1) submitAsm(t, key, 3, ex.name, worst ? worst[0] : 'All subjects', kids, `Diagnostic use of ${ex.name}: the early-term check shows where this class starts (average ${avg}%).${subjLine} Groups for the next three weeks are set from these results; ${lo.length ? lo.map(x => firstName(x.n)).join(', ') : 'No one'} start on the support group.`);
+    if (ex.n === 1) submitAsm(t, key, 3, ex.name, worst ? worst[0] : 'All subjects', kids, `Diagnostic use of ${ex.name}: the early-term check shows where this class starts (average ${avg}%).${subjLine} Groups for the next three weeks are set from these results; ${lo.length ? lo.map(x => firstName(x.n)).join(', ') : 'No one'} start on the support group.`, sc.map(x => ({ n:x.n, v:x.s })));
   }
   OWN.notes.push('Teachers submitted their ' + ex.name + ' remarks to your Assessments & Reports inbox.');
 }
@@ -9504,40 +9507,199 @@ ACT.asmtfb = v => {
 ACT.asmtmode = m => { OWN.asmt.mode = m === 'reports' ? 'reports' : 'students'; };
 function viewAsmt(){
   const A = OWN.asmt, it = A.items, cnt = s => it.filter(x => x.status === s).length;
-  const f = A.f || 'pending', mode = A.mode || 'students', ROW_CAP = 150;
+  const f = A.f || 'all', mode = A.mode || 'students', PAGE = 100;
   const list = it.filter(x => f === 'all' ? true : f === 'acts' ? !!x.lm : /^T\d+$/.test(f) ? x.type === +f.slice(1) : x.status === f);
   const fb = (v, nm) => `<button type="button" class="o-b ${f === v ? 'g' : ''}" data-act="asmtfilter" data-v="${v}">${nm}</button>`;
   const typeBtns = ASSESS.map(a => `<button type="button" class="o-b ${f === 'T' + a.n ? 'g' : ''}" style="border-left:4px solid ${a.c}" data-act="asmtfilter" data-v="T${a.n}" title="${escH(a.d)}">${a.n}. ${a.nm} <small>${it.filter(x => x.type === a.n).length}</small></button>`).join(' ');
-  let studentRows = [], totalRows = 0;
+  const qv = (A.q || '').trim().toLowerCase(), clsF = A.cls || '', bandF = A.band || '';
+  const bandOf = pct => pct == null ? '—' : pct >= 80 ? 'Distinction' : pct >= 60 ? 'Secure' : 'Needs Support';
+  const bandCol = b => b === 'Distinction' ? '#15803d' : b === 'Secure' ? '#0369a1' : b === 'Needs Support' ? '#b91c1c' : '#64748b';
+  const q2 = v => escH(v).replace(/"/g, '&quot;');
+  let studentRows = [], totalRows = 0, pages = 1;
   if (mode === 'students'){
-    for (const x of list.slice(0, 60)){
+    const rows = [];
+    for (const x of list){
+      if (clsF && x.key !== clsF) continue;
       const a = asmBy(x.type);
-      const scList = (x.cw && x.cw.pupils) ? x.cw.pupils.map(([n, v]) => ({ n, v })) : (x.scores && x.scores.length) ? x.scores : x.kids.map(n => ({ n, v: markOf(n, x.subj) }));
-      for (const s of scList){
-        totalRows++; if (studentRows.length >= ROW_CAP) continue;
-        const pct = s.v != null ? Math.round(s.v) : null;
-        const band = pct == null ? '—' : pct >= 80 ? 'Distinction' : pct >= 60 ? 'Secure' : 'Needs Support';
-        const bandColor = pct == null ? '#64748b' : pct >= 80 ? '#15803d' : pct >= 60 ? '#0369a1' : '#b91c1c';
-        studentRows.push(`<tr><td><b>${escH(s.n)}</b></td><td>${x.icon} ${escH(x.grade)} ${escH(x.stream)}</td><td><span style="display:inline-block;padding:2px 7px;border-radius:999px;background:${a.c}22;color:${a.c};font-weight:700;font-size:11px">${a.n}. ${escH(a.nm)}</span></td><td>${escH(x.subj)} <small style="opacity:.7">(${escH(x.ctx)})</small></td><td><b>${pct != null ? pct + '%' : '—'}</b></td><td><span style="color:${bandColor};font-weight:700">${band}</span></td><td>${escH(x.short)}<br><small style="opacity:.7">${shortOf(x.d)}</small></td><td>${x.status === 'signed' ? `<span class="o-ok">✔ Signed</span>` : `<button type="button" class="o-b g" style="padding:4px 8px;min-height:28px;font-size:11px" data-act="asmtsign" data-v="${x.id}">Sign off</button>`}</td></tr>`);
+      const base = x.sjm ? Object.keys(x.sjm).flatMap(n => Object.entries(x.sjm[n]).map(([sj, v]) => ({ n, v, sj, max:100 }))) : ((x.cw && x.cw.pupils) ? x.cw.pupils.map(([n, v]) => ({ n, v })) : (x.scores && x.scores.length) ? x.scores : x.kids.map(n => ({ n, v: markOf(n, x.subj) })));
+      for (const sc of base){
+        const subj = sc.sj || x.subj, mx = sc.max || x.max || 0;
+        if (qv && !(String(sc.n).toLowerCase().includes(qv) || String(subj).toLowerCase().includes(qv) || String(x.short).toLowerCase().includes(qv))) continue;
+        const raw = sc.v != null ? Math.round(sc.v) : null, pct = raw == null ? null : mx ? Math.round(raw / mx * 100) : raw, band = bandOf(pct);
+        if (bandF && band !== bandF) continue;
+        rows.push({ x, a, n: sc.n, pct, band, raw, mx, subj });
       }
     }
+    totalRows = rows.length; pages = Math.max(1, Math.ceil(totalRows / PAGE)); A.page = clampN(A.page || 0, 0, pages - 1);
+    studentRows = rows.slice(A.page * PAGE, (A.page + 1) * PAGE).map(({ x, a, n, pct, band, raw, mx, subj }) => `<tr><td><b>${escH(n)}</b></td><td>${x.icon} ${escH(x.grade)} ${escH(x.stream)}</td><td><span style="display:inline-block;padding:2px 7px;border-radius:999px;background:${a.c}22;color:${a.c};font-weight:700;font-size:11px;white-space:nowrap">${a.n}. ${escH(a.nm)}</span></td><td>${escH(subj)} <small style="opacity:.7">(${escH(x.ctx)})</small></td><td><b>${raw == null ? '—' : mx ? raw + '/' + mx : raw + '%'}</b></td><td><span style="color:${bandCol(band)};font-weight:700">${band}</span></td><td>${escH(x.short)}</td><td style="white-space:nowrap">${shortOf(x.d)}</td><td>${x.status === 'signed' ? `<span class="o-ok">✔ Signed</span>` : x.status === 'feedback' ? '<small>Feedback sent</small>' : `<button type="button" class="o-b g" style="padding:4px 8px;min-height:28px;font-size:11px" data-act="asmtsign" data-v="${x.id}">Sign off</button>`}</td></tr>`);
   }
   const reportRows = mode === 'reports' ? list.slice(0, 40).map(x => { const a = asmBy(x.type);
     return `<tr><td><b>#${x.id}</b><br><small>${shortOf(x.d)} ${x.time}</small></td><td>${x.icon} ${escH(x.grade)} ${escH(x.stream)}<br><small>${escH(x.teacher)}</small></td><td><span style="color:${a.c};font-weight:700">${a.n}. ${escH(a.nm)}</span><br><small>${escH(x.subj)} · ${escH(x.ctx)}</small></td><td style="max-width:340px;white-space:pre-wrap;font-size:12px">${escH(x.text)}${x.fb ? `<br><b>Owner (${x.fbOn}):</b> ${escH(x.fb)}` : ''}</td><td><div class="o-btns" style="flex-direction:column;align-items:stretch;gap:4px">${x.status === 'signed' ? `<span class="o-ok">Signed ${x.signedOn}</span>` : `<button type="button" class="o-b g" data-act="asmtsign" data-v="${x.id}">Sign off</button><button type="button" class="o-b" data-act="asmtfb" data-v="${x.id}:praise">Sign + praise</button><button type="button" class="o-b" data-act="asmtfb" data-v="${x.id}:detail">Needs detail</button><button type="button" class="o-b" data-act="asmtfb" data-v="${x.id}:custom">Feedback…</button>`}</div></td></tr>`; }).join('') : '';
   const th = 'style="padding:8px 6px"', tbl = (head, body) => `<div style="overflow-x:auto"><table class="o-tbl" style="width:100%;border-collapse:collapse;font-size:12px;text-align:left"><thead><tr style="border-bottom:2px solid #DCE5DD">${head.map(h => `<th ${th}>${h}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
+  const rooms = Object.keys(ttRooms()).sort((x, y) => parseInt(x) - parseInt(y) || STREAM_IDS.indexOf(x.split('|')[1]) - STREAM_IDS.indexOf(y.split('|')[1]));
+  const filt = mode === 'students' ? `<div class="o-btns" style="justify-content:flex-start;margin-top:6px;gap:6px;flex-wrap:wrap"><input type="search" data-asf="q" value="${q2(A.q || '')}" placeholder="Search student, subject or teacher" style="min-width:200px;padding:6px 8px;border:1px solid #DCE5DD;border-radius:8px;font:inherit"><select data-asf="cls" style="padding:6px;border-radius:8px;border:1px solid #DCE5DD;font:inherit"><option value="">All classes</option>${rooms.map(k => `<option value="${q2(k)}" ${k === clsF ? 'selected' : ''}>${escH(roomLabel(k))}</option>`).join('')}</select><select data-asf="band" style="padding:6px;border-radius:8px;border:1px solid #DCE5DD;font:inherit"><option value="">All performance bands</option>${['Distinction', 'Secure', 'Needs Support'].map(b => `<option ${b === bandF ? 'selected' : ''}>${b}</option>`).join('')}</select></div>` : '';
+  const pager = mode === 'students' && pages > 1 ? `<div class="o-btns" style="justify-content:flex-start;align-items:center"><button type="button" class="o-b" data-act="asmtpage" data-v="-1" ${A.page <= 0 ? 'disabled' : ''}>◀ Newer</button><span class="o-note" style="margin:0 8px">Page ${A.page + 1} of ${pages} · rows ${A.page * PAGE + 1}–${Math.min(totalRows, (A.page + 1) * PAGE)} of ${totalRows}</span><button type="button" class="o-b" data-act="asmtpage" data-v="1" ${A.page >= pages - 1 ? 'disabled' : ''}>Older ▶</button></div>` : '';
   return `<section class="o-sec"><h3>Assessments &amp; Reports <small>Student Table · Sign-Off · Feedback</small></h3>
     <div class="o-chips"><span class="o-chip">Awaiting sign-off <b>${cnt('pending')}</b></span><span class="o-chip">Feedback sent <b>${cnt('feedback')}</b></span><span class="o-chip">Signed off <b>${cnt('signed')}</b></span>${mode === 'students' ? `<span class="o-chip">Student rows <b>${totalRows}</b></span>` : ''}</div>
     <div class="o-btns" style="justify-content:flex-start"><button type="button" class="o-b ${mode === 'students' ? 'g' : ''}" data-act="asmtmode" data-v="students">📊 Student Assessment Table</button><button type="button" class="o-b ${mode === 'reports' ? 'g' : ''}" data-act="asmtmode" data-v="reports">📋 Teacher Report Table</button></div>
-    <div class="o-btns" style="justify-content:flex-start">${fb('pending', 'Awaiting sign-off')}${fb('feedback', 'Feedback sent')}${fb('signed', 'Signed off')}${fb('all', 'All')}<button type="button" class="o-b p" data-act="asmtall">Sign off all pre-checked</button>${fb('acts', 'Learning activities')}</div>
-    <div class="o-btns" style="justify-content:flex-start;margin-top:6px">${typeBtns}</div>
-    <details><summary><b>Types of Classroom Assessments (1–10)</b>, the chart on every classroom wall</summary>${ASSESS.map(a => `<p class="o-note"><b style="color:${a.c}">${a.n}. ${a.nm}</b>: ${a.d}</p>`).join('')}<p class="o-note">Live lessons file one report per class for each kind of learning: lecture Q&amp;A is Formative (Diagnostic on Mondays); oral drills, lab experiments and games are Performance-Based; D&amp;T, art and coding are Authentic; group peer review is Peer; presentations are Performance-Based or Self-Assessment; reading is Portfolio; written work is Self-Assessment (a Summative unit quiz on Fridays). Friday projects use Authentic, Portfolio and Performance-Based tasks, and science and technology labs are Performance-Based. New pupils get a Placement note. Trial exams are Summative (Trial 1 also serves as a Diagnostic), and the Main exam is Summative and Standardized, with a Portfolio review and a Self-Assessment reflection.</p></details>
+    <div class="o-btns" style="justify-content:flex-start">${fb('all', 'All')}${fb('pending', 'Awaiting sign-off')}${fb('feedback', 'Feedback sent')}${fb('signed', 'Signed off')}<button type="button" class="o-b p" data-act="asmtall">Sign off all pre-checked</button>${fb('acts', 'Learning activities')}</div>
+    <div class="o-btns" style="justify-content:flex-start;margin-top:6px">${typeBtns}</div>${filt}
+    <details><summary><b>Types of Classroom Assessments (1–10)</b>, the chart on every classroom wall</summary>${ASSESS.map(a => `<p class="o-note"><b style="color:${a.c}">${a.n}. ${a.nm}</b>: ${a.d}</p>`).join('')}<p class="o-note">Live lessons file one report per class for each kind of learning. Every report keeps the full score list for the whole class, so no pupil is cut off. Classwork, project and assignment reports show lesson points out of 10; exam reports show each subject out of 100. Performance bands: Distinction 80%+, Secure 60–79%, Needs Support below 60%.</p></details>
   </section>
   <section class="o-sec">${mode === 'students'
-    ? (studentRows.length ? tbl(['Student', 'Class', 'Assessment Type', 'Subject / Context', 'Score', 'Level', 'Teacher / Date', 'Status'], studentRows.join('')) + (totalRows > ROW_CAP ? `<p class="o-note">Showing the newest ${ROW_CAP} of ${totalRows} student rows. Use the filters above to narrow it down.</p>` : '') : `<p class="o-empty">No student assessments recorded yet. Run a school day or exam to populate the table.</p>`)
+    ? (studentRows.length ? pager + tbl(['Student', 'Class &amp; Stream', 'Assessment Type', 'Subject / Context', 'Score', 'Performance Band', 'Teacher', 'Date', 'Sign-off'], studentRows.join('')) + pager : `<p class="o-empty">${it.length ? 'No student rows match these filters.' : 'No student assessments recorded yet. Run a school day or exam to populate the table.'}</p>`)
     : (reportRows ? tbl(['ID / Date', 'Class / Teacher', 'Type / Subject', 'Report Summary', 'Action'], reportRows) + (list.length > 40 ? `<p class="o-note">Showing the newest 40 of ${list.length}.</p>` : '') : `<p class="o-empty">Nothing here yet. Reports arrive after each school day once classes are running.</p>`)}</section>`;
 }
 { const _vo = viewOps; viewOps = function(){ const n = OWN.asmt.items.filter(x => x.status === 'pending').length; return (n ? `<section class="o-sec"><p class="o-note o-warn">📥 ${n} teacher report${n === 1 ? '' : 's'} awaiting your sign-off.</p><div class="o-btns" style="justify-content:flex-start"><button type="button" class="o-b g" data-act="tab" data-v="asmt">Open Assessments &amp; Reports</button></div></section>` : '') + _vo(); }; }
 { const _ro = renderOwner; renderOwner = function(){ _ro(); try { const b = tabsEl.querySelector('[data-v="asmt"]'), n = OWN.asmt.items.filter(x => x.status === 'pending').length; if (b) b.textContent = 'Assessments & Reports' + (n ? ' (' + n + ')' : ''); } catch (e) { /* tab label only */ } }; }
+
+/* ======================================================================
+   LESSON POINTS (max 10, earned only in classwork / project work / assignments, at least 2 per class every school day)
+   + EXAM SUBJECT MARKS (/100) AND CLASS POSITIONS (stream classroom and whole Year)
+   ====================================================================== */
+Object.assign(OWN, { pts:{ pupils:{}, seen:{}, cls:'', q:'', sel:'' }, st:{ ex:'', yr:'', mode:'year' } });
+const PT_MAX = 10, PT_KEEP = 40;   // newest 40 lessons kept per pupil; the cumulative total is never trimmed
+const q2h = v => escH(v).replace(/"/g, '&quot;');
+const ordinal = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : (n % 10 < 4 ? n % 10 : 0)]);
+const oTbl = (head, body) => `<div style="overflow-x:auto"><table class="o-tbl" style="width:100%;border-collapse:collapse;font-size:12px;text-align:left"><thead><tr style="border-bottom:2px solid #DCE5DD">${head.map(h => `<th style="padding:8px 6px">${h}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
+const selCss = 'padding:6px;border-radius:8px;border:1px solid #DCE5DD;font:inherit';
+const roomsSorted = () => Object.keys(ttRooms()).sort((x, y) => parseInt(x) - parseInt(y) || STREAM_IDS.indexOf(x.split('|')[1]) - STREAM_IDS.indexOf(y.split('|')[1]));
+
+/* which lessons of the day are classwork / project / assignment lessons for a class: natural written and practical lessons, topped up to at least 2 */
+function cwPlanFor(k, day){
+  const r = OWN.tt && OWN.tt.rooms && OWN.tt.rooms[k], dow = keyDate(day).getDay(); if (!r || dow < 1 || dow > 5) return [];
+  const subs = r.days[dow - 1] || [], out = [], ok = s => s && !/^(Period \d|School closed|Exam)/.test(s);
+  subs.forEach((subj, idx) => {
+    if (!ok(subj)) return;
+    const plan = lmPlan(k, subj, idx, day), m = plan.includes('written') ? 'written' : plan.find(x => x === 'make' || x === 'art' || x === 'ict');
+    if (m) out.push({ idx, subj, kind:m === 'written' ? 'classwork' : 'project' });
+  });
+  const nonPE = s => !/Physical Education|Music & Drama/.test(s);
+  for (const pass of [true, false]) subs.forEach((subj, idx) => { if (out.length < 2 && ok(subj) && (!pass || nonPE(subj)) && !out.some(x => x.idx === idx)) out.push({ idx, subj, kind:'assignment' }); });
+  return out.sort((a, b) => a.idx - b.idx);
+}
+const PT_KIND = { classwork:{ ctx:'Classwork', type:1, word:'written classwork' }, project:{ ctx:'Project work', type:5, word:'project work' }, assignment:{ ctx:'Assignment', type:7, word:'assignment' } };
+/* the teacher records the lesson's assessment with each pupil's exact points (0-10; 10 = extremely excellent, 8 = strong, 6 = secure) */
+function ptsRecord(k, kids, spec, day){
+  const P = OWN.pts, id = day + '|' + k + '|' + spec.idx; if (P.seen[id]) return false; P.seen[id] = 1;
+  const ks = Object.keys(P.seen); if (ks.length > 2500) ks.slice(0, 1200).forEach(x => { delete P.seen[x]; });
+  const t = ttTeacherOf(k) || staffById(pupilOf(kids[0]).tid); if (!t) return false;
+  const here = kids.filter(n => { try { return !actors.some(a => a.name === n && a.absent); } catch (e) { return true; } }); if (!here.length) return false;
+  let eff = 0.8; try { eff = teacherEff(t); } catch (e) { /* default */ }
+  const need = (NEEDS.energy * 0.4 + NEEDS.hunger * 0.3 + NEEDS.fun * 0.3) / 100;
+  const scores = here.map(n => { const pct = clampN(acadOf(n) + (eff - 0.8) * 25 + (need - 0.65) * 20 + rnd(-9, 9), 0, 100); return { n, v:clampN(Math.round((pct - 5) / 9), 0, PT_MAX) }; });
+  const K = PT_KIND[spec.kind], N = scores.length, avg = (scores.reduce((a, x) => a + x.v, 0) / N).toFixed(1), srt = scores.slice().sort((a, b) => a.v - b.v), hi = srt[N - 1], lo = srt.slice(0, Math.min(2, N)).filter(x => x !== hi);
+  const text = `${K.ctx} in ${spec.subj} (lesson ${spec.idx + 1}). I marked each pupil's ${K.word} and recorded their lesson points out of ${PT_MAX} (10 = extremely excellent, 8 = strong, 6 = secure). Class average ${avg}/${PT_MAX}. Top: ${firstName(hi.n)} (${hi.v}/${PT_MAX}).` + (lo.length ? ' Needs support: ' + lo.map(x => firstName(x.n) + ' (' + x.v + '/' + PT_MAX + ')').join(' and ') + '; they get written feedback and a short follow-up task.' : '');
+  PT_BYPASS = true; try { submitAsm(t, k, K.type, K.ctx, spec.subj, here, text, scores); } finally { PT_BYPASS = false; }
+  const it = OWN.asmt.items[0]; if (it){ it.max = PT_MAX; it.pts = true; it.kind = K.ctx + ' lesson points'; }
+  for (const x of scores){ const r = P.pupils[x.n] || (P.pupils[x.n] = { tot:0, n:0, ls:[] }); r.tot += x.v; r.n++; r.ls.push([day, spec.subj, K.ctx, x.v, t.short]); if (r.ls.length > PT_KEEP) r.ls.shift(); }
+  return true;
+}
+/* every other classroom assessment (learning activities, labs, oral drills, presentations, peer review, term checks, Friday projects) also records each pupil's points out of 10;
+   exam marks stay out of 100 and are ranked in Class Positions */
+let PT_BYPASS = false;
+const ptOf = pct => clampN(Math.round((pct - 5) / 9), 0, PT_MAX);
+{ const _er = examRemarks; examRemarks = function(){ PT_BYPASS = true; try { return _er.apply(this, arguments); } finally { PT_BYPASS = false; } }; }
+{ const _sa = submitAsm; submitAsm = function(t, key, type, ctx, subj){
+  _sa.apply(this, arguments);
+  try {
+    if (PT_BYPASS || subj === 'Entrance exam') return;
+    const it = OWN.asmt.items[0]; if (!it || it.max || it.sjm || it.pts) return;
+    const here = (it.scores || []).filter(x => { try { return !actors.some(a => a.name === x.n && a.absent); } catch (e) { return true; } });
+    it.scores = here.map(x => ({ n:x.n, v:x.v == null ? null : ptOf(x.v) })); it.cw = undefined; it.max = PT_MAX; it.pts = true;
+    it.text += '\nLesson points out of ' + PT_MAX + ' recorded for each pupil.';
+    const P = OWN.pts, tn = it.short || 'Class teacher';
+    for (const x of it.scores){ if (x.v == null) continue; const r = P.pupils[x.n] || (P.pupils[x.n] = { tot:0, n:0, ls:[] }); r.tot += x.v; r.n++; r.ls.push([it.d, String(it.subj).split(', ')[0], it.ctx, x.v, tn]); if (r.ls.length > PT_KEEP) r.ls.shift(); }
+  } catch (e) { console.warn('assessment points', e); }
+}; }
+{ const _lr = lmReport; lmReport = function(k, L, kids){
+  const r = _lr.apply(this, arguments);
+  try {
+    if (L && kids && kids.length && L.idx != null && L.subj && L.j >= lmPlan(k, L.subj, L.idx, dateKey()).length - 1){
+      const spec = cwPlanFor(k, dateKey()).find(x => x.idx === L.idx); if (spec) ptsRecord(k, kids, spec, dateKey());
+    }
+  } catch (e) { console.warn('ptsRecord', e); }
+  return r;
+}; }
+/* end of day: any classwork lesson not recorded live is recorded now, so every class has at least 2 recorded every school day */
+{ const _ed = endDay; endDay = function(){
+  _ed();
+  try {
+    const dow = clockDate().getDay(); if (!OWN.kids.length || dow < 1 || dow > 5 || calExamNow()) return;
+    ensureTT(); const rooms = ttRooms(), day = dateKey();
+    for (const k of Object.keys(rooms)) cwPlanFor(k, day).forEach(spec => ptsRecord(k, rooms[k], spec, day));
+  } catch (e) { console.warn('ptsDayEnd', e); }
+}; }
+ACT.lpsel = v => { OWN.pts.sel = OWN.pts.sel === v ? '' : v; };
+function viewLP(){
+  const P = OWN.pts, cls = P.cls || '', qv = (P.q || '').trim().toLowerCase(), today = dateKey();
+  const kids = OWN.kids.filter(n => (!cls || roomKeyOf(n) === cls) && (!qv || n.toLowerCase().includes(qv)))
+    .sort((a, b) => gradeLevelOf(a).ord - gradeLevelOf(b).ord || STREAM_IDS.indexOf(streamOf(a)) - STREAM_IDS.indexOf(streamOf(b)) || a.localeCompare(b));
+  const rows = kids.map(n => {
+    const r = P.pupils[n] || { tot:0, n:0, ls:[] }, last = r.ls[r.ls.length - 1], s = streamBy(streamOf(n)), g = gradeLevelOf(n), td = r.ls.filter(l => l[0] === today);
+    return `<tr><td><button type="button" class="o-b" style="padding:2px 8px;min-height:26px;font-size:12px" data-act="lpsel" data-v="${q2h(n)}"><b>${escH(n)}</b></button></td><td>${s.icon} ${escH(gradeName(g.ord))} ${s.n}</td><td>${last ? escH(last[1]) + ' <small style="opacity:.7">(' + escH(last[2]) + ')</small><br><small style="opacity:.7">' + shortOf(last[0]) + ' · ' + escH(last[4]) + '</small>' : '<small>None yet</small>'}</td><td>${last ? '<b>' + last[3] + '/' + PT_MAX + '</b>' : '—'}</td><td>${td.length ? td.reduce((a, l) => a + l[3], 0) + ' <small style="opacity:.7">from ' + td.length + ' assessment' + (td.length === 1 ? '' : 's') + '</small>' : '—'}</td><td>${r.n}</td><td><b>${r.tot}</b> <small style="opacity:.7">of ${r.n * PT_MAX}</small></td><td>${r.n ? (r.tot / r.n).toFixed(1) : '—'}</td></tr>`;
+  }).join('');
+  const sel = P.sel && OWN.kids.includes(P.sel) ? P.sel : '', sr = sel && P.pupils[sel];
+  const detail = sel ? `<section class="o-sec"><h3>${escH(sel)} <small>points from every classroom assessment${sr && sr.n > PT_KEEP ? ' (newest ' + PT_KEEP + ' of ' + sr.n + '; the cumulative total covers all)' : ''}</small></h3>${sr && sr.ls.length ? oTbl(['Date', 'Subject', 'Activity', 'Teacher', 'Lesson points /10', 'Cumulative'], (() => { let run = sr.tot - sr.ls.reduce((a, l) => a + l[3], 0); return sr.ls.map(l => { run += l[3]; return [l, run]; }).reverse().map(([l, c]) => `<tr><td>${shortOf(l[0])}</td><td>${escH(l[1])}</td><td>${escH(l[2])}</td><td>${escH(l[4])}</td><td><b>${l[3]}</b></td><td>${c}</td></tr>`).join(''); })()) + `<p class="o-note">Cumulative total: <b>${sr.tot}</b> points over ${sr.n} lessons.</p>` : '<p class="o-empty">No assessments recorded for this pupil yet.</p>'}</section>` : '';
+  return `<section class="o-sec"><h3>Student Lesson Points <small>up to ${PT_MAX} per classwork lesson</small></h3>
+    <p class="o-note">Pupils earn up to <b>10 points</b> in every classroom assessment (10 = extremely excellent, 8 = strong, 6 = secure, and so on): classwork, project work, assignments, and also lessons' other assessments such as oral drills, labs, presentations, peer review and term checks. Every class completes at least 2 classwork, project or assignment lessons each school day, so every pupil who attends earns points daily. The teacher's report in Assessments &amp; Reports records each pupil's exact points. Exams are marked out of 100 per subject and ranked in Class Positions. Tap a name to see every assessment.</p>
+    <div class="o-btns" style="justify-content:flex-start;gap:6px;flex-wrap:wrap"><input type="search" data-lpf="q" value="${q2h(P.q || '')}" placeholder="Search student" style="min-width:160px;${selCss}"><select data-lpf="cls" style="${selCss}"><option value="">All classes</option>${roomsSorted().map(k => `<option value="${q2h(k)}" ${k === cls ? 'selected' : ''}>${escH(roomLabel(k))}</option>`).join('')}</select></div></section>
+    ${detail}<section class="o-sec">${rows ? oTbl(['Student', 'Class &amp; Stream', 'Latest assessment', 'Latest points', 'Today', 'Assessments', 'Cumulative total', 'Average'], rows) : '<p class="o-empty">No pupils match.</p>'}</section>`;
+}
+
+/* ---- exam positions: ranked on the average of the subject marks (each /100); class position in the stream classroom, overall position across every stream in the Year ---- */
+function rankResult(r){
+  const by = {}, yr = {}, cmp = (a, b) => b.m - a.m || String(a.n).localeCompare(b.n);
+  r.scores.forEach(x => {
+    if (x.go == null) return;
+    const v = Object.values(x.sj || {}); x.t = v.reduce((a, b) => a + b, 0); x.k = v.length; x.m = v.length ? Math.round(x.t / v.length * 10) / 10 : x.s;
+    (by[x.go + '|' + x.st] = by[x.go + '|' + x.st] || []).push(x); (yr[x.go] = yr[x.go] || []).push(x);
+  });
+  const rank = (arr, pk, nk) => { arr.sort(cmp); let pos = 0; arr.forEach((x, i) => { if (!i || x.m !== arr[i - 1].m) pos = i + 1; x[pk] = pos; x[nk] = arr.length; }); };
+  Object.values(by).forEach(a => rank(a, 'cp', 'cn')); Object.values(yr).forEach(a => rank(a, 'op', 'on'));
+  r.ranked = 2; return r;
+}
+{ const _sp = sitExam; sitExam = function(ex){
+  const n0 = EXAMS.results.length; _sp(ex);
+  try {
+    const r = EXAMS.results[EXAMS.results.length - 1]; if (EXAMS.results.length === n0 || !r || r.id !== ex.id) return;
+    rankResult(r);
+    const tops = {}; r.scores.forEach(x => { if (x.op === 1) (tops[x.go] = tops[x.go] || []).push(firstName(x.n) + ' (' + x.m + '%)'); });
+    OWN.notes.push(ex.name + ' positions: ' + Object.keys(tops).sort((a, b) => a - b).map(g => gradeName(+g) + ' 1st ' + tops[g].join(' / ')).join(' · ') + '. Subject marks (each /100) are in Assessments & Reports; full class and Year standings are in the Class Positions tab.');
+  } catch (e) { console.warn('rankResult', e); }
+}; }
+ACT.stmode = v => { OWN.st.mode = v === 'class' ? 'class' : 'year'; };
+const podium = p => p === 1 ? '🥇' : p === 2 ? '🥈' : p === 3 ? '🥉' : '';
+function viewStand(){
+  const S = OWN.st, res = EXAMS.results.filter(r => r.scores && r.scores.some(x => x.go != null));
+  if (!res.length) return `<section class="o-sec"><h3>Class Positions <small>after every exam</small></h3><p class="o-empty">No exam results yet. After each Trial or Main exam, every pupil's position in their stream class and in the whole Year appears here.</p></section>`;
+  const r = res.find(x => x.id === S.ex) || res[res.length - 1]; if (r.ranked !== 2) rankResult(r);
+  const years = [...new Set(r.scores.filter(x => x.go != null).map(x => x.go))].sort((a, b) => a - b), yrSel = S.yr !== '' && years.includes(+S.yr) ? +S.yr : null;
+  const show = yrSel == null ? years : [yrSel];
+  const posCell = (p, n) => `${podium(p)} <b>${ordinal(p)}</b> <small style="opacity:.7">of ${n}</small>`;
+  const tot = x => x.k ? `${x.t}<small style="opacity:.7">/${x.k * 100}</small>` : '—';
+  const tables = show.map(g => {
+    const all = r.scores.filter(x => x.go === g), ss = STREAMS.filter(s => all.some(x => x.st === s.id));
+    if (S.mode === 'class') return ss.map(s => {
+      const cl = all.filter(x => x.st === s.id).sort((a, b) => a.cp - b.cp || String(a.n).localeCompare(b.n));
+      return `<section class="o-sec"><h3>${s.icon} ${escH(gradeName(g))} ${s.n} <small>class positions · ${cl.length} pupils · average ${(cl.reduce((a, x) => a + x.m, 0) / cl.length).toFixed(1)}%</small></h3>${oTbl(['Class position', 'Student', 'Total marks', 'Average', 'Grade', 'Overall in ' + escH(gradeName(g))], cl.map(x => `<tr><td>${posCell(x.cp, x.cn)}</td><td><b>${escH(x.n)}</b></td><td>${tot(x)}</td><td><b>${x.m}%</b></td><td>${gradeOf(Math.round(x.m))}</td><td>${ordinal(x.op)} <small style="opacity:.7">of ${x.on}</small></td></tr>`).join(''))}</section>`;
+    }).join('');
+    const yl = all.slice().sort((a, b) => a.op - b.op || String(a.n).localeCompare(b.n));
+    return `<section class="o-sec"><h3>${escH(gradeName(g))} Standings <small>${ss.map(s => s.icon + ' ' + s.n).join(' + ')} combined · ${yl.length} pupils</small></h3>${oTbl(['Overall position', 'Student', 'Class &amp; stream', 'Total marks', 'Average', 'Grade', 'Class rank in stream'], yl.map(x => { const s = streamBy(x.st); return `<tr><td>${posCell(x.op, x.on)}</td><td><b>${escH(x.n)}</b></td><td>${s.icon} ${escH(gradeName(g))} ${s.n}</td><td>${tot(x)}</td><td><b>${x.m}%</b></td><td>${gradeOf(Math.round(x.m))}</td><td>${podium(x.cp)} ${ordinal(x.cp)} <small style="opacity:.7">of ${x.cn} in ${s.n}</small></td></tr>`; }).join(''))}</section>`;
+  }).join('');
+  return `<section class="o-sec"><h3>Class Positions <small>${escH(r.name)} · ${escH(r.termName)}</small></h3>
+    <p class="o-note">Each subject is marked out of 100 and recorded straight after the exam. Pupils are ranked on the average of their subject marks. Each Year is one combined table across all its streams (Aura, Vibe and Glow-Up), and every pupil also gets a class rank within their own stream classroom. Equal averages share the same position.</p>
+    <div class="o-btns" style="justify-content:flex-start;gap:6px;flex-wrap:wrap"><select data-stf="ex" style="${selCss}">${res.slice().reverse().map(x => `<option value="${q2h(x.id)}" ${x.id === r.id ? 'selected' : ''}>${escH(x.name)} (${escH(x.termName)})</option>`).join('')}</select><select data-stf="yr" style="${selCss}"><option value="">All Years</option>${years.map(g => `<option value="${g}" ${g === yrSel ? 'selected' : ''}>${escH(gradeName(g))}</option>`).join('')}</select>
+    <button type="button" class="o-b ${S.mode !== 'class' ? 'g' : ''}" data-act="stmode" data-v="year">Year standings</button><button type="button" class="o-b ${S.mode === 'class' ? 'g' : ''}" data-act="stmode" data-v="class">Stream classroom tables</button></div></section>${tables}`;
+}
+modal.addEventListener('change', e => {
+  const t = e.target, g = t && t.closest ? t.closest('[data-asf],[data-lpf],[data-stf]') : null; if (!g) return;
+  if (g.dataset.asf){ OWN.asmt[g.dataset.asf] = g.value; OWN.asmt.page = 0; }
+  else if (g.dataset.lpf){ OWN.pts[g.dataset.lpf] = g.value; }
+  else { OWN.st[g.dataset.stf] = g.value; }
+  renderOwner();
+});
+ACT.asmtpage = v => { OWN.asmt.page = Math.max(0, (OWN.asmt.page || 0) + (+v || 0)); };
 
 /* ======================================================================
    LIVE LEARNING MODES: every lesson moves through different kinds of learning, each with its own
