@@ -12179,6 +12179,242 @@ function addRoster(){
     toast('Your school now has ' + OWN.kids.length + ' pupils, ' + teachers().length + ' teachers and ' + supCount('admin') + ' administrators');
   } catch (e) { console.error('Could not add the new pupils and staff', e); }
 }
+/* ======================================================================
+   HOLIDAY PARENTS' ASSEMBLY (automatic, the evening before every public holiday) at 20:30
+   Ten pupils' parents come to the Assembly Hall. The holiday is announced and the Owner welcomes them, then each
+   parent stands up and shares what has been bothering them about the school, and the School Board member responsible
+   (Academic Director, Finance Auditor or Welfare & Boarding Inspector) walks to the lectern and answers.
+   The Owner closes the meeting and the parents go home.
+   ====================================================================== */
+const HA_START = 20 * 60 + 30, HA_LATEST = HA_START + 60, HA_PARENTS = 10;   // 20:30; a game opened up to an hour late still holds it
+const HA = { on:false, ending:false, lock:false, key:null, nx:null, fams:[], board:[], ownerAt:false, banner:null };
+const HA_SEATX = [31.55, 32.1, 32.65, 33.2, 33.75, 35.65, 36.2, 36.75, 37.3, 37.85];
+const HA_SEATS = HA_SEATX.map(x => ({ x, z:14.75, yaw:Math.PI, region:'HALL', seatY:FLOOR + 0.34 }));   // the front row, facing the stage
+const HA_STAGE = [{ x:34.7, z:14.6, region:'HALL' }, { x:35.3, z:14.45 }];
+const HA_MEANING = {
+  farmers:'Farmers\' Day honours the farmers and fishermen who feed our nation.',
+  constitution:'Constitution Day remembers 7 January 1993, when Ghana\'s Fourth Republic began under the constitution that protects all our rights.',
+  independence:'On 6 March 1957 Ghana became an independent nation and led the way for freedom across Africa.',
+  mayday:'May Day, Workers\' Day, honours every worker in Ghana, and that includes every parent in this hall.',
+  founders:'Founders\' Day remembers the men and women who worked and sacrificed for Ghana\'s independence.',
+  nkrumah:'Kwame Nkrumah Memorial Day remembers Osagyefo Dr Kwame Nkrumah, Ghana\'s first President, on his birthday.',
+};
+const haRec = () => (OWN.holAsm = OWN.holAsm || {});
+const haLong = d => d.toLocaleDateString('en-GB', { weekday:'long', day:'numeric', month:'long' });
+const haPl = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+const haList = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+
+/* the next school day after today: if it is a public holiday, the parents' assembly is held this evening */
+function haNextHoliday(){
+  const c = clockDate(), t = noon(c.getFullYear(), c.getMonth(), c.getDate());
+  for (let i = 1; i <= 4; i++){
+    const d = addDays(t, i), I = calInfo(keyOf(d));
+    if (I.wk) continue;
+    if (!(I.holiday && I.term)) return null;
+    let back = null; for (let j = 1; j <= 21; j++){ const r = addDays(d, j); if (calInfo(keyOf(r)).school){ back = r; break; } }
+    return { h:I.holiday, d, gap:i, back };
+  }
+  return null;
+}
+{ const _oc = ownerClick, _od = ownerDesk, _oo = ownerOffice, lk = () => { if (HA.lock){ toast('The holiday parents\' assembly is under way in the Assembly Hall.'); return true; } return false; };
+  ownerClick = function(){ return lk() || _oc.apply(this, arguments); }; ownerDesk = function(){ return lk() || _od.apply(this, arguments); }; ownerOffice = function(){ return lk() || _oo.apply(this, arguments); }; }
+
+/* ---------- what the parents raise: their real complaints first, then the Board's own warning flags ---------- */
+const HA_CAT = { acad:0, fin:1, welf:2 };
+function haCatOf(m){
+  const t = String(m.text || '').toLowerCase(), w = m.when || '';
+  if (w === 'card' || w === 'billing' || /\b(fee|fees|money|cost|invoice|pay|paid|price|card|top-up|cedi|₵)/.test(t)) return 'fin';
+  if (w === 'homework' || /\b(lesson|learn|homework|exam|marks?|reading|spanish|english|teacher|timetable|progress|study)/.test(t)) return 'acad';
+  return 'welf';
+}
+const haClean = s => String(s || '').replace(/^[^\p{L}\p{N}]+/u, '').trim();
+function haBank(kid, R){
+  const k = String(kid).split(' ')[0];
+  const fee = OWN.feedFee, ex = (EXAMS && EXAMS.results) || [], last = ex[ex.length - 1];
+  const B = [
+    { c:'acad', on:!R.acad.balanced, q:`${k} says some days are almost all one language. We pay for a bilingual school. Are English and Spanish really taught equally?` },
+    { c:'acad', on:!!last && last.avg < 60, q:`The last exam average was only ${last ? last.avg : 0}%. What is the school doing so that ${k} does better next time?` },
+    { c:'acad', on:true, q:`${k} comes home with very little homework. How do we know what ${k} is learning each week?` },
+    { c:'acad', on:true, q:`How are pupils placed in Aura, Vibe or Glow-Up, and can ${k} move up to another stream?` },
+    { c:'fin', on:R.fin.unpaid > 0 || R.fin.owed > 0, q:`The daily feeding fee of ${money(fee)} adds up every month. Is there any help for families who are struggling?` },
+    { c:'fin', on:R.fin.empty > 0, q:`${k}'s snack card runs empty and we only find out later. Can parents be warned before the balance reaches zero?` },
+    { c:'fin', on:true, q:'The termly fees are heavy for us. Can we pay in instalments instead of everything at the start of term?' },
+    { c:'fin', on:true, q:'Where exactly does our money go? We would like to see what the fees are spent on.' },
+    { c:'welf', on:R.welf.gateBad > 0, q:'At pick-up the gate gets crowded. How do you make sure no child is handed to the wrong adult?' },
+    { c:'welf', on:R.welf.hygLow, q:`${k} told me the soap and tissue sometimes run out. Hygiene matters a lot to us.` },
+    { c:'welf', on:true, q:`What happens if ${k} falls sick at school? Who looks after them, and how fast are we called?` },
+    { c:'welf', on:true, q:'How does the school deal with bullying? I want to be sure every child feels safe here.' },
+  ];
+  return B;
+}
+function haConcerns(){
+  const R = boardReports(), used = new Set(), out = [];
+  const bad = PM.list.filter(m => m.kid && OWN.kids.includes(m.kid) && (m.mood === 'bad' || m.mood === 'warn'));
+  for (const m of bad){ if (out.length >= HA_PARENTS) break; if (used.has(m.kid)) continue; used.add(m.kid); out.push({ kid:m.kid, c:haCatOf(m), q:haClean(m.text), real:true, src:m }); }
+  const rest = pmShuffle(OWN.kids.filter(n => !used.has(n)));
+  const takenQ = new Set();
+  for (const k of rest){
+    if (out.length >= HA_PARENTS) break;
+    const cnt = { acad:0, fin:0, welf:0 }; out.forEach(o => cnt[o.c]++);
+    const pool = haBank(k, R).filter(b => b.on && !takenQ.has(b.q.split(String(k).split(' ')[0]).join('#'))).sort((a, b) => cnt[a.c] - cnt[b.c] || Math.random() - 0.5);   // keep the three Board members evenly busy
+    const b = pool[0]; if (!b) break; takenQ.add(b.q.split(String(k).split(' ')[0]).join('#')); used.add(k); out.push({ kid:k, c:b.c, q:b.q, real:false });
+  }
+  return out;
+}
+/* the Board member's answer, using the school's live figures */
+function haAnswer(o, R){
+  const t = o.q.toLowerCase(), k = String(o.kid).split(' ')[0], S = sf(() => schedNow().m, { spanish:0, circle:0 }), spa = S.spanish, bri = Math.max(0, S.circle - S.spanish);
+  const ex = (EXAMS && EXAMS.results) || [], last = ex[ex.length - 1], fee = OWN.feedFee, G = (OWN.rank && OWN.rank.gate) || { good:0, unsafe:0 };
+  const nurse = OWN.staff.some(s => s.type === 'nurse') || facOpen('sick'), guard = sf(guardOn, false), hyg = OWN.stock.hygiene, use = sf(useDay, { hygiene:0 }).hygiene;
+  if (o.c === 'acad'){
+    if (/spanish|english|language|bilingual/.test(t)) return [`Thank you for raising it. Our timetable gives ${bri} minutes of British lessons and ${spa} minutes of Spanish each day.`, R.acad.balanced ? 'That is close to equal, and I will check that every class teacher keeps to it.' : 'You are right that it is uneven. I will put a change to the timetable before the Board this week.'];
+    if (/exam|marks?|average|better/.test(t)) return [last ? `Our latest exam, the ${last.name}, averaged ${last.avg}%: British ${last.avgB}% and Spanish ${last.avgE}%.` : 'We have not sat a full exam yet, so I cannot give you a number tonight.', `Teachers will give ${k} extra practice in the weakest subject, and you will see the next result on the report card.`];
+    if (/stream|aura|vibe|glow/.test(t)) return ['Pupils are placed by the entrance exam: 85% and above in Aura, 65 to 84% in Vibe, and below 65% in Glow-Up.', `All three streams follow the same curriculum, and strong exam results can move ${k} up at the start of a new term.`];
+    return [`Every class has its own weekly timetable, and teachers set written classwork in every subject.`, `I will ask ${k}'s class teacher to send home a short note each week so you can see what was covered.`];
+  }
+  if (o.c === 'fin'){
+    if (/snack|card|balance|empty/.test(t)) return [`I am sorry that happened. ${R.fin.empty ? haPl(R.fin.empty, 'snack card') + (R.fin.empty === 1 ? ' is' : ' are') + ' empty tonight, and those parents are being alerted.' : 'I checked tonight, and every card now has money on it.'}`, 'From now on we will also send a reminder when the balance is low, before it reaches zero.'];
+    if (/feeding|struggl|help/.test(t)) return [`The feeding fee is ${money(fee)} a day, and it pays for the cook, the food and the canteen.`, 'Families who are struggling can speak to me privately. We would rather agree a plan than have any child go without lunch.'];
+    if (/instal|heavy|termly/.test(t)) return ['The termly fee is due at the start of each term, but the Board can agree a payment plan with a family that asks early.', 'Please see me after the holiday and we will put it in writing, with no extra charge.'];
+    return [`Every fee is itemised on one invoice. Today ${R.fin.risks.length ? 'I have flagged a budget risk to the Owner, and we are fixing it' : 'the books show no budget risks'}.`, 'Your fees pay for teachers\' salaries, food, books, the buildings and their upkeep. I am happy to show any parent the summary.'];
+  }
+  if (/sick|cold|ill|nurse|health/.test(t)) return [nurse ? 'A sick child goes straight to the Sick Bay and the nurse looks after them.' : 'A sick child is looked after by their class teacher in a quiet place, and I have asked the Owner to open a Sick Bay.', 'We call the parent the same day, and a child with a cold is sent home to rest so it does not spread.'];
+  if (/gate|pick|wrong adult|collect/.test(t)) return [`Every pick-up needs the family's Gate PIN. So far the gate has recorded ${haPl(G.good || 0, 'safe pick-up')}${G.unsafe ? ' and ' + haPl(G.unsafe, 'unsafe release') + ', which we are taking seriously' : ''}.`, guard ? 'Our Security Guard checks every PIN at the gate.' : 'I have asked the Owner to hire a Security Guard for the gate.'];
+  if (/soap|hygiene|tissue|dirty|washroom|untidy/.test(t)) return [`We hold ${hyg} hygiene supplies, and the school uses about ${use} a day.`, hyg < use * 3 ? 'That is too low, and more will be ordered before school resumes.' : 'Stock is healthy now, and the caretakers check the washrooms every day.'];
+  if (/bully|safe|watch|crowd/.test(t)) return ['Discipline here is calm and non-corporal: we talk to the children involved, call both families and keep a record.', `If ${k} ever feels unsafe, please tell the class teacher or me directly, and we will act the same day.`];
+  if (/hungry|food|lunch|meal/.test(t)) return [`Meal quality is checked every day and our canteen scores ${sf(mealScore, 0)} out of 100.`, `I will ask the cook and ${k}'s class teacher to make sure ${k} finishes a proper lunch.`];
+  return ['Thank you for telling us. I have written it in the Board minutes.', `I will look into it myself after the holiday and speak to you about ${k} directly.`];
+}
+
+/* ---------- people ---------- */
+function haWalkIn(A, endPts, cb){                       // from the main gate, along the street and in through the Hall door
+  A.state = 'going'; A.path = [{ x:4, z:22.3, region:'OUT' }, { x:25.4, z:21.0 }, { x:25.4, z:17.8, region:'EXT' }].concat(route('EXT', 'HALL'), endPts); A.arriveCb = cb;
+}
+const haSit = (A, s) => visit(A, s, { sit:1, knee:1, armFwd:0.25 }, 1e9, 'Seated at the holiday parents\' assembly', true);
+function haParentsArrive(list){
+  HA.fams = list.map((o, i) => {
+    const f = pmFam(o.kid), nm = f.name || ('Mrs ' + String(o.kid).split(' ').pop()), fem = /^(Mrs|Ms|Madam)/.test(nm) || (!/^Mr\b/.test(nm) && Math.random() < 0.5);
+    const A = indActor(nm, indLook(nm, fem ? 'mother' : 'father'), true, 'Arriving for the holiday parents\' assembly');
+    let cls = ''; try { cls = roomLabel(roomKeyOf(o.kid)); } catch (e) { /* optional */ }
+    A.el.textContent = nm + ' · parent of ' + o.kid; A.x = 4 + rnd(-0.5, 0.5); A.z = 23.4 + i * 0.35;
+    const F = { ...o, A, name:nm, cls, seat:HA_SEATS[i], seated:false };
+    setTimeout(() => { if (!HA.on || !actors.includes(A)) return; haWalkIn(A, [{ x:F.seat.x, z:F.seat.z, region:'HALL' }], () => { haSit(A, F.seat); F.seated = true; }); A.desc = 'Walking to the Assembly Hall for the holiday parents\' assembly'; }, i * 1600);
+    return F;
+  });
+}
+const haChairSit = A => visit(A, { x:A.haChair.x, z:A.haChair.z, yaw:0, region:'HALL', gy:SPK_Y, seatY:SPK_Y + 0.34 }, SPK_SIT, 1e9, 'Seated on the stage for the parents\' assembly', true);
+function haBoardGo(){                                     // the three Board members come over from the Boardroom
+  const M = boardMembers();
+  HA.board = M.map((m, i) => {
+    const A = indActor(m.name, indLook(m.name, m.name.startsWith('Mrs') ? 'mother' : 'father'), true, 'Walking to the Assembly Hall for the parents\' assembly');
+    A.boardI = i; A.el.textContent = m.name + ' · ' + (SPK_ROLE[m.role] || m.role); A.region = 'BOARD'; A.x = -4.05 + (i - 1) * 0.6; A.z = 18.6; A.haChair = SPK_CHAIRS[i];
+    try { A.state = 'going'; A.path = route('BOARD', 'OUT').concat([{ x:25.4, z:21.0 }, { x:25.4, z:17.8, region:'EXT' }], route('EXT', 'HALL'), HA_STAGE, [{ x:A.haChair.x, z:A.haChair.z, y:SPK_Y }]); A.arriveCb = () => haChairSit(A); } catch (e) { haChairSit(A); }
+    return A;
+  });
+}
+function haOwnerGo(){
+  tourToken++; if (window.__ownerUIOpen) closeOwnerUI();
+  const fromDesk = O.spot === deskSpot; HA.ownerAt = false;
+  O.abort(); O.gyO = null; O.state = 'going'; O.desc = 'Heading to the Assembly Hall for the parents\' assembly';
+  const tail = [{ x:25.4, z:21.0 }, { x:25.4, z:17.8, region:'EXT' }].concat(route('EXT', 'HALL'));
+  try { O.path = O.region === 'HALL' ? HA_STAGE.slice() : (fromDesk ? deskSpot.via.slice().reverse() : []).concat(route(O.region, 'OUT'), tail, HA_STAGE); O.path.push({ x:SPK_ASIDE.x, z:SPK_ASIDE.z, y:SPK_Y }); } catch (e) { O.path = []; }
+  O.arriveCb = () => { visit(O, { x:SPK_ASIDE.x, z:SPK_ASIDE.z, yaw:0, region:'HALL', gy:SPK_Y }, SPK_STAND, 1e9, 'On the stage for the parents\' assembly', true); HA.ownerAt = true; };
+  if (!O.path.length) O.arriveCb();
+}
+function haBanner(h){
+  if (HA.banner){ world.remove(HA.banner); HA.banner = null; }
+  const tex = canvasTex(512, 40, (c, w, hh) => { c.fillStyle = '#0B6E4F'; c.fillRect(0, 0, w, hh); c.strokeStyle = '#FCD116'; c.lineWidth = 3; c.strokeRect(2, 2, w - 4, hh - 4); c.fillStyle = '#FFFFFF'; c.font = `700 19px ${SERIF}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(('Parents\' Assembly · ' + h.n + ' ' + (h.icon || '')).toUpperCase(), w / 2, hh / 2 + 1); });
+  HA.banner = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.26), new THREE.MeshStandardMaterial({ map:tex, roughness:0.8 }));
+  HA.banner.position.set(35.7, FLOOR + 0.2, 14.24); world.add(HA.banner);
+}
+function haSay(name, role, text){
+  if (!HA.on || HA.ending) return Promise.resolve();
+  spCap.innerHTML = '<b></b><span></span>'; spCap.firstChild.textContent = name + ' · ' + role; spCap.lastChild.textContent = text; spCap.hidden = false;
+  return spWait(Math.max(4200, text.length * 62));
+}
+
+/* ---------- the programme ---------- */
+async function haProgram(){
+  const on = () => HA.on && !HA.ending, oName = OLOOK.name || 'Owner', nx = HA.nx, H = nx.h, M = boardMembers(), role = i => SPK_ROLE[M[i].role] || M[i].role;
+  await spUntil(() => !on() || (HA.ownerAt && HA.fams.every(F => F.seated) && HA.board.every(A => A.state === 'busy')), 180000); if (!on()) return;
+  HA.fams.forEach(F => { if (!F.seated && actors.includes(F.A)){ F.A.abort(); F.A.region = 'HALL'; haSit(F.A, F.seat); F.seated = true; } });   // stragglers slip into their seats
+  HA.board.forEach(A => { if (actors.includes(A) && A.state !== 'busy'){ A.abort(); haChairSit(A); } });
+  if (!HA.ownerAt){ O.abort(); visit(O, { x:SPK_ASIDE.x, z:SPK_ASIDE.z, yaw:0, region:'HALL', gy:SPK_Y }, SPK_STAND, 1e9, 'On the stage for the parents\' assembly', true); HA.ownerAt = true; }
+  wholeMap = false; startTween({ target:new THREE.Vector3(35.2, 0, 14.4), r:10, phi:POLAR });
+  const name = (state && state.schoolName) || '', school = name || 'School Assembly', when = (nx.gap === 1 ? 'Tomorrow, ' : '') + haLong(nx.d) + (nx.gap === 1 ? ',' : '');
+  const first = OWN.firstDay || dateKey(), days = Math.max(0, Math.round((keyDate(dateKey()) - keyDate(first)) / 864e5));
+  const fac = Object.keys(OWN.fac || {}).filter(facOpen).map(id => FD[id] ? (FD[id].sn || FD[id].name) : id);
+
+  await haSay('📢 Announcement', school, `Good evening, parents. ${when} is ${H.n}, a public holiday, so there will be no classes.${nx.back ? ' School resumes on ' + haLong(nx.back) + '.' : ''} Tonight ${haPl(HA.fams.length, 'parent')} will share what has been bothering them, and the School Board will answer each one.`); if (!on()) return;
+  await spWalk(O, SPK_LECT.x, SPK_LECT.z, SPK_STAND, 'Welcoming the parents'); if (!on()) return;
+  for (const l of [`Good evening, and thank you for coming out tonight. ${HA_MEANING[H.id] || ''}`.trim(),
+    `${name || 'Our school'} opened ${days ? 'on ' + haLong(keyDate(first)) + ', ' + haPl(days, 'day') + ' ago' : 'today'}. We now have ${haPl(OWN.kids.length, 'pupil')} and ${haPl(OWN.staff.length, 'member')} of staff${fac.length ? ', and we have built ' + haList(fac) : ''}.`,
+    'We can only get better if you tell us honestly what worries you. The floor is yours. Please stand when it is your turn.']){ await haSay(oName, 'School Owner', l); if (!on()) return; }
+  await spWalk(O, SPK_ASIDE.x, SPK_ASIDE.z, SPK_STAND, 'Listening to the parents'); if (!on()) return;
+
+  const R = boardReports(), done = [];
+  for (let n = 0; n < HA.fams.length; n++){
+    const F = HA.fams[n], A = F.A, i = HA_CAT[F.c], B = HA.board[i];
+    if (actors.includes(A)) visit(A, { x:F.seat.x, z:F.seat.z - 0.3, yaw:Math.PI, region:'HALL' }, { armFwd:0.3, armWave:0.35 }, 1e9, 'Speaking at the parents\' assembly', true);
+    await haSay(F.name, 'Parent of ' + F.kid + (F.cls ? ' (' + F.cls + ')' : ''), F.q); if (!on()) return;
+    if (B) await spWalk(B, SPK_LECT.x, SPK_LECT.z, SPK_STAND, 'Answering a parent at the lectern'); if (!on()) return;
+    if (actors.includes(A)) haSit(A, F.seat);
+    const ans = haAnswer(F, R);
+    for (let j = 0; j < ans.length; j++){ await haSay(M[i].name, role(i), (j ? '' : 'Thank you, ' + F.name.split(' ')[0] + ' ' + F.name.split(' ').pop() + '. ') + ans[j]); if (!on()) return; }
+    if (B) await spWalk(B, B.haChair.x, B.haChair.z, SPK_SIT, 'Seated on the stage for the parents\' assembly', true); if (!on()) return;
+    done.push(F);
+    OWN.notes.push(`Parents' assembly: ${F.name} (parent of ${F.kid}) raised "${F.q.length > 90 ? F.q.slice(0, 90) + '…' : F.q}" and ${role(i)} ${M[i].name} answered.`);
+  }
+
+  await spWalk(O, SPK_LECT.x, SPK_LECT.z, SPK_STAND, 'Closing the parents\' assembly'); if (!on()) return;
+  for (const l of [`Thank you, every parent who spoke tonight, and thank you to our School Board. Every concern is now in the Board minutes, and we will report back on each one.`,
+    `Enjoy ${H.n} with your families and stay safe.${nx.back ? ' We look forward to seeing your children on ' + haLong(nx.back) + '.' : ''} Good night, and safe journey home.`]){ await haSay(oName, 'School Owner', l); if (!on()) return; }
+  const c = { acad:0, fin:0, welf:0 }; done.forEach(F => c[F.c]++);
+  sf(() => boardMinute(`Holiday parents' assembly before ${H.n}: ${haPl(done.length, 'parent')} raised concerns (academic ${c.acad}, finance ${c.fin}, welfare ${c.welf}). Each was answered by the responsible Board member.`));
+  pmSat(Math.min(3, 1 + Math.floor(done.length / 4)));
+  OWN.notes.push(`Holiday parents' assembly for ${H.n} finished: ${haPl(done.length, 'parent')} shared their concerns and the School Board answered each one. Parent satisfaction +${Math.min(3, 1 + Math.floor(done.length / 4))}.`);
+  toast('Parents\' assembly over. Good night, and happy ' + H.n + '!');
+  haEnd();
+}
+function haStart(nx, key){
+  haRec()[key] = 'on';
+  const list = haConcerns();
+  if (!list.length){ haRec()[key] = 'none'; return; }
+  Object.assign(HA, { on:true, ending:false, key, nx, ownerAt:false });
+  playBell(); toast('Bell: Holiday Parents\' Assembly! ' + nx.h.icon + ' ' + nx.h.n + (nx.gap === 1 ? ' is tomorrow' : ' is on ' + haLong(nx.d)));
+  haParentsArrive(list); haBoardGo(); haOwnerGo(); HA.lock = true; haBanner(nx.h);
+  OWN.notes.push(fmtTime(clockMin()) + ': the holiday parents\' assembly is starting. ' + haPl(list.length, 'parent') + ' are arriving at the Assembly Hall, and the School Board and the Owner are on their way.');
+  haProgram().catch(e => { console.warn('parents assembly', e); haEnd(); });
+}
+function haEnd(){
+  if (!HA.on) return;
+  HA.on = false; HA.ending = true; spCap.hidden = true;
+  if (HA.banner){ world.remove(HA.banner); HA.banner = null; }
+  const leave = (A, i) => setTimeout(() => {               // out of the Hall, through the compound and the main gate
+    if (!actors.includes(A)) return; const bye = () => { if (actors.includes(A)) removeActor(A); };
+    try { A.abort(); A.state = 'busy'; A.until = Infinity; A.desc = 'Going home after the parents\' assembly'; A.path = route('HALL', 'OUT').concat([{ x:4 + rnd(-0.4, 0.4), z:22.6, region:'OUT' }]); A.arriveCb = bye; setTimeout(bye, 120000); } catch (e) { bye(); }
+  }, i * 700);
+  HA.fams.forEach((F, i) => leave(F.A, i)); HA.board.forEach((A, i) => leave(A, HA.fams.length + i));
+  HA.fams = []; HA.board = [];
+  if (HA.lock){ HA.lock = false; O.abort(); O.gyO = null; ownerWalk({ region:'OFC', x:0.9, z:18.2, yaw:-Math.PI / 2, desc:'Standing in the office' }); }
+  renderOwner();
+}
+function haTick(){
+  try {
+    if (!window.__mapOn || window.__creatorOn) return;
+    const key = dateKey(), m = clockMin(), R = haRec();
+    if (HA.on){ if (HA.key !== key) haEnd(); return; }
+    if (R[key] || !schoolDayNow()) return;
+    const nx = haNextHoliday(); if (!nx) return;
+    if (!R[key + '|n'] && m >= OPEN_MIN){ R[key + '|n'] = 1; OWN.notes.push(`${nx.h.icon} ${nx.gap === 1 ? 'Tomorrow' : haLong(nx.d)} is ${nx.h.n}, a public holiday. Tonight at ${fmtTime(HA_START)} ${HA_PARENTS} parents will come to the Assembly Hall to share their concerns, and the School Board will answer them.`); }
+    if (m < HA_START || m >= HA_LATEST) return;
+    if (!facOpen('hall')){ R[key] = 'nohall'; OWN.notes.push('The holiday parents\' assembly could not be held tonight: the Assembly Hall is not built yet. Build it on the Campus tab.'); toast('No Assembly Hall: the parents\' assembly was cancelled'); return; }
+    if (!OWN.kids.length){ R[key] = 'none'; return; }
+    haStart(nx, key);
+  } catch (e) { console.warn('parents assembly', e); }
+}
+setInterval(haTick, 1000);
+
 await __step(14,'Preparing the school'); /* the school now starts empty: the owner admits applicants and hires teachers and administrators personally (addRoster() is no longer called) */ try { facCandidates(); topUpTeachers(); renderOwner(); } catch (e) { console.warn(e); }
 await __step(14,'Compiling graphics'); try { if (renderer.compileAsync) await renderer.compileAsync(scene, camera); } catch (e) {}
 requestAnimationFrame(frame);
