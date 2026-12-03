@@ -622,6 +622,77 @@ body,#game{font-feature-settings:"tnum" 1,"ss01" 1}
   #game .tools button{width:34px;height:34px}
 }
 
+/* ===== Campus Empire: earnings dock, upgrades, away payout ===== */
+#emp-dock{position:absolute;left:max(8px,env(safe-area-inset-left,0px));right:max(8px,env(safe-area-inset-right,0px));bottom:8px;max-width:440px;z-index:5;display:grid;gap:6px;padding:8px;border-radius:16px;background:rgba(12,32,29,.92);color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.28)}
+#emp-dock .emp-row{display:flex;gap:8px;align-items:stretch}
+#emp-dock .emp-info{flex:1;min-width:0;display:grid;gap:3px}
+#emp-dock .emp-line b{font:600 18px/1 var(--font-display);color:#FFD76A}
+#emp-dock .emp-line small,#emp-dock .emp-sub{font:700 11px var(--font-body);color:#CFE6DF}
+#emp-dock.full .emp-sub{color:#FFD76A}
+#emp-dock.full [data-emp="collect"]{animation:emppulse 1s ease-in-out infinite}
+@keyframes emppulse{50%{transform:scale(1.07)}}
+.emp-bar{display:block;height:8px;border-radius:99px;background:rgba(120,140,135,.28);overflow:hidden}
+.emp-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#2FB36D,#8BE08F);transition:width .4s}
+.emp-bar.thin{height:5px}
+.emp-bar.blue i{background:#4C8DD9}
+#emp-fill,#emp-awayfill{background:linear-gradient(90deg,#E0A526,#FFD76A)}
+.emp-bar.cycle i{width:100%;background:#E0A526;transform-origin:left;animation:empcycle 4s linear infinite}
+@keyframes empcycle{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+#game .emp-btn{min-height:40px;padding:6px 14px;border:0;border-radius:12px;background:#E3EFEA;color:#17352f;font:800 12.5px/1.15 var(--font-body);position:relative}
+#game .emp-btn.gold{background:linear-gradient(180deg,#FFE08A,#E8B53A);color:#3B2A00;box-shadow:0 3px 0 #A87B14}
+#game .emp-btn:disabled{opacity:.5;cursor:not-allowed}
+#game .emp-btn em{position:absolute;top:-3px;right:-3px;width:11px;height:11px;border-radius:50%;background:#E5453D;border:2px solid #fff}
+#game .emp-loopbtn{flex:1;min-width:0;display:grid;gap:4px;text-align:left;padding:6px 10px;border:0;border-radius:12px;background:rgba(255,255,255,.12);color:#fff;font:800 12px var(--font-body)}
+.emp-pop{position:absolute;right:20px;top:-8px;font:600 20px var(--font-display);color:#FFD76A;text-shadow:0 2px 4px #000;pointer-events:none;animation:emprise 1.3s ease-out forwards}
+@keyframes emprise{to{transform:translateY(-70px);opacity:0}}
+#game .tip{bottom:144px}
+#game #own-toast{bottom:136px}
+#game #hic{bottom:128px;max-height:46%}
+#emp-ui,#emp-away{position:absolute;inset:0;z-index:32;display:none;background:rgba(8,24,22,.5)}
+#emp-ui.open{display:flex;align-items:flex-end;justify-content:center}
+#emp-ui .emp-sheet{width:min(560px,100%);height:min(640px,94%);display:flex;flex-direction:column;background:#F6FCFA;color:#17352f;border-radius:20px 20px 0 0;overflow:hidden}
+#emp-ui .emp-head{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#0E2623;color:#fff}
+#emp-ui .emp-head b{font:600 18px var(--font-display)}
+#emp-ui .emp-head span{flex:1;font:700 11.5px var(--font-body);color:#FFD76A;text-align:right}
+#game #emp-ui .emp-x{width:44px;height:44px;border:0;border-radius:12px;background:rgba(255,255,255,.14);color:#fff}
+#emp-ui .emp-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px 12px}
+#game #emp-ui .emp-tabs button{min-height:40px;border:0;border-radius:12px;background:#E3EFEA;color:#17352f;font:800 13px var(--font-body)}
+#game #emp-ui .emp-tabs button[aria-selected="true"]{background:#16403A;color:#fff}
+#emp-ui .emp-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:4px 12px calc(16px + env(safe-area-inset-bottom,0px));display:grid;gap:8px;align-content:start}
+#emp-ui h4{margin:8px 0 0;font:600 15px var(--font-display)}
+#emp-ui h4 small{font:700 11px var(--font-body);opacity:.7}
+#emp-ui .emp-note{margin:0;font:600 12px/1.4 var(--font-body);color:#4f6f68}
+#emp-ui small{font:700 11px/1.3 var(--font-body);color:#4f6f68}
+#emp-ui .emp-st,#emp-ui .emp-step{display:flex;gap:10px;align-items:center;padding:10px;background:#fff;border:1px solid #DCE9E3;border-radius:14px}
+#emp-ui .emp-st.locked .emp-ic{filter:grayscale(1);opacity:.6}
+#emp-ui .emp-ic{flex:none;width:40px;height:40px;display:grid;place-items:center;border-radius:12px;background:#EAF4EF;font-size:21px}
+#emp-ui .emp-mid{flex:1;min-width:0;display:grid;gap:3px}
+#emp-ui .emp-mid b{font:800 13px var(--font-body)}
+#game #emp-ui .emp-btn.up{flex:none;width:96px;min-height:56px;padding:6px}
+#emp-ui .emp-btn.up small{display:block;color:inherit}
+#emp-ui .emp-step>i{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#E3EFEA;font:800 13px var(--font-body);font-style:normal}
+#emp-ui .emp-step.ok>i{background:#2FB36D;color:#fff}
+#emp-ui .emp-step b span{float:right}
+#emp-ui .emp-mult{display:flex;gap:12px;align-items:center;padding:12px;border-radius:14px;background:#16403A;color:#fff}
+#emp-ui .emp-mult>b{font:600 28px var(--font-display);color:#FFD76A}
+#emp-ui .emp-mult span{display:block;font:800 12.5px var(--font-body)}
+#emp-ui .emp-mult small{color:#CFE6DF}
+#emp-ui .emp-balance{display:flex;border-radius:12px;overflow:hidden;font:800 11.5px var(--font-body);color:#fff}
+#emp-ui .emp-balance span{padding:9px 8px;background:#1F7A55;min-width:104px}
+#emp-ui .emp-balance span.p{background:#B8634F}
+#emp-ui .emp-links{display:flex;gap:6px;flex-wrap:wrap}
+#emp-ui .emp-cls{display:grid;grid-template-columns:1fr auto;gap:3px 8px;padding:8px 10px;background:#fff;border:1px solid #DCE9E3;border-radius:12px;font:700 12px var(--font-body)}
+#emp-away.open{display:grid;place-items:center;padding:20px}
+#emp-away .emp-card{width:min(320px,100%);display:grid;gap:8px;justify-items:stretch;text-align:center;padding:20px;border-radius:22px;background:#fff;color:#17352f;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+#emp-away .emp-coin{font-size:44px}
+#emp-away h3{margin:0;font:600 22px var(--font-display)}
+#emp-away p{margin:0;font:600 13px var(--font-body)}
+#emp-away b{font:600 34px var(--font-display);color:#A87B14}
+#emp-away small{font:700 11px var(--font-body);color:#4f6f68}
+#game .emp-btn.big{min-height:50px;font-size:15px}
+#game .emp-link{border:0;background:none;min-height:40px;color:#4f6f68;font:700 12px var(--font-body);text-decoration:underline}
+@media (max-height:560px){ #emp-dock{max-width:340px;padding:6px;gap:4px} #emp-dock .emp-sub{display:none} #game .tip{display:none} }
+@media (prefers-reduced-motion:reduce){ .emp-bar.cycle i,#emp-dock.full [data-emp="collect"],.emp-pop{animation:none} }
 </style></head><body>
 <div id="game">
 <header class="bar"><div class="bar-in">
@@ -3624,13 +3695,13 @@ function think(A) {
   if (A.adult) return thinkTeacher(A);
   if (diningOn()) return thinkDine(A);
   if (mode === 'circle'){
-    const p = curPeriod(), half = p ? p.from + p.dur / 2 : 0, now = clockMin();   // Preschool: a short seated block, then play-based learning centres
-    if (p && p.name !== 'Homeroom & Morning Prep' && now >= half){ const q = pickOne(WANDER.PLAY); return visit(A, { x: q[0] + rnd(-.3, .3), z: q[1] + rnd(-.3, .3), region: 'PLAY' }, {}, rnd(6, 12), 'Play-based learning: exploring the classroom centres'); }
-    return visit(A, seatOf(spots.cushion, k), { sit: 1, knee: 0.3, armFwd: 0.15 }, p && p.name !== 'Homeroom & Morning Prep' ? Math.max(4, (half - now) * 60) : 1e9, 'Circle time: listening to the story');
+    const p = curPeriod(), half = p ? p.from + p.dur / 2 : 0, now = clockMin(), lesson = p && p.name !== 'Homeroom & Morning Prep', task = lesson && now >= half;   // Preschool: taught input, then the lesson task, seated throughout
+    return visit(A, seatOf(spots.cushion, k), { sit: 1, knee: 0.3, armFwd: task ? 0.8 : 0.15, armWave: task ? 0.25 : 0 }, lesson ? Math.max(4, ((task ? p.from + p.dur : half) - now) * 60) : 1e9, task ? 'Classwork: completing the lesson task' : lesson ? 'Structured lesson: listening and answering' : 'Circle time: listening to the story');
   }
   if (mode === 'snack') return visit(A, seatOf(spots.chair, k), { sit: 1, knee: 1, armFwd: 0.85, armWave: 0.18 }, 1e9, 'Having a snack');
   if (mode === 'nap') return visit(A, seatOf(spots.mat, k), { lie: 1 }, 1e9, 'Napping');
   const naps = actors.filter((a) => a.spot && spots.mat.includes(a.spot)).length, mat = seatOf(spots.mat, k);
+  if (mode === 'play' && /Assembly/.test((curPeriod() || {}).name || '')){ const q = pickOne(WANDER.YARD); return visit(A, { x:q[0] + rnd(-.3, .3), z:q[1] + rnd(-.3, .3), region:'YARD' }, {}, rnd(8, 14), 'Morning Assembly: lining up with the class'); }
   const opts = [];
   const add = (w, fn) => opts.push([w, fn]);
   add(2, () => { const r = mode === 'play' ? 'YARD' : 'PLAY', p = pickOne(WANDER[r]); visit(A, { x: p[0] + rnd(-.3, .3), z: p[1] + rnd(-.3, .3), region: r }, {}, rnd(3, 6), r === 'YARD' ? 'Running around outside' : 'Wandering and looking around'); });
@@ -7104,12 +7175,13 @@ const ACTIVITIES = [
   { id:'break', k:'snack', n:'Morning Break' }, { id:'lunch', k:'snack', n:'Canteen Lunch (Staggered Shifts)' }, { id:'pickup', k:'pickup', n:'Dismissal & Pick-up' },
   /* Preschool department routine only: these fill the Preschool's academic periods and are never used by Primary or Upper Primary */
   { id:'circle', k:'circle', n:'Circle Time' }, { id:'phonics', k:'circle', n:'Phonics & Reading' }, { id:'numbers', k:'circle', n:'Numbers & Counting' }, { id:'arts', k:'circle', n:'Arts & Crafts' }, { id:'spanish', k:'circle', n:'Spanish / Español' },
-  { id:'snack', k:'snack', n:'Snack' }, { id:'nap', k:'nap', n:'Nap & Quiet Time' }, { id:'play', k:'play', n:'Playground' }, { id:'free', k:'free', n:'Free Play' },
+  { id:'snack', k:'snack', n:'Snack' }, { id:'nap', k:'nap', n:'Nap & Quiet Time' }, { id:'play', k:'play', n:'Playground' }, { id:'free', k:'free', n:'Free Play' }, { id:'lproj', k:'circle', n:'Learning Projects' },
 ];
 const GEN_IDS = ['homeroom', 'assembly', 'period', 'break', 'lunch'], GEN_OK = GEN_IDS.concat(['dropoff', 'pickup']);
-const PRE_IDS = ['circle', 'phonics', 'numbers', 'arts', 'spanish', 'nap', 'play', 'free'];
+const PRE_IDS = ['circle', 'phonics', 'numbers', 'arts', 'spanish', 'nap', 'lproj'];
+const studyId = id => id === 'play' || id === 'free' ? 'lproj' : id;   // free play never takes a lesson period; it belongs to break and lunch
 /* Department Classroom Schedules: the Preschool fills each academic period with its own activity; Primary and Upper Primary take their subjects from each class's own timetable */
-const DEPT = { pre:['phonics', 'numbers', 'spanish', 'arts', 'nap', 'play'],
+const DEPT = { pre:['phonics', 'numbers', 'spanish', 'arts', 'nap', 'lproj'],
   lp:Array(6).fill('AUTO'),   // AUTO = each class has its own staggered subject; the Owner may pin a period for the whole department
   up:Array(6).fill('AUTO') };
 const DEPT_META = { pre:{ n:'Preschool', yrs:'Reception' }, lp:{ n:'Lower Primary', yrs:'Years 1 to 4' }, up:{ n:'Upper Primary / KS3', yrs:'Years 5 to 10' } };
@@ -7129,7 +7201,7 @@ const cloneD = d => JSON.parse(JSON.stringify(d));
 const schedEnd = d => d.start + d.slots.reduce((a, x) => a + x.dur, 0);
 function slotsFrom(d){ let t = d.start; return d.slots.map((x, i) => { const A = ACT_BY[x.a], o = { id:'s' + i, kind:A.k, name:A.n, from:t, dur:x.dur }; t += x.dur; return o; }); }
 const periodSlots = d => d.slots.filter(x => ACT_BY[x.a].k === 'circle' && x.a !== 'homeroom');
-const preActFor = j => ACT_BY[DEPT.pre[j]] || ACT_BY.circle;
+const preActFor = j => ACT_BY[studyId(DEPT.pre[j])] || ACT_BY.circle;
 function schedStats(d){
   /* general frame: every pupil. Preschool-only numbers (nap, play, seated blocks) come from the Preschool department routine, never from the general day. */
   const m = { dropoff:0, circle:0, snack:0, nap:0, play:0, free:0, pickup:0, spanish:0, homeroom:0, assembly:0, preCircle:0 };
@@ -7141,8 +7213,7 @@ function schedStats(d){
   let lf = m.circle >= 90 ? (m.circle <= 360 ? 1 : m.circle <= 420 ? 0.95 : 0.85) : 0.5 + 0.5 * m.circle / 90;
   if (m.circle < 90) warn.push('Only ' + m.circle + ' minutes of academic periods: children learn more slowly (aim for at least 90).');
   if (m.circle > 360) warn.push('Too many teaching minutes in the general day (aim for 360 or fewer).');
-  if (m.preCircle > 240) warn.push('Preschool routine: too much seated learning for young children.');
-  if (m.play < 30){ lf *= 0.95; warn.push('Preschool routine: under 30 minutes of outdoor play, so the little ones get restless.'); }
+  if (m.preCircle > 300) warn.push('Preschool routine: too much seated learning for young children.');
   if (len >= 300 && m.nap < 30){ lf *= 0.92; warn.push('Preschool routine: a long day with no nap or quiet time, so afternoon learning suffers.'); }
   if (m.spanish < 30) warn.push('Only ' + m.spanish + ' minutes of Spanish: pupils will score lower in the Spanish part of every exam (aim for 30 to 60).');
   const noSnack = m.snack < 15; if (noSnack) warn.push('No real snack or lunch time: children go hungry and parents notice.');
@@ -7364,12 +7435,12 @@ function ttLoad(o, s, wn){
 }
 /* Reception: the Preschool routine (Schedule tab) in a staggered order, so the three streams do different things at the same hour and each still gets its nap and playground */
 function ttPre(s, n, wn, occ, rev){
-  const acts = Array.from({ length:n }, (_, j) => preActFor(j)), rest = ['nap', 'play'].map(id => acts.findIndex(a => a.id === id));
+  const acts = Array.from({ length:n }, (_, j) => preActFor(j)), rest = ['nap', 'lproj'].map(id => acts.findIndex(a => a.id === id));
   const latin = n >= 4 && rest.every(i => i >= 0), learn = latin ? acts.filter((a, i) => !rest.includes(i)) : acts, L = learn.length;
   return [0, 1, 2, 3, 4].map(d => {
     const build = off => {
       const q = learn.map((_, i) => learn[(i + off) % L].n); if (!latin) return q;
-      const nap = acts[rest[0]].n, play = acts[rest[1]].n, tail = [[null, nap, play], [nap, play, null], [play, null, nap]][s];
+      const nap = acts[rest[0]].n, play = acts[rest[1]].n /* learning projects */, tail = [[null, nap, play], [nap, play, null], [play, null, nap]][s];
       let k = 0; return Array.from({ length:n - 3 }, () => q[k++]).concat(tail.map(v => v || q[k++]));
     };
     const base = (s + d + wn) % L; if (!rev) return build(base);
@@ -9383,7 +9454,8 @@ function submitAsm(t, key, type, ctx, subj, kids, text, customScores){
     kids: kids.slice(), scores, text, status: 'pending', fb: '', chk: false
   });
   if (A.items.length > 1500){
-    const i = A.items.map(x => x.status).lastIndexOf('signed');
+    const exam = x => !!x.sjm || x.max === 100;   // exam records are never pushed out by daily classroom work
+    let i = A.items.map(x => !exam(x) && x.status === 'signed').lastIndexOf(true); if (i < 0) i = A.items.map(x => !exam(x)).lastIndexOf(true);
     A.items.splice(i >= 0 ? i : A.items.length - 1, 1);
   }
 }
@@ -9449,7 +9521,7 @@ function asmtDay(){
   const adm = OWN.staff.filter(s => s.type === 'admin');
   adm.forEach(a => { A.items.filter(x => x.status === 'pending' && !x.chk).slice(-6).forEach(x => { x.chk = true; x.chkBy = a.short; }); });
   /* sign-off backlog stresses teachers */
-  const old = keyOf(addDays(d, -5)); OWN.staff.filter(s => s.type === 'teacher').forEach(t => { const c = A.items.filter(x => x.tid === t.id && !x.lm && x.status === 'pending' && x.d <= old).length; if (c >= 5){ t.stress = Math.min(99, t.stress + 1); if (fri) OWN.notes.push(t.short + ' has ' + c + ' assessment reports waiting for your sign-off (Assessments & Reports tab).'); } });
+  const old = keyOf(addDays(d, -5)); OWN.staff.filter(s => s.type === 'teacher').forEach(t => { const c = A.items.filter(x => x.tid === t.id && !x.lm && !x.pts && x.status === 'pending' && x.d <= old).length; if (c >= 5){ t.stress = Math.min(99, t.stress + 1); if (fri) OWN.notes.push(t.short + ' has ' + c + ' assessment reports waiting for your sign-off (Assessments & Reports tab).'); } });
   made = A.items.length - before; if (made) OWN.notes.push('Teachers submitted ' + made + ' assessment report' + (made === 1 ? '' : 's') + ' to your Assessments & Reports inbox.');
 }
 { const _ea = endDay; endDay = function(){ _ea(); try { if (OWN.kids.length) lmDayEnd(); } catch (e) { console.warn('lmDayEnd', e); } try { if (OWN.kids.length) asmtDay(); } catch (e) { console.warn('asmtDay', e); } }; }
@@ -9508,7 +9580,7 @@ ACT.asmtmode = m => { OWN.asmt.mode = m === 'reports' ? 'reports' : 'students'; 
 function viewAsmt(){
   const A = OWN.asmt, it = A.items, cnt = s => it.filter(x => x.status === s).length;
   const f = A.f || 'all', mode = A.mode || 'students', PAGE = 100;
-  const list = it.filter(x => f === 'all' ? true : f === 'acts' ? !!x.lm : /^T\d+$/.test(f) ? x.type === +f.slice(1) : x.status === f);
+  const list = it.filter(x => f === 'all' ? true : f === 'acts' ? !!x.lm : f === 'pts' ? !!x.pts : f === 'exam' ? !!x.sjm || x.max === 100 : /^T\d+$/.test(f) ? x.type === +f.slice(1) : x.status === f);
   const fb = (v, nm) => `<button type="button" class="o-b ${f === v ? 'g' : ''}" data-act="asmtfilter" data-v="${v}">${nm}</button>`;
   const typeBtns = ASSESS.map(a => `<button type="button" class="o-b ${f === 'T' + a.n ? 'g' : ''}" style="border-left:4px solid ${a.c}" data-act="asmtfilter" data-v="T${a.n}" title="${escH(a.d)}">${a.n}. ${a.nm} <small>${it.filter(x => x.type === a.n).length}</small></button>`).join(' ');
   const qv = (A.q || '').trim().toLowerCase(), clsF = A.cls || '', bandF = A.band || '';
@@ -9542,7 +9614,7 @@ function viewAsmt(){
   return `<section class="o-sec"><h3>Assessments &amp; Reports <small>Student Table · Sign-Off · Feedback</small></h3>
     <div class="o-chips"><span class="o-chip">Awaiting sign-off <b>${cnt('pending')}</b></span><span class="o-chip">Feedback sent <b>${cnt('feedback')}</b></span><span class="o-chip">Signed off <b>${cnt('signed')}</b></span>${mode === 'students' ? `<span class="o-chip">Student rows <b>${totalRows}</b></span>` : ''}</div>
     <div class="o-btns" style="justify-content:flex-start"><button type="button" class="o-b ${mode === 'students' ? 'g' : ''}" data-act="asmtmode" data-v="students">📊 Student Assessment Table</button><button type="button" class="o-b ${mode === 'reports' ? 'g' : ''}" data-act="asmtmode" data-v="reports">📋 Teacher Report Table</button></div>
-    <div class="o-btns" style="justify-content:flex-start">${fb('all', 'All')}${fb('pending', 'Awaiting sign-off')}${fb('feedback', 'Feedback sent')}${fb('signed', 'Signed off')}<button type="button" class="o-b p" data-act="asmtall">Sign off all pre-checked</button>${fb('acts', 'Learning activities')}</div>
+    <div class="o-btns" style="justify-content:flex-start">${fb('all', 'All')}${fb('pending', 'Awaiting sign-off')}${fb('feedback', 'Feedback sent')}${fb('signed', 'Signed off')}<button type="button" class="o-b p" data-act="asmtall">Sign off all pre-checked</button>${fb('acts', 'Learning activities')}${fb('pts', 'Lesson points /10')}${fb('exam', 'Exam marks /100')}</div>
     <div class="o-btns" style="justify-content:flex-start;margin-top:6px">${typeBtns}</div>${filt}
     <details><summary><b>Types of Classroom Assessments (1–10)</b>, the chart on every classroom wall</summary>${ASSESS.map(a => `<p class="o-note"><b style="color:${a.c}">${a.n}. ${a.nm}</b>: ${a.d}</p>`).join('')}<p class="o-note">Live lessons file one report per class for each kind of learning. Every report keeps the full score list for the whole class, so no pupil is cut off. Classwork, project and assignment reports show lesson points out of 10; exam reports show each subject out of 100. Performance bands: Distinction 80%+, Secure 60–79%, Needs Support below 60%.</p></details>
   </section>
@@ -9558,33 +9630,36 @@ function viewAsmt(){
    + EXAM SUBJECT MARKS (/100) AND CLASS POSITIONS (stream classroom and whole Year)
    ====================================================================== */
 Object.assign(OWN, { pts:{ pupils:{}, seen:{}, cls:'', q:'', sel:'' }, st:{ ex:'', yr:'', mode:'year' } });
-const PT_MAX = 10, PT_KEEP = 40;   // newest 40 lessons kept per pupil; the cumulative total is never trimmed
+const PT_MAX = 10, PT_KEEP = 60;   // newest 60 lessons kept per pupil; the cumulative total is never trimmed
 const q2h = v => escH(v).replace(/"/g, '&quot;');
 const ordinal = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : (n % 10 < 4 ? n % 10 : 0)]);
 const oTbl = (head, body) => `<div style="overflow-x:auto"><table class="o-tbl" style="width:100%;border-collapse:collapse;font-size:12px;text-align:left"><thead><tr style="border-bottom:2px solid #DCE5DD">${head.map(h => `<th style="padding:8px 6px">${h}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
 const selCss = 'padding:6px;border-radius:8px;border:1px solid #DCE5DD;font:inherit';
 const roomsSorted = () => Object.keys(ttRooms()).sort((x, y) => parseInt(x) - parseInt(y) || STREAM_IDS.indexOf(x.split('|')[1]) - STREAM_IDS.indexOf(y.split('|')[1]));
 
-/* which lessons of the day are classwork / project / assignment lessons for a class: natural written and practical lessons, topped up to at least 2 */
+/* every lesson of the day ends in one graded task: classwork (at least 2 a day, each in its own lesson), project work or an assignment */
 function cwPlanFor(k, day){
   const r = OWN.tt && OWN.tt.rooms && OWN.tt.rooms[k], dow = keyDate(day).getDay(); if (!r || dow < 1 || dow > 5) return [];
-  const subs = r.days[dow - 1] || [], out = [], ok = s => s && !/^(Period \d|School closed|Exam)/.test(s);
-  subs.forEach((subj, idx) => {
-    if (!ok(subj)) return;
-    const plan = lmPlan(k, subj, idx, day), m = plan.includes('written') ? 'written' : plan.find(x => x === 'make' || x === 'art' || x === 'ict');
-    if (m) out.push({ idx, subj, kind:m === 'written' ? 'classwork' : 'project' });
+  const exam = day === dateKey() && !!calExamNow() && +k.split('|')[0] >= 2, out = [];
+  (r.days[dow - 1] || []).forEach((subj, idx) => {
+    if (!subj || /^(Period \d|School closed|Exam)|Nap|Playground|Free Play/.test(subj)) return;
+    if (exam){ if (idx >= 2) out.push({ idx, subj:'Exam Review', kind:'classwork' }); return; }   // the first two periods are exam papers
+    const plan = lmPlan(k, subj, idx, day), kind = plan.includes('written') || /Written Classwork/.test(subj) ? 'classwork' : /Project/.test(subj) || plan.some(x => x === 'make' || x === 'art' || x === 'ict' || x === 'lab') ? 'project' : 'assignment';
+    out.push({ idx, subj, kind });
   });
-  const nonPE = s => !/Physical Education|Music & Drama/.test(s);
-  for (const pass of [true, false]) subs.forEach((subj, idx) => { if (out.length < 2 && ok(subj) && (!pass || nonPE(subj)) && !out.some(x => x.idx === idx)) out.push({ idx, subj, kind:'assignment' }); });
-  return out.sort((a, b) => a.idx - b.idx);
+  const n = kd => out.filter(x => x.kind === kd).length;
+  for (const from of ['assignment', 'project']) for (const x of out) if (n('classwork') < 2 && x.kind === from) x.kind = 'classwork';
+  if (!exam) for (const want of ['project', 'assignment']) if (!n(want)){ const x = out.slice().reverse().find(y => (y.kind === 'classwork' && n('classwork') > 2) || (y.kind !== 'classwork' && n(y.kind) > 1)); if (x) x.kind = want; }
+  return out;
 }
 const PT_KIND = { classwork:{ ctx:'Classwork', type:1, word:'written classwork' }, project:{ ctx:'Project work', type:5, word:'project work' }, assignment:{ ctx:'Assignment', type:7, word:'assignment' } };
 /* the teacher records the lesson's assessment with each pupil's exact points (0-10; 10 = extremely excellent, 8 = strong, 6 = secure) */
-function ptsRecord(k, kids, spec, day){
-  const P = OWN.pts, id = day + '|' + k + '|' + spec.idx; if (P.seen[id]) return false; P.seen[id] = 1;
+function ptsRecord(k, kids, spec, day, closing){
+  const P = OWN.pts, id = day + '|' + k + '|' + spec.idx; if (P.seen[id]) return false;
   const ks = Object.keys(P.seen); if (ks.length > 2500) ks.slice(0, 1200).forEach(x => { delete P.seen[x]; });
   const t = ttTeacherOf(k) || staffById(pupilOf(kids[0]).tid); if (!t) return false;
-  const here = kids.filter(n => { try { return !actors.some(a => a.name === n && a.absent); } catch (e) { return true; } }); if (!here.length) return false;
+  const here = closing ? kids : kids.filter(n => { try { return !actors.some(a => a.name === n && a.absent); } catch (e) { return true; } }); if (!here.length) return false;
+  P.seen[id] = 1;
   let eff = 0.8; try { eff = teacherEff(t); } catch (e) { /* default */ }
   const need = (NEEDS.energy * 0.4 + NEEDS.hunger * 0.3 + NEEDS.fun * 0.3) / 100;
   const scores = here.map(n => { const pct = clampN(acadOf(n) + (eff - 0.8) * 25 + (need - 0.65) * 20 + rnd(-9, 9), 0, 100); return { n, v:clampN(Math.round((pct - 5) / 9), 0, PT_MAX) }; });
@@ -9595,23 +9670,8 @@ function ptsRecord(k, kids, spec, day){
   for (const x of scores){ const r = P.pupils[x.n] || (P.pupils[x.n] = { tot:0, n:0, ls:[] }); r.tot += x.v; r.n++; r.ls.push([day, spec.subj, K.ctx, x.v, t.short]); if (r.ls.length > PT_KEEP) r.ls.shift(); }
   return true;
 }
-/* every other classroom assessment (learning activities, labs, oral drills, presentations, peer review, term checks, Friday projects) also records each pupil's points out of 10;
-   exam marks stay out of 100 and are ranked in Class Positions */
+/* lesson points are recorded only for classwork, project work and assignments; exam marks stay out of 100 and are ranked in Class Positions */
 let PT_BYPASS = false;
-const ptOf = pct => clampN(Math.round((pct - 5) / 9), 0, PT_MAX);
-{ const _er = examRemarks; examRemarks = function(){ PT_BYPASS = true; try { return _er.apply(this, arguments); } finally { PT_BYPASS = false; } }; }
-{ const _sa = submitAsm; submitAsm = function(t, key, type, ctx, subj){
-  _sa.apply(this, arguments);
-  try {
-    if (PT_BYPASS || subj === 'Entrance exam') return;
-    const it = OWN.asmt.items[0]; if (!it || it.max || it.sjm || it.pts) return;
-    const here = (it.scores || []).filter(x => { try { return !actors.some(a => a.name === x.n && a.absent); } catch (e) { return true; } });
-    it.scores = here.map(x => ({ n:x.n, v:x.v == null ? null : ptOf(x.v) })); it.cw = undefined; it.max = PT_MAX; it.pts = true;
-    it.text += '\nLesson points out of ' + PT_MAX + ' recorded for each pupil.';
-    const P = OWN.pts, tn = it.short || 'Class teacher';
-    for (const x of it.scores){ if (x.v == null) continue; const r = P.pupils[x.n] || (P.pupils[x.n] = { tot:0, n:0, ls:[] }); r.tot += x.v; r.n++; r.ls.push([it.d, String(it.subj).split(', ')[0], it.ctx, x.v, tn]); if (r.ls.length > PT_KEEP) r.ls.shift(); }
-  } catch (e) { console.warn('assessment points', e); }
-}; }
 { const _lr = lmReport; lmReport = function(k, L, kids){
   const r = _lr.apply(this, arguments);
   try {
@@ -9625,9 +9685,9 @@ const ptOf = pct => clampN(Math.round((pct - 5) / 9), 0, PT_MAX);
 { const _ed = endDay; endDay = function(){
   _ed();
   try {
-    const dow = clockDate().getDay(); if (!OWN.kids.length || dow < 1 || dow > 5 || calExamNow()) return;
+    const dow = clockDate().getDay(); if (!OWN.kids.length || dow < 1 || dow > 5) return;
     ensureTT(); const rooms = ttRooms(), day = dateKey();
-    for (const k of Object.keys(rooms)) cwPlanFor(k, day).forEach(spec => ptsRecord(k, rooms[k], spec, day));
+    for (const k of Object.keys(rooms)) cwPlanFor(k, day).forEach(spec => ptsRecord(k, rooms[k], spec, day, true));
   } catch (e) { console.warn('ptsDayEnd', e); }
 }; }
 ACT.lpsel = v => { OWN.pts.sel = OWN.pts.sel === v ? '' : v; };
@@ -9640,9 +9700,9 @@ function viewLP(){
     return `<tr><td><button type="button" class="o-b" style="padding:2px 8px;min-height:26px;font-size:12px" data-act="lpsel" data-v="${q2h(n)}"><b>${escH(n)}</b></button></td><td>${s.icon} ${escH(gradeName(g.ord))} ${s.n}</td><td>${last ? escH(last[1]) + ' <small style="opacity:.7">(' + escH(last[2]) + ')</small><br><small style="opacity:.7">' + shortOf(last[0]) + ' · ' + escH(last[4]) + '</small>' : '<small>None yet</small>'}</td><td>${last ? '<b>' + last[3] + '/' + PT_MAX + '</b>' : '—'}</td><td>${td.length ? td.reduce((a, l) => a + l[3], 0) + ' <small style="opacity:.7">from ' + td.length + ' assessment' + (td.length === 1 ? '' : 's') + '</small>' : '—'}</td><td>${r.n}</td><td><b>${r.tot}</b> <small style="opacity:.7">of ${r.n * PT_MAX}</small></td><td>${r.n ? (r.tot / r.n).toFixed(1) : '—'}</td></tr>`;
   }).join('');
   const sel = P.sel && OWN.kids.includes(P.sel) ? P.sel : '', sr = sel && P.pupils[sel];
-  const detail = sel ? `<section class="o-sec"><h3>${escH(sel)} <small>points from every classroom assessment${sr && sr.n > PT_KEEP ? ' (newest ' + PT_KEEP + ' of ' + sr.n + '; the cumulative total covers all)' : ''}</small></h3>${sr && sr.ls.length ? oTbl(['Date', 'Subject', 'Activity', 'Teacher', 'Lesson points /10', 'Cumulative'], (() => { let run = sr.tot - sr.ls.reduce((a, l) => a + l[3], 0); return sr.ls.map(l => { run += l[3]; return [l, run]; }).reverse().map(([l, c]) => `<tr><td>${shortOf(l[0])}</td><td>${escH(l[1])}</td><td>${escH(l[2])}</td><td>${escH(l[4])}</td><td><b>${l[3]}</b></td><td>${c}</td></tr>`).join(''); })()) + `<p class="o-note">Cumulative total: <b>${sr.tot}</b> points over ${sr.n} lessons.</p>` : '<p class="o-empty">No assessments recorded for this pupil yet.</p>'}</section>` : '';
-  return `<section class="o-sec"><h3>Student Lesson Points <small>up to ${PT_MAX} per classwork lesson</small></h3>
-    <p class="o-note">Pupils earn up to <b>10 points</b> in every classroom assessment (10 = extremely excellent, 8 = strong, 6 = secure, and so on): classwork, project work, assignments, and also lessons' other assessments such as oral drills, labs, presentations, peer review and term checks. Every class completes at least 2 classwork, project or assignment lessons each school day, so every pupil who attends earns points daily. The teacher's report in Assessments &amp; Reports records each pupil's exact points. Exams are marked out of 100 per subject and ranked in Class Positions. Tap a name to see every assessment.</p>
+  const detail = sel ? `<section class="o-sec"><h3>${escH(sel)} <small>points from classwork, projects and assignments${sr && sr.n > PT_KEEP ? ' (newest ' + PT_KEEP + ' of ' + sr.n + '; the cumulative total covers all)' : ''}</small></h3>${sr && sr.ls.length ? oTbl(['Date', 'Subject', 'Activity', 'Teacher', 'Lesson points /10', 'Cumulative'], (() => { let run = sr.tot - sr.ls.reduce((a, l) => a + l[3], 0); return sr.ls.map(l => { run += l[3]; return [l, run]; }).reverse().map(([l, c]) => `<tr><td>${shortOf(l[0])}</td><td>${escH(l[1])}</td><td>${escH(l[2])}</td><td>${escH(l[4])}</td><td><b>${l[3]}</b></td><td>${c}</td></tr>`).join(''); })()) + `<p class="o-note">Cumulative total: <b>${sr.tot}</b> points over ${sr.n} lessons.</p>` : '<p class="o-empty">No assessments recorded for this pupil yet.</p>'}</section>` : '';
+  return `<section class="o-sec"><h3>Student Lesson Points <small>up to ${PT_MAX} per classwork, project or assignment</small></h3>
+    <p class="o-note">Pupils earn up to <b>10 points</b> (10 = extremely excellent, 8 = strong, 6 = secure, and so on) <b>only in classwork, project work and assignments</b>. Every lesson ends in one of these, with at least 2 classwork activities per class every school day, each in its own lesson and filed as that lesson's assessment. Exams are marked out of 100 per subject and ranked in Class Positions. Tap a name to see every assessment.</p>
     <div class="o-btns" style="justify-content:flex-start;gap:6px;flex-wrap:wrap"><input type="search" data-lpf="q" value="${q2h(P.q || '')}" placeholder="Search student" style="min-width:160px;${selCss}"><select data-lpf="cls" style="${selCss}"><option value="">All classes</option>${roomsSorted().map(k => `<option value="${q2h(k)}" ${k === cls ? 'selected' : ''}>${escH(roomLabel(k))}</option>`).join('')}</select></div></section>
     ${detail}<section class="o-sec">${rows ? oTbl(['Student', 'Class &amp; Stream', 'Latest assessment', 'Latest points', 'Today', 'Assessments', 'Cumulative total', 'Average'], rows) : '<p class="o-empty">No pupils match.</p>'}</section>`;
 }
@@ -9727,6 +9787,7 @@ function lmVariants(s){
   if (/Nap/.test(s)) return [['rest']];
   if (/Playground|Free Play/.test(s)) return [['active']];
   if (/Circle Time/.test(s)) return [['lecture', 'oral', 'group']];
+  if (/Learning Projects/.test(s)) return [['lecture', 'art', 'present'], ['lecture', 'group', 'art']];
   if (/Phonics & Reading/.test(s)) return [['oral', 'reading', 'group'], ['reading', 'oral', 'art']];
   if (/Numbers/.test(s)) return [['lecture', 'group', 'active'], ['oral', 'group', 'written']];
   if (/Arts & Crafts/.test(s)) return [['lecture', 'art', 'present']];
@@ -10889,7 +10950,7 @@ SM_INT.unshift(
 
   /* ---------- TIMETABLE (subjects per period for each department, and each class's own weekly timetable) ---------- */
   const SUBJ = [['Science Lab', /science lab|\blab\b/], ['Science', /\bscience\b/], ['Mathematics', /\bmath(?:s|ematics)?\b/], ['English Language', /\benglish\b/], ['Reading & Phonics', /\breading\b/], ['Handwriting & Writing', /handwriting/], ['Written Classwork', /written classwork|classwork/], ['Spanish / Español', /\bspanish\b|español/], ['Computing Lab', /computing|\bict\b|computer/], ['History & Geography', /history|geography/], ['Design & Technology', /design (?:&|and) tech|\bd&t\b|technology/], ['Social Studies', /social studies/], ['Creative Arts', /creative arts|\barts?\b/], ['Physical Education', /\bp\.?e\.?\b|physical education|\bsports?\b/], ['Religious & Moral Education', /\brme\b|religious|moral education/], ['Music & Drama', /music|drama/], ['AUTO', /\bauto(?:matic)?\b|stagger|rotating|rotation|\brot\b/]];
-  const PREMAP = [['free', /free play/], ['play', /play ?ground|outdoor|\bplay\b/], ['phonics', /phonics|letters?/], ['numbers', /numbers?|counting/], ['spanish', /spanish|español/], ['arts', /\barts?\b|crafts?/], ['nap', /\bnap\b|quiet time|\brest\b/], ['circle', /circle/]];
+  const PREMAP = [['lproj', /learning projects?|free play|play ?ground|outdoor|\bplay\b/], ['phonics', /phonics|letters?/], ['numbers', /numbers?|counting/], ['spanish', /spanish|español/], ['arts', /\barts?\b|crafts?/], ['nap', /\bnap\b|quiet time|\brest\b/], ['circle', /circle/]];
   const ORD = { first:1, second:2, third:3, fourth:4, fifth:5, sixth:6, seventh:7, eighth:8 };
   const DEPT_NAME = { pre:'Preschool', lp:'Lower Primary', up:'Upper Primary' };
   const deptsIn = L => { const o = []; if (/pre-?school|reception|nursery|kindergarten/.test(L)) o.push('pre'); if ((/lower primary|\bprimary\b|\byear [1-4]\b/.test(L)) && !/upper primary/.test(L)) o.push('lp'); if (/upper primary|\bks3\b|junior high|\bjhs\b|\byear [5-9]\b|\byear 10\b|\bform [1-3]\b/.test(L)) o.push('up'); return o; };
@@ -10914,7 +10975,7 @@ SM_INT.unshift(
       ds.forEach(d => {
         let val = d === 'pre' ? (pre && pre[0]) : (sub && sub[0]);
         if (d === 'up' && val === 'Science') val = 'Science Lab'; else if (d === 'lp' && val === 'Science Lab') val = 'Science';
-        if (!val){ fail.push((d === 'pre' ? 'Preschool uses activities (Phonics, Numbers, Spanish, Arts, Nap, Playground, Free Play, Circle Time)' : DEPT_NAME[d] + ' uses subjects') + ', so "' + seg.trim().slice(0, 30) + '" was not applied there'); return; }
+        if (!val){ fail.push((d === 'pre' ? 'Preschool uses activities (Phonics, Numbers, Spanish, Arts, Nap, Learning Projects, Circle Time)' : DEPT_NAME[d] + ' uses subjects') + ', so "' + seg.trim().slice(0, 30) + '" was not applied there'); return; }
         if (d !== 'pre' && !DEPT_OPTS[d].includes(val)){ fail.push(val + ' is not offered in the ' + DEPT_NAME[d] + ' timetable'); return; }
         per.forEach(i => { if (i < 1 || i > n){ fail.push('period ' + i + ' does not exist (the school day has ' + n + ' academic periods)'); return; } while (DEPT[d].length < i) DEPT[d].push(d === 'pre' ? 'circle' : 'AUTO'); DEPT[d][i - 1] = val; done.push(DEPT_NAME[d] + ' period ' + i + ' = ' + (d === 'pre' ? ACT_BY[val].n : rotName(val))); });
       });
@@ -11657,6 +11718,190 @@ function readSave(raw){
   d.kids = uniqueBy(listOf(d.kids, k => own.kids.includes(k.name)), k => k.name);
   return d;
 }
+/* ======================================================================
+   CAMPUS EMPIRE: continuous passive income, one-tap station / classroom / teacher upgrades,
+   an earnings vault (also fills while away) and the daily school loop that powers it
+   ====================================================================== */
+Object.assign(OWN, { emp:{ last:0, vault:0, lv:{}, vaultLv:1, hoursLv:1, boost:1, carry:1, day:'', collected:0, awayGain:0, awaySecs:0 } });
+const EMP_MAX = 50, EMP_AWAY_S = 120;
+const EMP_SPEC = [
+  { id:'rec', ic:'🛎️', n:'Reception & Admissions Desk', base:6, unlock:0, up:250 },
+  { id:'lib', ic:'📚', n:'Library', base:7, unlock:1500, up:600 },
+  { id:'sci', ic:'🔬', n:'Science Lab', base:11, unlock:3000, up:1100 },
+  { id:'ict', ic:'💻', n:'ICT Suite', base:15, unlock:5000, up:1700 },
+  { id:'art', ic:'🎨', n:'D&T / Arts Studio', base:20, unlock:8000, up:2600 },
+];
+const empLv = id => { const v = OWN.emp.lv[id]; return Number.isFinite(v) ? clampN(Math.floor(v), 0, EMP_MAX) : (EMP_SPEC.some(s => s.id === id && s.unlock) ? 0 : 1); };
+/* output doubles at every 10th level, so milestones are worth chasing */
+const empOut = (base, L) => base * L * Math.pow(2, Math.floor(L / 10));
+const empCost = (up, L) => Math.round(up * Math.pow(1.42, Math.max(0, L - 1)) / 10) * 10;
+function empStations(){
+  const out = EMP_SPEC.map(s => { const L = empLv(s.id); return { id:s.id, group:'Stations', ic:s.ic, n:s.n, L, rate:empOut(s.base, L), next:empOut(s.base, L + 1), cost:L ? empCost(s.up, L) : s.unlock }; });
+  const rooms = ttRooms();
+  for (const k of roomsSorted()){
+    const id = 'room:' + k, L = empLv(id), pupils = rooms[k].length, base = 0.6 + 0.25 * pupils, s = streamBy(k.split('|')[1]);
+    out.push({ id, group:'Classrooms', ic:s.icon, n:gradeName(+k.split('|')[0]) + ' ' + s.n, L, rate:empOut(base, L), next:empOut(base, L + 1), cost:empCost(180, L), cap:[pupils, capK(k), 'seats filled'] });
+  }
+  for (const t of teachers()){
+    const id = 't:' + t.id, L = empLv(id), base = 0.6 + 0.35 * (t.skill || 3);
+    out.push({ id, group:'Teachers', ic:'🧑‍🏫', n:t.name, L, rate:empOut(base, L), next:empOut(base, L + 1), cost:empCost(150, L), cap:[Math.round(t.energy), 100, 'energy'], extra:'+' + Math.min(40, (L - 1) * 2) + '% teaching' });
+  }
+  return out;
+}
+/* a trained teacher also teaches better, so teacher upgrades raise lesson points as well as income */
+{ const _te = teacherEff; teacherEff = function(t){ return _te(t) * (1 + Math.min(0.4, (empLv('t:' + t.id) - 1) * 0.02)); }; }
+const empBaseRate = () => empStations().reduce((a, s) => a + s.rate, 0);
+const empCap = (rate = empBaseRate()) => Math.round((1000 + rate * 60) * Math.pow(1.5, OWN.emp.vaultLv - 1) / 50) * 50;
+const empHours = () => Math.min(24, 4 + 2 * (OWN.emp.hoursLv - 1));
+const empVaultCost = () => empCost(600, OWN.emp.vaultLv) , empHoursCost = () => empCost(800, OWN.emp.hoursLv);
+
+/* today's loop: every lesson ends in a graded task; the share completed (and how well) powers the income multiplier */
+function empLoop(){
+  const day = dateKey(), dow = clockDate().getDay(), res = { school:false, rooms:[], planned:0, done:0, kinds:{ classwork:[0, 0], project:[0, 0], assignment:[0, 0] }, avg:0, twoCw:0 };
+  if (!schoolDayNow() || dow < 1 || dow > 5) return res;
+  const rooms = ttRooms(), P = OWN.pts;
+  for (const k of roomsSorted()){
+    const plan = cwPlanFor(k, day); if (!plan.length) continue;
+    const row = { k, planned:plan.length, done:0, cw:0, cwPlanned:0 };
+    for (const s of plan){
+      const ok = !!P.seen[day + '|' + k + '|' + s.idx]; res.kinds[s.kind][1]++; if (s.kind === 'classwork') row.cwPlanned++;
+      if (ok){ row.done++; res.kinds[s.kind][0]++; if (s.kind === 'classwork') row.cw++; }
+    }
+    res.planned += row.planned; res.done += row.done; if (row.cw >= 2) res.twoCw++; res.rooms.push(row);
+  }
+  let sum = 0, n = 0; for (const name of OWN.kids){ const r = P.pupils[name]; if (r) for (const l of r.ls) if (l[0] === day && /^(Classwork|Project work|Assignment)$/.test(l[2])){ sum += l[3]; n++; } }
+  res.avg = n ? sum / n : 0; res.school = res.planned > 0;
+  return res;
+}
+let EMP_LOOP = null, EMP_LOOP_AT = 0;
+function empLoopNow(force){ if (force || !EMP_LOOP || Date.now() - EMP_LOOP_AT > 4000){ EMP_LOOP = empLoop(); EMP_LOOP_AT = Date.now(); } return EMP_LOOP; }
+function empMult(){
+  const E = OWN.emp, L = empLoopNow(), day = dateKey();
+  if (E.day !== day){ E.carry = 1 + (clampN(E.boost, 1, 2) - 1) * 0.5; E.boost = 1; E.day = day; }
+  if (L.school && L.done) E.boost = 1 + 0.6 * (L.done / L.planned) + 0.4 * (L.avg / PT_MAX);
+  return clampN(Math.max(E.boost, E.carry), 1, 2);
+}
+const empRate = () => empBaseRate() * empMult() * (0.6 + OWN.rep / 150);
+
+function empTick(){
+  if (!saveReady) return;
+  const E = OWN.emp, now = Date.now(), from = E.last || window.__awayFrom || now, dt = Math.max(0, (now - from) / 1000);
+  E.last = now;
+  if (!dt) return;
+  const away = dt >= EMP_AWAY_S, secs = away ? Math.min(dt, empHours() * 3600) : dt, rate = empRate(), cap = empCap();
+  const gain = Math.max(0, Math.min(cap - E.vault, rate * secs / 60));
+  E.vault += gain;
+  if (away){ E.awayGain += gain; E.awaySecs += dt; saveSoon(); }
+}
+function empCollect(){
+  empTick(); const E = OWN.emp, amt = Math.floor(E.vault);
+  if (amt < 1) return toast('The vault is still filling.');
+  E.vault -= amt; E.collected += amt; E.awayGain = 0; E.awaySecs = 0;
+  OWN.cash += amt; OWN.extraRev += amt; logTx('Campus earnings collected', amt);
+  toast('+' + money(amt) + ' collected into school funds');
+  const c = document.createElement('span'); c.className = 'emp-pop'; c.textContent = '+' + money(amt); empDock.appendChild(c); setTimeout(() => c.remove(), 1300);
+  saveSoon(); renderOwner(); empPaint(true);
+}
+function empBuy(id){
+  empTick(); const E = OWN.emp; let cost, label, apply;
+  if (id === 'vault'){ if (E.vaultLv >= 20) return; cost = empVaultCost(); label = 'Vault capacity'; apply = () => E.vaultLv++; }
+  else if (id === 'hours'){ if (empHours() >= 24) return; cost = empHoursCost(); label = 'Away-earnings hours'; apply = () => E.hoursLv++; }
+  else { const s = empStations().find(x => x.id === id); if (!s || s.L >= EMP_MAX) return; cost = s.cost; label = (s.L ? 'Upgrade: ' : 'Opened: ') + s.n; apply = () => { E.lv[id] = s.L + 1; }; }
+  if (OWN.cash < cost) return toast('You need ' + money(cost - OWN.cash) + ' more. Collect earnings or wait for fees.');
+  OWN.cash -= cost; OWN.spend.supplies += cost; logTx(label, -cost); apply();
+  toast(label + ' ✓'); saveSoon(); renderOwner(); empPaint(true);
+}
+
+/* ---------- on screen: earnings dock, upgrade sheet, welcome-back payout ---------- */
+const empDock = mk(`<div id="emp-dock" aria-label="Campus earnings">
+  <div class="emp-row"><div class="emp-info"><div class="emp-line"><b id="emp-amt">₵0</b><small id="emp-of"></small></div><span class="emp-bar"><i id="emp-fill"></i></span><div class="emp-sub" id="emp-rate"></div></div>
+  <button type="button" class="emp-btn gold" data-emp="collect">Collect</button></div>
+  <div class="emp-row"><button type="button" class="emp-loopbtn" data-emp="open" data-v="loop"><span id="emp-looptxt">Today's school loop</span><span class="emp-bar thin"><i id="emp-loopfill"></i></span></button>
+  <button type="button" class="emp-btn" data-emp="open" data-v="up">⬆ Upgrades<em id="emp-dot" hidden></em></button></div></div>`);
+const empUI = mk(`<div id="emp-ui" role="dialog" aria-modal="true" aria-label="Campus Empire"><div class="emp-sheet">
+  <div class="emp-head"><b>Campus Empire</b><span id="emp-cash"></span><button type="button" class="emp-x" data-emp="close" aria-label="Close">✕</button></div>
+  <div class="emp-tabs"><button type="button" data-emp="tab" data-v="loop">📘 School loop</button><button type="button" data-emp="tab" data-v="up">⬆ Upgrades</button></div>
+  <div class="emp-body" id="emp-body"></div></div></div>`);
+const empAway = mk(`<div id="emp-away" role="dialog" aria-modal="true" aria-label="Earnings while you were away"><div class="emp-card"><div class="emp-coin">💰</div><h3>Welcome back!</h3><p id="emp-awaytxt"></p><b id="emp-awayamt"></b><span class="emp-bar"><i id="emp-awayfill"></i></span><small id="emp-awaycap"></small>
+  <button type="button" class="emp-btn gold big" data-emp="awaycollect">Collect earnings</button><button type="button" class="emp-link" data-emp="awaylater">Leave it in the vault</button></div></div>`);
+stageEl.append(empDock, empUI, empAway);
+const EMPV = { open:false, tab:'loop', sig:'' };
+const empBar = (a, b, c) => `<span class="emp-bar${c ? ' ' + c : ''}"><i style="width:${b ? Math.round(clampN(a / b, 0, 1) * 100) : 0}%"></i></span>`;
+const empPer = v => money(v < 10 ? Math.round(v * 10) / 10 : v) + '/min';
+function empCardHtml(s){
+  const locked = !s.L, max = s.L >= EMP_MAX, can = OWN.cash >= s.cost, mile = 10 - (s.L % 10);
+  return `<div class="emp-st${locked ? ' locked' : ''}"><div class="emp-ic">${s.ic}</div><div class="emp-mid"><b>${escH(s.n)}</b><small>${locked ? 'Locked' : 'Level ' + s.L + ' · ' + empPer(s.rate)}${s.extra && !locked ? ' · ' + s.extra : ''}</small>
+    ${locked ? '' : `<span class="emp-bar cycle" title="earning"><i></i></span><small>${mile} level${mile === 1 ? '' : 's'} to ×2 bonus</small>${empBar(s.L % 10, 10, 'thin')}`}
+    ${s.cap ? `<small>${s.cap[0]}/${s.cap[1]} ${s.cap[2]}</small>${empBar(s.cap[0], s.cap[1], 'thin blue')}` : ''}</div>
+    <button type="button" class="emp-btn up${can && !max ? ' gold' : ''}" data-emp="buy" data-v="${q2h(s.id)}" ${max || !can ? 'disabled' : ''}>${max ? 'MAX' : (locked ? 'Open' : 'Upgrade') + `<small>${money(s.cost)}</small>${locked ? '' : `<small>+${empPer(s.next - s.rate)}</small>`}`}</button></div>`;
+}
+function empUpHtml(){
+  const E = OWN.emp, all = empStations(), sec = g => { const L = all.filter(s => s.group === g); return `<h4>${g} <small>${L.length}</small></h4>${L.length ? L.map(empCardHtml).join('') : `<p class="emp-note">${g === 'Teachers' ? 'Hire a teacher on the laptop (Staff) to train them here.' : 'Admit pupils on the laptop (Admissions) to open classrooms.'}</p>`}`; };
+  const row = (id, ic, n, sub, cost, max, fill) => `<div class="emp-st"><div class="emp-ic">${ic}</div><div class="emp-mid"><b>${n}</b><small>${sub}</small>${fill}</div><button type="button" class="emp-btn up${OWN.cash >= cost && !max ? ' gold' : ''}" data-emp="buy" data-v="${id}" ${max || OWN.cash < cost ? 'disabled' : ''}>${max ? 'MAX' : `Upgrade<small>${money(cost)}</small>`}</button></div>`;
+  return `<p class="emp-note">Every station earns all the time. Tap once to upgrade. Prices come out of school funds.</p><h4>Vault</h4>
+    ${row('vault', '🏦', 'Vault capacity', 'Level ' + E.vaultLv + ' · holds ' + money(empCap()), empVaultCost(), E.vaultLv >= 20, empBar(E.vault, empCap(), 'thin'))}
+    ${row('hours', '🌙', 'Away earnings time', 'Keeps earning for ' + empHours() + ' hours while you are away', empHoursCost(), empHours() >= 24, empBar(empHours(), 24, 'thin blue'))}
+    ${sec('Stations')}${sec('Classrooms')}${sec('Teachers')}`;
+}
+function empMinutes(){ const m = { learn:0, play:0 }; for (const x of SCHED.active.slots){ const k = ACT_BY[x.a].k; if (k === 'circle' && x.a !== 'homeroom') m.learn += x.dur; else if (x.a === 'break' || x.a === 'lunch') m.play += x.dur; } return m; }
+function empLoopHtml(){
+  const L = empLoopNow(), m = empMinutes(), hm = v => Math.floor(v / 60) + 'h ' + String(v % 60).padStart(2, '0') + 'm', now = clockMin(), slots = lessonSlotsOf().map(o => BELLS[o.i]).filter(Boolean);
+  const taught = L.school ? slots.filter(b => now >= b.from + b.dur).length : 0, E = OWN.emp;
+  const step = (n, ic, name, a, b, note) => `<div class="emp-step${b && a >= b ? ' ok' : ''}"><i>${b && a >= b ? '✓' : n}</i><div class="emp-mid"><b>${ic} ${name} <span>${b ? a + '/' + b : '—'}</span></b>${empBar(a, b)}<small>${note}</small></div></div>`;
+  const rows = L.rooms.map(r => `<div class="emp-cls"><b>${escH(roomLabel(r.k))}</b><span>Classwork ${r.cw}/${r.cwPlanned}</span>${empBar(r.done, r.planned, 'thin')}<span>${r.done}/${r.planned} tasks</span></div>`).join('');
+  return `<div class="emp-mult"><b>×${empMult().toFixed(2)}</b><div><span>Learning multiplier on all earnings</span><small>Rises to ×2.00 as classes finish their tasks with high points. Half of the last day's boost carries over.</small></div></div>
+    <h4>Today's school loop</h4>${!L.school ? `<p class="emp-note">${!OWN.kids.length ? 'No pupils yet. Admit pupils and hire class teachers to start the daily loop.' : !schoolDayNow() ? 'No lessons today. The loop restarts on the next school day.' : 'Class timetables are being written. Each class needs a class teacher.'}</p>` : ''}
+    ${step(1, '🧑‍🏫', 'Structured lessons', taught, L.school ? slots.length : 0, 'Each period is a taught lesson that ends in a graded task.')}
+    ${step(2, '✏️', 'Classwork', L.kinds.classwork[0], L.kinds.classwork[1], 'At least 2 per class every school day, one per lesson.' + (L.school ? ' Classes with 2 done: ' + L.twoCw + '/' + L.rooms.length + '.' : ''))}
+    ${step(3, '🛠️', 'Project work', L.kinds.project[0], L.kinds.project[1], 'Practicals and projects, marked out of 10.')}
+    ${step(4, '📂', 'Assignments', L.kinds.assignment[0], L.kinds.assignment[1], 'Marked out of 10' + (L.done ? ' · today\'s average ' + L.avg.toFixed(1) + '/10' : '') + '.')}
+    ${step(5, '💰', 'Collect campus earnings', Math.floor(E.vault), empCap(), 'Collect before the vault is full, then spend on upgrades.')}
+    <h4>Learning vs play <small>school day</small></h4><div class="emp-balance"><span style="flex:${m.learn || 1}">📘 Lessons ${hm(m.learn)}</span><span class="p" style="flex:${m.play || 1}">🍎 Break &amp; lunch ${hm(m.play)}</span></div>
+    <p class="emp-note">Free play no longer takes lesson time. Reception playground periods are now Learning Projects; play happens at break and lunch.</p>
+    <div class="emp-links"><button type="button" class="emp-btn" data-emp="goto" data-v="lp">Lesson points</button><button type="button" class="emp-btn" data-emp="goto" data-v="asmt">Assessment table</button><button type="button" class="emp-btn" data-emp="goto" data-v="stand">Class positions</button></div>
+    ${rows ? `<h4>Class by class</h4>${rows}` : ''}`;
+}
+const empSig = () => EMPV.tab === 'up' ? JSON.stringify([OWN.emp.vaultLv, OWN.emp.hoursLv, empStations().map(s => [s.id, s.L, OWN.cash >= s.cost, s.cap && Math.round(s.cap[0] / 5)]), OWN.cash >= empVaultCost(), OWN.cash >= empHoursCost()])
+  : JSON.stringify([empLoopNow(), Math.floor(clockMin() / 5), Math.round(OWN.emp.vault / Math.max(1, empCap()) * 50), OWN.kids.length]);
+function empPaint(force){
+  const E = OWN.emp, cap = empCap(), full = E.vault >= cap - 0.5, rate = empRate(), L = empLoopNow(), $ = s => stageEl.querySelector(s);
+  $('#emp-amt').textContent = money(Math.floor(E.vault)); $('#emp-of').textContent = ' / ' + money(cap);
+  $('#emp-fill').style.width = Math.min(100, E.vault / cap * 100) + '%'; empDock.classList.toggle('full', full);
+  $('#emp-rate').textContent = full ? 'Vault full: collect now' : '+' + empPer(rate) + ' · learning ×' + empMult().toFixed(2);
+  $('#emp-looptxt').textContent = L.school ? '📘 Today\'s tasks ' + L.done + '/' + L.planned : '📘 School loop';
+  $('#emp-loopfill').style.width = (L.planned ? L.done / L.planned * 100 : 0) + '%';
+  $('#emp-dot').hidden = !empStations().some(s => s.L < EMP_MAX && OWN.cash >= s.cost);
+  if (EMPV.open){
+    $('#emp-cash').textContent = 'Funds ' + money(OWN.cash) + ' · vault ' + money(Math.floor(E.vault));
+    const sig = EMPV.tab + empSig();
+    if (force || sig !== EMPV.sig){ const b = $('#emp-body'), top = b.scrollTop, same = b.dataset.tab === EMPV.tab; EMPV.sig = sig; b.innerHTML = EMPV.tab === 'up' ? empUpHtml() : empLoopHtml(); b.dataset.tab = EMPV.tab; b.scrollTop = same ? top : 0;
+      empUI.querySelectorAll('.emp-tabs button').forEach(x => x.setAttribute('aria-selected', String(x.dataset.v === EMPV.tab))); }
+  }
+  const creator = document.getElementById('creator'), inGame = !creator || creator.hidden || getComputedStyle(creator).display === 'none';
+  const show = inGame && E.awaySecs >= EMP_AWAY_S && E.awayGain >= 1;
+  empAway.classList.toggle('open', show);
+  if (show){
+    const s = Math.round(E.awaySecs / 60);
+    $('#emp-awaytxt').textContent = 'You were away for ' + (s >= 60 ? Math.floor(s / 60) + 'h ' + (s % 60) + 'm' : s + ' minutes') + '. Your campus earned:';
+    $('#emp-awayamt').textContent = money(Math.floor(E.awayGain));
+    $('#emp-awayfill').style.width = Math.min(100, E.vault / cap * 100) + '%';
+    $('#emp-awaycap').textContent = 'Vault ' + money(Math.floor(E.vault)) + ' of ' + money(cap) + (full ? ' · full, upgrade it to earn more next time' : '') + (E.awaySecs > empHours() * 3600 ? ' · away earnings stop after ' + empHours() + ' hours' : '');
+  }
+}
+for (const el of [empDock, empUI, empAway]) el.addEventListener('click', e => {
+  if (e.target === empUI){ EMPV.open = false; empUI.classList.remove('open'); return; }
+  const b = e.target.closest('[data-emp]'); if (!b || b.disabled) return;
+  const a = b.dataset.emp, v = b.dataset.v;
+  if (a === 'collect') empCollect();
+  else if (a === 'awaycollect') empCollect();
+  else if (a === 'awaylater'){ OWN.emp.awayGain = 0; OWN.emp.awaySecs = 0; saveSoon(); empPaint(); }
+  else if (a === 'open' || a === 'tab'){ EMPV.open = true; EMPV.tab = v; empUI.classList.add('open'); empLoopNow(true); empPaint(true); }
+  else if (a === 'close'){ EMPV.open = false; empUI.classList.remove('open'); }
+  else if (a === 'buy') empBuy(v);
+  else if (a === 'goto'){ EMPV.open = false; empUI.classList.remove('open'); OWN.tab = v; openOwnerUI(); }
+});
+setInterval(() => { try { empTick(); if (saveReady) empPaint(); } catch (e) { console.warn('empire', e); } }, 1000);
+
 /* ---------- the school keeps running while you are away: missed school days are played through when you come back ---------- */
 const AWAY_MIN_MS = 20 * 60 * 1000, AWAY_MAX_DAYS = 30;
 /* standing order: on days the owner is away, the office reorders the cheapest supplies it can afford so a closed app does not wreck reputation */
@@ -11731,7 +11976,7 @@ function restoreGame(raw){
       if (active) applySchedule(active);
       SCHED.draft = draft || cloneD(SCHED.active); SCHED.pending = pending && str(d.sched.pendingKey) ? pending : null; SCHED.pendingKey = SCHED.pending ? d.sched.pendingKey : null;
     }
-    if (isObj(d.dept) && Array.isArray(d.dept.pre)){ const pre = d.dept.pre.filter(id => PRE_IDS.includes(id)).slice(0, 20); if (pre.length) DEPT.pre = pre; }
+    if (isObj(d.dept) && Array.isArray(d.dept.pre)){ const pre = d.dept.pre.map(studyId).filter(id => PRE_IDS.includes(id)).slice(0, 20); if (pre.length) DEPT.pre = pre; }
     if (isObj(d.dept) && d.dept.v === 2) ['lp', 'up'].forEach(k => { if (Array.isArray(d.dept[k])){ const v = d.dept[k].filter(x => DEPT_OPTS[k].includes(x)).slice(0, 20); if (v.length) DEPT[k] = v; } });
     if (isObj(d.exams)) Object.assign(EXAMS, hydrate({ ...EXAMS }, d.exams));
     EXAMS.results = listOf(EXAMS.results);
