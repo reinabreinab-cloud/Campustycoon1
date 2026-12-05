@@ -7435,8 +7435,8 @@ function tickBoost(dt){
   }
 }
 
-/* ---------- SATURDAY CLASSES: gates 8:40, lessons 9:40, mandatory school-wide break at exactly 12:00, final note-copying, dismissal 13:00 ---------- */
-const SAT_D = { start:520, slots:[{ a:'dropoff', dur:60 }, { a:'period', dur:50 }, { a:'period', dur:50 }, { a:'period', dur:40 }, { a:'break', dur:20 }, { a:'period', dur:40 }, { a:'pickup', dur:30 }] };
+/* ---------- SATURDAY CLASSES: gates 9:55, lessons 10:00, mandatory school-wide break at exactly 12:00, final note-copying, dismissal 13:00 ---------- */
+const SAT_D = { start:595, slots:[{ a:'dropoff', dur:5 }, { a:'period', dur:40 }, { a:'period', dur:40 }, { a:'period', dur:40 }, { a:'break', dur:20 }, { a:'period', dur:40 }, { a:'pickup', dur:30 }] };
 const SAT_BRK = 720;   // 12:00
 const schoolDow = d => d.getDay() === 6 ? 5 : d.getDay();
 const logDow = d => d.getDay() === 6 ? 0 : d.getDay();   // Saturday files no classwork, project or assignment logs
@@ -7449,8 +7449,8 @@ function satRows(subjAt){
     return `<tr><td style="${cell}white-space:nowrap">${tm}</td><td style="${cell}opacity:.75">${SAT_NAME[id]}</td></tr>`; }).join('');
 }
 const satNote = '<p class="o-note">Saturday is notes only: teachers explain the notes on the board and pupils copy them into their exercise books. There is no classwork, project work, assignment or 10-point scoring, just a small revision boost. Classes run Year by Year (Year 3 and up): each teacher decides which Year they take, and Preschool, Reception, Year 1 and Year 2 do not attend. Sunday stays closed.</p>';
-function satTtHtml(r){ return `<details style="margin-top:8px" ${satToday() ? 'open' : ''}><summary><b>Saturday · ${fmtTime(580)} to ${fmtTime(780)} · notes only</b></summary><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><tbody>${satRows(i => (r && r.days[4] && r.days[4][i]) || '')}</tbody></table></div>${satNote}</details>`; }
-function satSchedHtml(){ return `<section class="o-sec"><h3>Saturday classes <small>gates ${fmtTime(SAT_D.start)} · lessons ${fmtTime(580)} · dismissal ${fmtTime(780)}</small></h3><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><tbody>${satRows(i => 'Teacher explains notes · pupils copy')}</tbody></table></div>${satRosterHtml()}${satNote}</section>`; }
+function satTtHtml(r){ return `<details style="margin-top:8px" ${satToday() ? 'open' : ''}><summary><b>Saturday · ${fmtTime(600)} to ${fmtTime(780)} · notes only</b></summary><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><tbody>${satRows(i => (r && r.days[4] && r.days[4][i]) || '')}</tbody></table></div>${satNote}</details>`; }
+function satSchedHtml(){ return `<section class="o-sec"><h3>Saturday classes <small>gates ${fmtTime(SAT_D.start)} · lessons ${fmtTime(600)} · dismissal ${fmtTime(780)}</small></h3><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><tbody>${satRows(i => 'Teacher explains notes · pupils copy')}</tbody></table></div>${satRosterHtml()}${satNote}</section>`; }
    // Saturday reads Friday's timetable row
 const satToday = () => { try { return isSatSchool(clockDate()); } catch (e) { return false; } };
 /* ---------- SATURDAY STAFFING: Year by Year (not stream by stream) ----------
