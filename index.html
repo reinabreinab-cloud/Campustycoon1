@@ -6503,7 +6503,7 @@ function viewStaff(){
   const roster = OWN.staff.map(t => {
     const gap = expectedPay(t.skill, t) - t.salary, sure = OWN.confirmFire === t.id;
     const pay = gap > 0 ? `<span class="o-warn">Underpaid for their skill (market about ${money(expectedPay(t.skill, t))}). Adds stress.</span>` : gap <= -120 ? '<span class="o-ok">Paid well. Helps keep stress down.</span>' : '<span>Paid fairly for their skill.</span>';
-    return `<div class="o-item col"><div class="o-main"><b>${t.name}</b><span>${t.role} · ${stars(t.skill)}${t.type === 'teacher' ? ' · ' + WINGS[t.wing || 'pre'].name + ' · ' + (assignPupils(), t.room ? 'Class teacher of ' + roomLabel(t.room) + ' ' + roomBadge(t.room, kidsIn(t.wing || 'pre').filter(n => roomKeyOf(n) === t.room).length, t) : 'no class yet (waiting for pupils)') : ''}</span></div>${traitBlock(t)}
+    return `<div class="o-item col"><div class="o-main"><b>${t.name}</b><span>${t.role} · ${stars(t.skill)}${t.type === 'teacher' ? ' · ' + WINGS[t.wing || 'pre'].name + ' · ' + (assignPupils(), t.room ? 'Class teacher of ' + roomLabel(t.room) + ' ' + roomBadge(t.room, kidsIn(t.wing || 'pre').filter(n => roomKeyOf(n) === t.room).length, t) : 'no class yet (waiting for pupils)') : ''}</span>${t.type === 'teacher' ? satStaffTag(t) : ''}</div>${traitBlock(t)}
       <div class="o-meters"><div class="o-meter">Stress${bar(t.stress, stressCol(t.stress))}<span>${t.stress}%</span></div><div class="o-meter">Energy${bar(t.energy, t.energy < 30 ? '#E5453D' : '#2D7FEA')}<span>${t.energy}%</span></div></div>
       <div class="o-stepper"><button type="button" class="o-sm" data-act="sal" data-v="${t.id}:-50" aria-label="Lower salary">−</button><div class="v" style="font-size:20px;min-width:6ch">${money(t.salary)}<small>salary / week</small></div><button type="button" class="o-sm" data-act="sal" data-v="${t.id}:50" aria-label="Raise salary">+</button></div>
       <div class="o-main">${pay}</div>
@@ -7448,15 +7448,80 @@ function satRows(subjAt){
     if (id === 'period'){ const idx = li++; return `<tr><td style="${cell}white-space:nowrap">${tm}<br><small>${idx === 3 ? 'Final note-copying' : 'Notes · Period ' + (idx + 1)}</small></td><td style="${cell}">${subjAt(idx)}</td></tr>`; }
     return `<tr><td style="${cell}white-space:nowrap">${tm}</td><td style="${cell}opacity:.75">${SAT_NAME[id]}</td></tr>`; }).join('');
 }
-const satNote = '<p class="o-note">Saturday is notes only: teachers explain the notes on the board and pupils copy them into their exercise books. There is no classwork, project work, assignment or 10-point scoring, just a small revision boost. Sunday stays closed.</p>';
+const satNote = '<p class="o-note">Saturday is notes only: teachers explain the notes on the board and pupils copy them into their exercise books. There is no classwork, project work, assignment or 10-point scoring, just a small revision boost. Classes run Year by Year (Year 3 and up): each teacher decides which Year they take, and Preschool, Reception, Year 1 and Year 2 do not attend. Sunday stays closed.</p>';
 function satTtHtml(r){ return `<details style="margin-top:8px" ${satToday() ? 'open' : ''}><summary><b>Saturday · ${fmtTime(580)} to ${fmtTime(780)} · notes only</b></summary><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><tbody>${satRows(i => (r && r.days[4] && r.days[4][i]) || '')}</tbody></table></div>${satNote}</details>`; }
-function satSchedHtml(){ return `<section class="o-sec"><h3>Saturday classes <small>gates ${fmtTime(SAT_D.start)} · lessons ${fmtTime(580)} · dismissal ${fmtTime(780)}</small></h3><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><tbody>${satRows(i => 'Teacher explains notes · pupils copy')}</tbody></table></div>${satNote}</section>`; }
+function satSchedHtml(){ return `<section class="o-sec"><h3>Saturday classes <small>gates ${fmtTime(SAT_D.start)} · lessons ${fmtTime(580)} · dismissal ${fmtTime(780)}</small></h3><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><tbody>${satRows(i => 'Teacher explains notes · pupils copy')}</tbody></table></div>${satRosterHtml()}${satNote}</section>`; }
    // Saturday reads Friday's timetable row
 const satToday = () => { try { return isSatSchool(clockDate()); } catch (e) { return false; } };
+/* ---------- SATURDAY STAFFING: Year by Year (not stream by stream) ----------
+   Teachers decide which Year class they take on Saturday. All streams of that Year sit together in one classroom.
+   Preschool, Reception, Year 1 and Year 2 have no Saturday classes, and teachers who are not taking a Year are off. */
+const SAT_MIN_ORD = 3;
+const SATC = {};
+const wingNorm = w => (w === 'jhs' ? 'up' : (w || 'pre'));
+function satPlanFor(d){
+  const key = keyOf(d), now = performance.now(), c = SATC[key];
+  if (c && now - c.t < 1000) return c.p;
+  const plan = { key, years:{}, byT:{}, ys:{}, noTeacher:[] };
+  try {
+    const wk = isoWeek(d), ys = plan.ys;
+    OWN.kids.forEach(n => { const w = wingOf(n), g = gradeLevelOf(n); if (w === 'pre' || g.ord < SAT_MIN_ORD) return; const y = ys[g.ord] = ys[g.ord] || { ord:g.ord, wing:w, n:0, streams:{} }; y.n++; const st = streamOf(n); y.streams[st] = (y.streams[st] || 0) + 1; });
+    const T = OWN.staff.filter(t => t.type === 'teacher' && wingNorm(t.wing) !== 'pre'), used = new Set();
+    const rank = (a, b) => (b.skill - a.skill) || (a.id < b.id ? -1 : 1), ordOf = t => (t.room ? +String(t.room).split('|')[0] : -1);
+    const ords = Object.keys(ys).map(Number).sort((a, b) => a - b);
+    const take = (y, t) => {
+      used.add(t.id); const own = ordOf(t) === y.ord ? t.room : null;
+      const hb = BLOCKS.find(b => b.wing === y.wing && b.ord === y.ord && own && b.st === String(own).split('|')[1]) || BLOCKS.find(b => b.wing === y.wing && b.ord === y.ord && b.st === 'aura') || BLOCKS.find(b => b.wing === y.wing && b.ord === y.ord);
+      plan.years[y.ord] = { tid:t.id, name:t.name, key:hb ? hb.ord + '|' + hb.st : y.ord + '|aura', n:y.n }; plan.byT[t.id] = y.ord;
+    };
+    ords.forEach(o => { const own = T.filter(t => !used.has(t.id) && ordOf(t) === o).sort(rank); if (own.length) take(ys[o], own[(wk + o) % own.length]); });   // a class teacher of that Year takes it (a different one each week)
+    ords.forEach(o => { if (plan.years[o]) return; const free = T.filter(t => !used.has(t.id) && wingNorm(t.wing) === ys[o].wing).sort(rank); if (free.length) take(ys[o], free[0]); });   // a free teacher of the same department covers a Year with no class teacher on duty
+    plan.noTeacher = ords.filter(o => !plan.years[o]);
+  } catch (e) { /* optional */ }
+  SATC[key] = { t:now, p:plan }; return plan;
+}
+const satPlan = () => satPlanFor(clockDate());
+const satOff = n => { try { if (!satToday()) return false; const g = gradeLevelOf(n); return wingOf(n) === 'pre' || g.ord < SAT_MIN_ORD || !satPlan().years[g.ord]; } catch (e) { return false; } };   // no Saturday class for this pupil
+const satHostOf = n => { try { if (!satToday()) return null; const y = satPlan().years[gradeLevelOf(n).ord]; return y ? y.key : null; } catch (e) { return null; } };
+const clsKeyOf = n => satHostOf(n) || roomKeyOf(n);   // the classroom a pupil sits in today: their own stream on weekdays, the whole Year's room on Saturday
+function satRooms(){ const m = {}; OWN.kids.forEach(n => { if (satOff(n)) return; const k = clsKeyOf(n); (m[k] = m[k] || []).push(n); }); return m; }
+const satTeacherOfRoom = k => { try { const y = satPlan().years[+String(k).split('|')[0]]; return y && y.key === k ? staffById(y.tid) : null; } catch (e) { return null; } };
+const satTeacherOfPupil = n => { try { const y = satPlan().years[gradeLevelOf(n).ord]; return y ? staffById(y.tid) : null; } catch (e) { return null; } };
+const satStaffOff = A => { try { if (!satToday()) return false; const s = staffOf(A); return !!s && s.type === 'teacher' && satPlan().byT[s.id] === undefined; } catch (e) { return false; } };
+function satPost(t){ try { const o = satPlan().byT[t.id]; if (o === undefined) return null; const k = satPlan().years[o].key; return BLOCKS.find(q => q.wing === wingNorm(t.wing) && q.ord + '|' + q.st === k) || null; } catch (e) { return null; } }
+function satNextSat(){ let d = clockDate(); for (let i = 0; i < 90; i++, d = addDays(d, 1)) if (d.getDay() === 6 && isSatSchool(d)) return d; return null; }   // the next Saturday that has classes (inside term)
+function satStaffTag(t){
+  try {
+    const sat = satNextSat(); if (!sat || !isSatSchool(sat)) return '';
+    const lab = 'Saturday ' + sat.toLocaleDateString('en-GB', { day:'numeric', month:'short' }), o = satPlan_(sat).byT[t.id];
+    const txt = wingNorm(t.wing) === 'pre' ? lab + ': off (Preschool, Reception and Year 1 have no Saturday classes)' : o !== undefined ? lab + ': teaching ' + BLK_GRADE(o) + ', all streams together' : lab + ': off (not taking a Year)';
+    return '<span style="font-size:12px;opacity:.85">📅 ' + txt + '</span>';
+  } catch (e) { return ''; }
+}
+const satPlan_ = d => satPlanFor(d);
+function satRosterHtml(){
+  try {
+    const sat = satNextSat() || clockDate(), P = satPlanFor(sat), ords = Object.keys(P.ys).map(Number).sort((a, b) => a - b);
+    const cell = 'border:1px solid rgba(128,128,128,.35);padding:4px 5px;';
+    const rows = ords.map(o => `<tr><td style="${cell}white-space:nowrap"><b>${BLK_GRADE(o)}</b></td><td style="${cell}">${P.years[o] ? P.years[o].name + ' <small>(' + roomLabel(P.years[o].key) + ' room)</small>' : '<span class="o-warn">No teacher free: this Year has no Saturday class</span>'}</td><td style="${cell}">${P.ys[o].n}</td></tr>`).join('');
+    return `<h4 style="margin:10px 0 4px">Saturday teaching roster <small>${sat.toLocaleDateString('en-GB', { weekday:'short', day:'numeric', month:'short' })}</small></h4>
+      <p class="o-note">Saturday classes run Year by Year, not stream by stream. Each teacher decides which Year class they take, and all streams of that Year sit together in one classroom. Preschool, Reception, Year 1 and Year 2 do not attend. Teachers who are not taking a Year are off.</p>
+      ${rows ? `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="${cell}text-align:left">Year</th><th style="${cell}text-align:left">Teacher</th><th style="${cell}text-align:left">Pupils</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="o-empty">No Year 3 to Year 10 pupils yet, so there are no Saturday classes to teach.</p>'}`;
+  } catch (e) { return ''; }
+}
+function satAnnounce(eve){
+  const d = clockDate(), sat = eve ? (d.getDay() === 5 ? addDays(d, 1) : null) : d; if (!sat || sat.getDay() !== 6 || !isSatSchool(sat)) return;
+  const tag = (eve ? 'e' : 't') + keyOf(sat); if (window.__satAnn === tag) return; window.__satAnn = tag;
+  const P = satPlanFor(sat), ords = Object.keys(P.years).map(Number).sort((a, b) => a - b);
+  const list = ords.map(o => P.years[o].name + ': ' + BLK_GRADE(o)).join(' · ');
+  const msg = (eve ? 'Staff briefing: Saturday classes tomorrow (notes only). ' : 'Saturday classes today (notes only). ') + (list ? 'Teaching Year by Year: ' + list + '. ' : 'No teacher is free to take a Year, so no Saturday classes run. ') + 'Preschool, Reception, Year 1 and Year 2 stay home, and teachers not named are off.';
+  OWN.notes.push(msg); toast(eve ? '📋 Staff briefed: Saturday classes tomorrow' : '📋 Saturday roster: ' + (ords.length || 'no') + ' Year class' + (ords.length === 1 ? '' : 'es'));
+}
+
 function satTick(){
   try {
     const want = satToday(), isSat = JSON.stringify(SCHED.active) === JSON.stringify(SAT_D);
-    if (want && !isSat){ window.__satWk = cloneD(SCHED.active); applySchedule(SAT_D); }
+    if (want && !isSat){ window.__satWk = cloneD(SCHED.active); applySchedule(SAT_D); try { satAnnounce(false); } catch (e) {} }
     else if (!want && window.__satWk){ applySchedule(window.__satWk); window.__satWk = null; }
     else if (want && !window.__satWk && isSat){ window.__satWk = cloneD(mkDraft('default')); }
     if (!want) return;
@@ -7573,7 +7638,7 @@ function setPresent(A, on){
 /* pupils who are absent today (sent home sick, or resting at a parent's request) never come in: not at the gate, not in class */
 const HOME = { key:null, set:new Set() };
 function homeSet(){ const k = dateKey(); if (HOME.key !== k){ HOME.key = k; HOME.set = new Set(); } return HOME.set; }
-const homeToday = n => homeSet().has(n);
+const homeToday = n => homeSet().has(n) || satOff(n);   // sick or resting today, or no Saturday class for their Year
 const isDayPupilActor = A => !A.adult && !A.isParent && !A.isBoarder && !A.isVisitor && !A.isOwner;
 function sendHome(n){
   homeSet().add(n);
@@ -7592,6 +7657,7 @@ function gateSection(){
   return `<section class="o-sec"><h3>Main Security Gatehouse <small>${L.length} checked in today</small></h3><p class="o-note">The Security Guard checks every arriving pupil's Gate PIN at the gatehouse keypad from the 06:00 opening.</p>${L.slice(-12).reverse().map(g => `<div class="o-tx"><span><b>${g.who}</b> · PIN ${g.pin || 'ok'}</span><small>${g.t}</small></div>`).join('') || '<p class="o-empty">Nobody has checked in yet today.</p>'}</section>`;
 }
 function enterSchool(A){
+  if (A.adult && !A.isOwner && !A.isParent && satStaffOff(A)){ A.arriveAt = undefined; setPresent(A, false); return; }   // Saturday: only teachers who took a Year come in
   if (isDayPupilActor(A) && !homeToday(A.name)) try { gateCheckIn(A); } catch (e) { /* optional */ }
   if (isDayPupilActor(A) && homeToday(A.name)){ A.arriveAt = undefined; if (!A.absent) A.abort(); setPresent(A, false); return; }
   if (A.svc) return enterService(A);
@@ -7638,6 +7704,7 @@ function deliverDue(key){
 const level2 = n => { try { return chrOf(n).dem >= 1; } catch (e) { return false; } };   // Level 2 infraction = a Disciplinary Demerit on record
 function closeSchool(key){
   try { kidsList().forEach(a => { if (a.detain){ a.detain = false; const c = chrOf(a.name); if (c.dem > 0) c.dem--; } }); } catch (e) { /* detention served: the demerit is cleared */ }
+  try { satAnnounce(true); } catch (e) { /* optional */ }
   resolveKnock(); try { recordArrivals(key); } catch (e) { /* optional */ } try { litterDayEnd(key); } catch (e) { /* optional */ }
   kidsList().forEach(a => { if (!a.absent) { a.leaveAt = undefined; leaveSchool(a); } });
   SCHOOL.kidsHere = false;
@@ -7674,7 +7741,7 @@ function syncPrimaryPosts(){
   for (const t of OWN.staff){
     if (t.type !== 'teacher' || !t.actor || !t.wing || t.wing === 'pre') continue;
     const A = t.actor; A.offWing = true;
-    const b = SCHOOL.staffHere ? primaryPost(t) : null;
+    const b = SCHOOL.staffHere ? (satToday() ? satPost(t) : primaryPost(t)) : null;
     if (!b){ if (A.primePost || !A.absent){ A.primePost = false; A.postKey = null; if (!A.absent) setPresent(A, false); } continue; }
     const key = b.ord + '|' + b.st, bd = b.d - 0.5, x = b.g.position.x + 0.55, z = b.g.position.z - bd / 2 + 0.55;
     if (A.absent || A.postKey !== key || !A.primePost){
@@ -7698,12 +7765,13 @@ function extendDrop(d){
   d.slots[0].dur = 80; return d;
 }
 const dropDur = () => (BELLS[0] && BELLS[0].kind === 'dropoff') ? BELLS[0].dur : 45;
-const dayPupils = () => OWN.kids.filter(n => !(OWN.boarders && OWN.boarders[n]));
+const dayPupils = () => OWN.kids.filter(n => !(OWN.boarders && OWN.boarders[n]) && !satOff(n));
+const boarderCount = () => OWN.kids.filter(n => OWN.boarders && OWN.boarders[n]).length;
 function hash01(s){ let h = 2166136261; for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 10000) / 10000; }
 const arriveMin = n => OPEN_MIN + 2 + hash01(dateKey() + '|' + n) * Math.max(5, dropDur() - 6);   // each child turns up at their own time inside the welcome window
 function arrivalCount(){
   const P = dayPupils(), m = clockMin(), on = schoolDayNow();
-  return { t:P.length, n:on ? P.filter(k => !homeToday(k) && arriveMin(k) <= m).length : 0, b:OWN.kids.length - P.length, h:P.filter(homeToday).length };
+  return { t:P.length, n:on ? P.filter(k => !homeToday(k) && arriveMin(k) <= m).length : 0, b:boarderCount(), h:P.filter(homeToday).length };
 }
 function arrTxt(){ try { const m = clockMin(); if (!schoolDayNow() || m < OPEN_MIN) return ''; const a = arrivalCount(); return a.t ? ' · 🎒 ' + a.n + '/' + a.t + ' arrived' : ''; } catch (e) { return ''; } }
 function arrivalReport(){
@@ -7713,7 +7781,7 @@ function arrivalReport(){
 }
 function recordArrivals(key){
   OWN.arrHist = OWN.arrHist || []; if (OWN.arrHist.some(h => h.date === key)) return;
-  const P = dayPupils(); OWN.arrHist.push({ date:key, arrived:P.filter(k => !homeToday(k)).length, expected:P.length, boarders:OWN.kids.length - P.length }); if (OWN.arrHist.length > 30) OWN.arrHist.shift();
+  const P = dayPupils(); OWN.arrHist.push({ date:key, arrived:P.filter(k => !homeToday(k)).length, expected:P.length, boarders:boarderCount() }); if (OWN.arrHist.length > 30) OWN.arrHist.shift();
 }
 
 /* ---------- class timetables: one school-wide master timetable, so every class has its own staggered week and no specialist room is double-booked ---------- */
@@ -7904,7 +7972,7 @@ function viewTT(){
 /* ---------- every pupil is a real person: Primary & Upper Primary pupils walk their own compound and sit in their own classroom ---------- */
 const isPriKid = A => !A.adult && !A.isParent && !A.isBoarder && !A.isVisitor && wingOf(A.name) !== 'pre';
 const priPlot = A => { const o = gradeLevelOf(A.name).ord, w = wingOf(A.name); return PLOTS.find(q => q.wing === w && q.grades && q.grades.includes(o)) || PLOTS.find(q => q.wing === w); };   // Upper Primary: Years 5-7 and Years 8-10 sit on two plots
-const priBlock = A => BLOCKS.find(b => b.wing === wingOf(A.name) && b.ord + '|' + b.st === roomKeyOf(A.name));
+const priBlock = A => BLOCKS.find(b => b.wing === wingOf(A.name) && b.ord + '|' + b.st === clsKeyOf(A.name));
 function priEnter(A){
   /* Primary pupils arrive like everyone else: in through the main gate to Reception, where they join the queue and sign in.
      priToClass() then walks them to their own classroom (e.g. Year 3 Aura), so each class fills one pupil at a time. */
@@ -7924,7 +7992,7 @@ function priToClass(A){
     let j = 0, best = 1e9; W.forEach((w, i) => { const d = Math.hypot(w.x - A.x, w.z - A.z); if (d < best){ best = d; j = i; } });
     path = W.slice(j); if (A.region === 'REC') path = route('REC', 'OUT').concat(path);
   } else path = route(A.region, 'OUT').concat(W);
-  A.pwalk = true; A.state = 'going'; A.brisk = true; try { A.desc = 'Walking to class: ' + roomLabel(roomKeyOf(A.name)); } catch (e) { A.desc = 'Walking to class'; }
+  A.pwalk = true; A.state = 'going'; A.brisk = true; try { A.desc = 'Walking to class: ' + roomLabel(clsKeyOf(A.name)); } catch (e) { A.desc = 'Walking to class'; }
   A.path = path; A.arriveCb = () => { A.pwalk = false; A.state = 'idle'; A.nextThink = gameNow + 0.3; };
   return true;
 }
@@ -7942,10 +8010,10 @@ function thinkPri(A){
   if (A.leaving || A.absent){ A.nextThink = gameNow + 2; return; }
   const P = priPlot(A), wing = wingOf(A.name); if (!P){ A.nextThink = gameNow + 3; return; }
   if (A.region !== 'PRI'){ A.abort(); A.pwalk = false; A.region = 'PRI'; A.x = P.x + P.w / 2; A.z = P.z + P.d + 0.4; A.gy = 0.045; }
-  const b = priBlock(A), room = roomKeyOf(A.name);
+  const b = priBlock(A), room = clsKeyOf(A.name);
   if ((mode === 'circle' || mode === 'dropoff' || (mode === 'pickup' && A.detain)) && b){
-    const idx = Math.max(0, OWN.kids.filter(n => roomKeyOf(n) === room).indexOf(A.name)), bd = b.d - 0.5, col = idx % 5, row = Math.floor(idx / 5) % 3;
-    const x = b.g.position.x + (col - 2) * 0.42, z = b.g.position.z - bd / 2 + 1.0 + row * 0.45;
+    const idx = Math.max(0, OWN.kids.filter(n => !satOff(n) && clsKeyOf(n) === room).indexOf(A.name)), bd = b.d - 0.5, cs = satToday() ? 10 : 5, col = idx % cs, row = Math.floor(idx / cs) % 3;
+    const x = b.g.position.x + (col - (cs - 1) / 2) * (2.1 / cs), z = b.g.position.z - bd / 2 + 1.0 + row * 0.45;
     if (mode === 'circle' && lmNow(room)){ visit(A, { x, z, yaw:Math.PI, region:'PRI' }, { armFwd:0.2 }, 1e9, 'Settling into the lesson'); A.lrn = { room, x, z, b, spot:A.spot, ic:'' }; return; }
     const ls = mode === 'circle' ? roomLessonNow(room) : '', wc = mode === 'circle' && !!ls && ls !== 'Homeroom & Morning Prep' && !/Physical Education|Music & Drama/.test(ls);   // pupils write classwork in their exercise books in every written subject, British and Spanish
     return visit(A, { x, z, yaw:Math.PI, region:'PRI' }, wc ? { armFwd:0.9, armWave:0.25 } : { armFwd:0.1 }, 1e9, mode === 'pickup' ? 'Detention (Level 2 infraction): working silently at their desk' : mode === 'dropoff' ? 'Morning registration at their desk' : wc ? (/^Exam Paper/.test(ls) ? 'Sitting an exam paper (' + ls.replace('Exam Paper: ', '') + ')' : /Written Classwork/.test(ls) ? 'Written Classwork: writing in their exercise book at their desk' : 'Writing classwork in ' + ls + (roomPlaceNow(room) ? ' (' + roomPlaceNow(room) + ' lesson)' : '') + ': exercise book at their desk') : 'In class: ' + ls);
@@ -8222,7 +8290,8 @@ function learnDay(f){
   snackDayEnd();
   const sup = (f.s ? 0.9 : 1) * (f.h ? 0.97 : 1) * (f.t ? 0.88 : 1) * schedNow().lf, insp = (OWN.inspect || 0) >= 15 ? 1.1 : 1;
   for (const n of OWN.kids){
-    const p = pupilOf(n), t = staffById(p.tid); if (!window.__satWk) p.days++;
+    const p = pupilOf(n); if (window.__satWk && satOff(n)) continue;   // no Saturday class for this Year
+    const t = window.__satWk ? (satTeacherOfPupil(n) || staffById(p.tid)) : staffById(p.tid); if (!window.__satWk) p.days++;
     if (!t) continue;
     const classF = clampN(1 + (WINGS[t.wing || 'pre'].ratio - classSize(t)) * 0.02, 0.85, 1.15);
     p.lrn += (window.__satWk ? 0.15 : 1) * 0.4 * teacherEff(t) * classF * sup * insp * rnd(0.9, 1.1) * (1 + tr(t, 'learn') + 0.03 * tr(t, 'sched')) * (OWN.cover && OWN.cover.tid === t.id ? OWN.cover.mult : 1) * (OWN.powerMult || 1);
@@ -10336,12 +10405,12 @@ function lmDayEnd(){
 }
 const LM_LIVE = new Map();   // class -> the activity running now, filed when it ends
 function lmTick(){
-  const rooms = ttRooms(), seen = new Set();
+  const sat = satToday(), rooms = sat ? satRooms() : ttRooms(), seen = new Set();
   for (const k of Object.keys(rooms)){
     let L = null; try { L = lmNow(k); } catch (e) {}
     const prev = LM_LIVE.get(k);
     if (prev && (!L || L.id !== prev.id)){ if (prev.day === dateKey()) lmReport(k, prev, rooms[k]); LM_LIVE.delete(k); }
-    if (L && ttTeacherOf(k)){ L.day = dateKey(); LM_LIVE.set(k, L); }
+    if (L && (sat ? satTeacherOfRoom(k) : ttTeacherOf(k))){ L.day = dateKey(); LM_LIVE.set(k, L); }
     if (!L) continue;
     const pupils = actors.filter(a => a.lrn && a.lrn.room === k && !a.absent);
     for (const A of pupils){
