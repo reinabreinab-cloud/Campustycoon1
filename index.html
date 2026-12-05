@@ -10681,7 +10681,7 @@ function calInfo(k){
   const holiday = L.find(e => e.t === 'holiday') || null, mid = !wk && term ? L.find(e => e.t === 'mid') || null : null, exam = L.find(e => e.t === 'exam' && !e.skip) || null, skipped = L.find(e => e.t === 'exam' && e.skip) || null, events = L.filter(e => e.t === 'event');
   const mo = d.getMonth(), vac = term ? null : (mo === 11 || mo === 0) ? 'Christmas Vacation' : (mo >= 1 && mo <= 3) ? 'Easter Break' : (mo >= 4 && mo <= 7) ? 'Long Summer Vacation' : 'School vacation';
   const off = !!(term && !wk && (holiday || mid));
-  const sat = d.getDay() === 6 && !!term && !holiday && !calInfo(keyOf(addDays(d, -1))).off;
+  const sat = d.getDay() === 6 && !!term && !holiday;   // every Saturday inside term has classes, even after a Friday holiday (Saturday classes start Sat 5 Dec 2026)
   return CAL_INFO[k] = { k, d, wk:wk && !sat, sat, term, holiday:term ? holiday : (holiday || null), mid, exam, skipped, events, vac, off, school:(!wk && !!term && !off) || sat };
 }
 const calOffDay = d => { const i = calInfo(keyOf(d)); return i.off; };
