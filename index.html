@@ -6571,6 +6571,7 @@ ${dsel('lp')}${dsel('up')}</section>`;
     <div class="o-btns" style="justify-content:flex-start"><button type="button" class="o-b g" data-act="spub" ${same ? 'disabled' : ''}>Save for next school day</button><button type="button" class="o-b" data-act="sdiscard" ${same ? 'disabled' : ''}>Discard edits</button></div></section>
     <section class="o-sec"><h3>Bell schedule <small>${sl.length} blocks · every Monday to Friday</small></h3>${outline}
     <p class="o-note">This is the general school schedule: the same campus bell schedule every school day, with no one-off events. Preschool, Primary and Upper Primary all follow these bells, but each department fills its academic periods differently (see below).</p></section>
+    ${satSchedHtml()}
     ${deptHtml(d, sl)}
     <section class="o-sec"><h3>Presets</h3><div class="o-btns" style="justify-content:flex-start"><button type="button" class="o-b" data-act="spre" data-v="default">Standard day (06:00 gate to 15:30)</button><button type="button" class="o-b" data-act="spre" data-v="classic">Classic 9–5</button><button type="button" class="o-b" data-act="spre" data-v="half">Half day</button><button type="button" class="o-b" data-act="spre" data-v="full">Full day</button></div></section>`;
 }
@@ -7433,7 +7434,39 @@ function tickBoost(dt){
     if (changed) OWN.staff.forEach(setStaffMood);
   }
 }
-function tickSchool(dt){ tickSchedule(); tickClock(); tickKnock(dt); tickBoost(dt); tickNeeds(); tickExams(); tickTerms(); }
+
+/* ---------- SATURDAY CLASSES: gates 8:40, lessons 9:40, mandatory school-wide break at exactly 12:00, final note-copying, dismissal 13:00 ---------- */
+const SAT_D = { start:520, slots:[{ a:'dropoff', dur:60 }, { a:'period', dur:50 }, { a:'period', dur:50 }, { a:'period', dur:40 }, { a:'break', dur:20 }, { a:'period', dur:40 }, { a:'pickup', dur:30 }] };
+const SAT_BRK = 720;   // 12:00
+const schoolDow = d => d.getDay() === 6 ? 5 : d.getDay();
+const logDow = d => d.getDay() === 6 ? 0 : d.getDay();   // Saturday files no classwork, project or assignment logs
+
+const SAT_NAME = { dropoff:'Buses & parent drop-off', break:'Saturday Break: stretch & snacks', pickup:'Dismissal & pick-up' };
+function satRows(subjAt){
+  const sl = slotsFrom(SAT_D), cell = 'border:1px solid rgba(128,128,128,.35);padding:4px 5px;'; let li = 0;
+  return sl.map((x, i) => { const id = SAT_D.slots[i].a, tm = fmtTime(x.from).replace(':00', '');
+    if (id === 'period'){ const idx = li++; return `<tr><td style="${cell}white-space:nowrap">${tm}<br><small>${idx === 3 ? 'Final note-copying' : 'Notes · Period ' + (idx + 1)}</small></td><td style="${cell}">${subjAt(idx)}</td></tr>`; }
+    return `<tr><td style="${cell}white-space:nowrap">${tm}</td><td style="${cell}opacity:.75">${SAT_NAME[id]}</td></tr>`; }).join('');
+}
+const satNote = '<p class="o-note">Saturday is notes only: teachers explain the notes on the board and pupils copy them into their exercise books. There is no classwork, project work, assignment or 10-point scoring, just a small revision boost. Sunday stays closed.</p>';
+function satTtHtml(r){ return `<details style="margin-top:8px" ${satToday() ? 'open' : ''}><summary><b>Saturday · ${fmtTime(580)} to ${fmtTime(780)} · notes only</b></summary><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><tbody>${satRows(i => (r && r.days[4] && r.days[4][i]) || '')}</tbody></table></div>${satNote}</details>`; }
+function satSchedHtml(){ return `<section class="o-sec"><h3>Saturday classes <small>gates ${fmtTime(SAT_D.start)} · lessons ${fmtTime(580)} · dismissal ${fmtTime(780)}</small></h3><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><tbody>${satRows(i => 'Teacher explains notes · pupils copy')}</tbody></table></div>${satNote}</section>`; }
+   // Saturday reads Friday's timetable row
+const satToday = () => { try { return isSatSchool(clockDate()); } catch (e) { return false; } };
+function satTick(){
+  try {
+    const want = satToday(), isSat = JSON.stringify(SCHED.active) === JSON.stringify(SAT_D);
+    if (want && !isSat){ window.__satWk = cloneD(SCHED.active); applySchedule(SAT_D); }
+    else if (!want && window.__satWk){ applySchedule(window.__satWk); window.__satWk = null; }
+    else if (want && !window.__satWk && isSat){ window.__satWk = cloneD(mkDraft('default')); }
+    if (!want) return;
+    const m = clockMin(), k = dateKey();
+    if (m >= SAT_BRK && m < SAT_BRK + 3 && window.__satBrk !== k){ window.__satBrk = k; toast('☕ 12:00 Saturday break: lessons pause. Stretch and grab a snack.'); }
+    if (m >= SAT_BRK + 20 && m < SAT_BRK + 23 && window.__satNote !== k){ window.__satNote = k; toast('📝 Final note-copying until dismissal at 13:00.'); }
+    if (m >= 780 && m < 783 && window.__satOut !== k){ window.__satOut = k; toast('🔔 13:00 Saturday dismissal: pupils head home.'); }
+  } catch (e) { /* optional */ }
+}
+function tickSchool(dt){ satTick(); tickSchedule(); tickClock(); tickKnock(dt); tickBoost(dt); tickNeeds(); tickExams(); tickTerms(); }
 Object.assign(window.__own, { KN, BOOST, startTour, ownerSit, ownerClick,
   knock:type => { const is = type === 'tired' ? issueTired(OWN.staff[0]) : type === 'sup' ? issueSupply('snacks') : issueParent(); is.force = true; return startKnock(is); } });
 
@@ -7447,8 +7480,9 @@ let OPEN_MIN = 540, CLOSE_MIN = 1020, TEACHER_IN = 525, TEACHER_OUT = 1035;   //
 /* school calendar: day pupils and staff attend Monday to Friday during term; boarders live on campus all term (weekends included) and go home when the term ends */
 const isWeekendDay = d => d.getDay() === 0 || d.getDay() === 6;
 const termOn = d => { const n = noon(d.getFullYear(), d.getMonth(), d.getDate()); return termsOfYear(d.getFullYear()).find(t => n >= t.start && n <= t.end) || null; };
-const schoolDayNow = () => { try { const d = clockDate(); return !isWeekendDay(d) && !!termOn(d) && !calOffDay(d); } catch (e) { return true; } };
-const restDay = d => isWeekendDay(d) || !!calOffDay(d);   // weekend, public holiday or mid-term break: day pupils at home, boarders stay on campus during term
+const isSatSchool = d => { try { return !!calInfo(keyOf(d)).sat; } catch (e) { return false; } };   // Saturday classes: only on Saturdays inside term
+const schoolDayNow = () => { try { const d = clockDate(); return (!isWeekendDay(d) || isSatSchool(d)) && !!termOn(d) && !calOffDay(d); } catch (e) { return true; } };
+const restDay = d => (isWeekendDay(d) && !isSatSchool(d)) || !!calOffDay(d);   // weekend, public holiday or mid-term break: day pupils at home, boarders stay on campus during term
 function boardersHomeAt(d, m){ try { const t = termOn(d); if (!t) return false; return !(keyOf(d) === keyOf(t.end) && m >= CLOSE_MIN); } catch (e) { return true; } }
 function periodAt(m){ if (!schoolDayNow() || m < OPEN_MIN || m >= CLOSE_MIN) return null; let p = BELLS[0]; for (const b of BELLS) if (m >= b.from) p = b; return p; }
 /* ---------- custom schedule: the owner builds the day from activities; each one drives what children and staff do ---------- */
@@ -7513,7 +7547,7 @@ function applySchedule(d){
 }
 applySchedule(SCHED.active);
 function tickSchedule(){
-  if (!SCHED.pending || window.__schoolOpen) return;
+  if (!SCHED.pending || window.__schoolOpen || window.__satWk) return;
   if (dateKey() >= SCHED.pendingKey && clockMin() < OPEN_MIN){
     applySchedule(SCHED.pending); SCHED.pending = null; SCHED.pendingKey = null;
     OWN.notes.push('Your new school schedule is now running: ' + fmtTime(OPEN_MIN) + ' to ' + fmtTime(CLOSE_MIN) + '.'); toast('New schedule is now running'); renderOwner();
@@ -7525,7 +7559,7 @@ function syncPreMode(p){
   try { if (p && p.kind === 'circle' && p.name !== 'Homeroom & Morning Prep'){ const j = lessonSlotsOf().findIndex(o => 's' + o.i === p.id); if (j >= 0) preMode = preActFor(j).k; } } catch (e) { /* optional */ }
 }
 function perName(p, list){
-  try { const L = list || BELLS, isL = b => b.kind === 'circle' && b.name !== 'Homeroom & Morning Prep';
+  try { if (window.__satWk && p){ if (p.name === 'Morning Break') return 'Saturday Break (12:00)'; if (p.kind === 'circle' && p.name !== 'Homeroom & Morning Prep' && p.from >= SAT_BRK + 20) return 'Final note-copying'; } const L = list || BELLS, isL = b => b.kind === 'circle' && b.name !== 'Homeroom & Morning Prep';
     if (!p || !isL(p)) return p ? p.name : ''; return 'Period ' + (L.filter(isL).findIndex(b => b.id === p.id) + 1); } catch (e) { return p ? p.name : ''; }
 }
 const SCHOOL = { init:false, periodId:'closed', staffHere:false, kidsHere:false, closedKey:null, deliveredKey:null, hudT:0 };
@@ -7809,6 +7843,7 @@ function ttRooms(){ const m = {}; OWN.kids.forEach(n => { const k = roomKeyOf(n)
 const ttTeacherOf = k => OWN.staff.find(t => t.type === 'teacher' && t.room === k) || null;
 function ensureTT(){
   assignPupils();
+  if (window.__satWk){ const T0 = ttState(), r0 = ttRooms(); if (Object.keys(r0).every(k => T0.rooms[k])) return; }   // Saturday: keep the weekday timetable as it is
   const T = ttState(), M = ttNow(), rooms = ttRooms();
   for (const k of Object.keys(rooms)){
     const t = ttTeacherOf(k), cur = T.rooms[k]; if (!t || !M[k]) continue;
@@ -7821,14 +7856,14 @@ function ensureTT(){
 function roomLessonNow(k){
   const m = clockMin(), p = periodAt(m); if (!p) return 'School closed'; if (p.kind !== 'circle') return p.name;
   { const ex = calExamNow(); if (ex && +String(k).split('|')[0] >= 2 && p.name !== 'Homeroom & Morning Prep'){ const i = lessonSlotsOf().findIndex(o => 's' + o.i === p.id), dw = clockDate().getDay(); if (i >= 0 && dw >= 1 && dw <= 5) return i < 2 ? 'Exam Paper: ' + EXAM_PAPERS[dw - 1][i] : 'Exam Review & Revision'; } }   // exam week: papers in Periods 1-2, revision after
-  const li = lessonSlotsOf(), idx = li.findIndex(o => 's' + o.i === p.id), dow = clockDate().getDay(), r = OWN.tt && OWN.tt.rooms && OWN.tt.rooms[k];
+  const li = lessonSlotsOf(), idx = li.findIndex(o => 's' + o.i === p.id), dow = schoolDow(clockDate()), r = OWN.tt && OWN.tt.rooms && OWN.tt.rooms[k];
   return (r && idx >= 0 && dow >= 1 && dow <= 5 && r.days[dow - 1] && r.days[dow - 1][idx]) || perName(p);
 }
 /* the specialist room this class is booked into right now ('' = its own classroom) */
 function roomPlaceNow(k){
   const p = periodAt(clockMin()); if (!p || p.kind !== 'circle') return '';
-  const idx = lessonSlotsOf().findIndex(o => 's' + o.i === p.id), dow = clockDate().getDay(), r = OWN.tt && OWN.tt.rooms && OWN.tt.rooms[k];
-  if (!r || !r.rooms || idx < 0 || dow < 1 || dow > 5 || /^Exam/.test(roomLessonNow(k))) return '';
+  const idx = lessonSlotsOf().findIndex(o => 's' + o.i === p.id), dow = schoolDow(clockDate()), r = OWN.tt && OWN.tt.rooms && OWN.tt.rooms[k];
+  if (window.__satWk || !r || !r.rooms || idx < 0 || dow < 1 || dow > 5 || /^Exam/.test(roomLessonNow(k))) return '';
   return (r.rooms[dow - 1] || [])[idx] || '';
 }
 setInterval(() => { try { ensureTT(); } catch (e) {} }, 2000);
@@ -7843,14 +7878,15 @@ function viewTT(){
   const arr = `<section class="o-sec"><h3>Daily arrivals <small>Drop-off ${fmtTime(OPEN_MIN)} to ${fmtTime(OPEN_MIN + dropDur())}</small></h3>
     <div class="o-chips"><span class="o-chip">Today <b>${on ? a.n + ' of ' + a.t : 'No school today'}</b></span>${a.b ? `<span class="o-chip">Boarders on campus <b>${a.b}</b></span>` : ''}<span class="o-chip">Day pupils <b>${a.t}</b></span></div>
     <p class="o-note">Children arrive one by one through the welcome window, so the count climbs until ${fmtTime(OPEN_MIN + dropDur())}. It also shows beside the clock at the top.</p>${arrRows || '<p class="o-empty">Daily totals appear here after each school day.</p>'}</section>`;
-  const rooms = ttRooms(), keys = ttAllKeys(), M = ttNow();
+  const rooms = ttRooms(), keys = ttAllKeys(), M = window.__satWk ? Object.assign({}, ttNow(), Object.fromEntries(Object.entries((OWN.tt && OWN.tt.rooms) || {}).map(([q, v]) => [q, { days:v.days, rooms:v.rooms }]))) : ttNow();
   if (!OWN.ttSel || !M[OWN.ttSel]) OWN.ttSel = keys.find(q => rooms[q]) || keys[0];
   const k = OWN.ttSel, t = ttTeacherOf(k), r = M[k], o = +k.split('|')[0], dow = clockDate().getDay(), days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'], cell = 'border:1px solid rgba(128,128,128,.35);padding:4px 5px;';
   const picker = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(g => `<div class="o-btns" style="justify-content:flex-start;margin-bottom:4px">${keys.filter(q => +q.split('|')[0] === g).map(q => `<button type="button" class="o-b ${q === k ? 'g' : ''}" data-act="ttsel" data-v="${q}">${roomLabel(q)}${rooms[q] ? ' (' + rooms[q].length + ')' : ''}</button>`).join('')}</div>`).join('');
   const tag = rm => rm ? `<br><small>${TT_ICON[rm]} ${rm}${rm === 'Library' && !libOn() ? ' (not built: reads in class)' : ''}</small>` : '';
   let li = 0;
-  const rows = SCHED.active.slots.map((x, i) => {
-    const A = ACT_BY[x.a], tm = fmtTime(BELLS[i] ? BELLS[i].from : 0).replace(':00', '');
+  const WS = window.__satWk || SCHED.active, WB = slotsFrom(WS);
+  const rows = WS.slots.map((x, i) => {
+    const A = ACT_BY[x.a], tm = fmtTime(WB[i] ? WB[i].from : 0).replace(':00', '');
     if (!(A.k === 'circle' && x.a !== 'homeroom')) return `<tr><td style="${cell}white-space:nowrap">${tm}</td><td colspan="5" style="${cell}text-align:center;opacity:.65">${A.n}</td></tr>`;
     const idx = li++; return `<tr><td style="${cell}white-space:nowrap">${tm}<br><small>Period ${idx + 1}</small></td>${days.map((_, d) => `<td style="${cell}${d + 1 === dow ? 'background:rgba(61,170,74,.2);font-weight:700;' : ''}">${r.days[d][idx] || ''}${tag(r.rooms[d][idx])}</td>`).join('')}</tr>`;
   }).join('');
@@ -7858,11 +7894,11 @@ function viewTT(){
   const intro = `<p class="o-note"><b>${roomLabel(k)} · ${TT_BAND_NAME[ttBand(o)]} timetable.</b> ${who}${o === 0 ? 'The Preschool routine (Schedule tab), staggered between the three streams.' : o <= 2 ? 'Foundational literacy and number, with Maths, Written Classwork and a Spanish-curriculum lesson every day.' : 'Maths, Written Classwork and a Spanish-curriculum lesson every day, plus weekly bookings in the Science Lab, ICT Suite, D&T / Arts Studio and Library.'} A new week brings a new timetable.</p>`;
   const tbl = `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="${cell}"></th>${days.map((d, i) => `<th style="${cell}${i + 1 === dow ? 'background:rgba(61,170,74,.2);' : ''}">${d}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
     ${t && rooms[k] ? `<div class="o-btns" style="justify-content:flex-start;margin-top:8px"><button type="button" class="o-b p" data-act="ttnew" data-v="${k}">Ask ${t.short} for a new timetable</button></div>` : ''}`;
-  const di = dow >= 1 && dow <= 5 ? dow - 1 : 0, n = lessonSlotsOf().length, heads = Array.from({ length:n }, (_, p) => `<th style="${cell}">P${p + 1}</th>`).join('');
+  const di = dow >= 1 && dow <= 5 ? dow - 1 : 0, n = periodSlots(WS).length, heads = Array.from({ length:n }, (_, p) => `<th style="${cell}">P${p + 1}</th>`).join('');
   const board = (title, body) => `<details style="margin-top:8px"><summary><b>${title}</b></summary><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr><th style="${cell}"></th>${heads}</tr></thead><tbody>${body}</tbody></table></div></details>`;
   const all = board('Whole school, ' + ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'][di] + ': all ' + keys.length + ' classes side by side', keys.map(q => `<tr><td style="${cell}white-space:nowrap"><b>${roomLabel(q)}</b></td>${M[q].days[di].map((v, p) => `<td style="${cell}">${M[q].rooms[di][p] ? TT_ICON[M[q].rooms[di][p]] + ' ' : ''}${v}</td>`).join('')}</tr>`).join(''));
   const spec = board('Specialist room bookings, same day', TT_SPECIAL.map(rm => `<tr><td style="${cell}white-space:nowrap"><b>${TT_ICON[rm]} ${rm}</b></td>${Array.from({ length:n }, (_, p) => `<td style="${cell}">${keys.filter(q => M[q].rooms[di][p] === rm).map(roomLabel).join(', ') || '<span style="opacity:.5">free</span>'}</td>`).join('')}</tr>`).join(''));
-  return arr + viewLitter() + lmLiveSection() + `<section class="o-sec"><h3>Class timetables <small>${keys.length} classes</small></h3>${picker}${intro}${tbl}${all}${spec}</section>`;
+  return arr + viewLitter() + lmLiveSection() + `<section class="o-sec"><h3>Class timetables <small>${keys.length} classes</small></h3>${picker}${intro}${tbl}${satTtHtml(r)}${all}${spec}</section>`;
 }
 
 /* ---------- every pupil is a real person: Primary & Upper Primary pupils walk their own compound and sit in their own classroom ---------- */
@@ -7914,6 +7950,7 @@ function thinkPri(A){
     const ls = mode === 'circle' ? roomLessonNow(room) : '', wc = mode === 'circle' && !!ls && ls !== 'Homeroom & Morning Prep' && !/Physical Education|Music & Drama/.test(ls);   // pupils write classwork in their exercise books in every written subject, British and Spanish
     return visit(A, { x, z, yaw:Math.PI, region:'PRI' }, wc ? { armFwd:0.9, armWave:0.25 } : { armFwd:0.1 }, 1e9, mode === 'pickup' ? 'Detention (Level 2 infraction): working silently at their desk' : mode === 'dropoff' ? 'Morning registration at their desk' : wc ? (/^Exam Paper/.test(ls) ? 'Sitting an exam paper (' + ls.replace('Exam Paper: ', '') + ')' : /Written Classwork/.test(ls) ? 'Written Classwork: writing in their exercise book at their desk' : 'Writing classwork in ' + ls + (roomPlaceNow(room) ? ' (' + roomPlaceNow(room) + ' lesson)' : '') + ': exercise book at their desk') : 'In class: ' + ls);
   }
+  if (window.__satWk && mode === 'snack' && clockMin() < SAT_BRK + 5){ const w0 = priWander(P, wing); return visit(A, { x:w0.x, z:w0.z, yaw:rnd(-3, 3), region:'PRI' }, { armFwd:2.7, armWave:0.5, freq:2.5, lean:-0.05 }, 5, 'Saturday break: stretching their arms'); }
   const w = priWander(P, wing), d = mode === 'snack' ? (lunchPeriod() ? 'Canteen lunch: eating in their shift' : 'Morning Break: at the Cafeteria and Campus Mart') : mode === 'play' ? 'Morning Assembly: lining up with their class' : mode === 'pickup' ? 'Waiting to be collected' : mode === 'dropoff' ? 'Settling in' : 'Moving between classes';
   visit(A, { x:w.x, z:w.z, yaw:rnd(-3, 3), region:'PRI' }, {}, rnd(5, 11), d);
 }
@@ -8181,15 +8218,15 @@ function teacherEff(t){
 const esLibBonus = () => libOn() ? clampN(((OWN.lib && OWN.lib.es) || 0) / 100 * 5, 0, 5) : 0;
 function learnDay(f){
   assignPupils();
-  { const sm = schedNow().m.spanish; if (sm > 0 && OWN.kids.length){ const c = Math.round(32 + OWN.kids.length * 2 * Math.min(1, sm / 45)); OWN.cash -= c; OWN.spend.supplies += c; logTx('Spanish materials (' + sm + ' min/day)', -c); } }
+  { const sm = schedNow().m.spanish; if (sm > 0 && OWN.kids.length && !window.__satWk){ const c = Math.round(32 + OWN.kids.length * 2 * Math.min(1, sm / 45)); OWN.cash -= c; OWN.spend.supplies += c; logTx('Spanish materials (' + sm + ' min/day)', -c); } }
   snackDayEnd();
   const sup = (f.s ? 0.9 : 1) * (f.h ? 0.97 : 1) * (f.t ? 0.88 : 1) * schedNow().lf, insp = (OWN.inspect || 0) >= 15 ? 1.1 : 1;
   for (const n of OWN.kids){
-    const p = pupilOf(n), t = staffById(p.tid); p.days++;
+    const p = pupilOf(n), t = staffById(p.tid); if (!window.__satWk) p.days++;
     if (!t) continue;
     const classF = clampN(1 + (WINGS[t.wing || 'pre'].ratio - classSize(t)) * 0.02, 0.85, 1.15);
-    p.lrn += 0.4 * teacherEff(t) * classF * sup * insp * rnd(0.9, 1.1) * (1 + tr(t, 'learn') + 0.03 * tr(t, 'sched')) * (OWN.cover && OWN.cover.tid === t.id ? OWN.cover.mult : 1) * (OWN.powerMult || 1);
-    p.esl = (p.esl || 0) + 0.4 * teacherEff(t) * classF * sup * clampN(schedNow().m.spanish / 45, 0, 1.2) * (isBil(t) ? 1.35 : 0.45) * rnd(0.9, 1.1);
+    p.lrn += (window.__satWk ? 0.15 : 1) * 0.4 * teacherEff(t) * classF * sup * insp * rnd(0.9, 1.1) * (1 + tr(t, 'learn') + 0.03 * tr(t, 'sched')) * (OWN.cover && OWN.cover.tid === t.id ? OWN.cover.mult : 1) * (OWN.powerMult || 1);
+    p.esl = (p.esl || 0) + (window.__satWk ? 0.15 : 1) * 0.4 * teacherEff(t) * classF * sup * clampN(schedNow().m.spanish / 45, 0, 1.2) * (isBil(t) ? 1.35 : 0.45) * rnd(0.9, 1.1);
   }
 }
 const gradeBand = v => v >= 85 ? 4 : v >= 75 ? 3 : v >= 65 ? 2 : v >= 55 ? 1 : v >= 45 ? 0 : -1;
@@ -9763,7 +9800,7 @@ function cwLog(t, key, kids){
   return false;   // replaced by per-lesson classwork / project / assignment points (see Lesson Points)
   if (calExamNow()) return false;   // exam week: pupils sit papers instead of daily classwork
   if (OWN.asmt.items.some(x => x.key === key && x.d === dateKey() && x.kind === 'Written Classwork log')) return false;   // one log per class per day
-  const r = OWN.tt && OWN.tt.rooms && OWN.tt.rooms[key], dow = clockDate().getDay(); if (!r || dow < 1 || dow > 5 || !kids.length) return false;
+  const r = OWN.tt && OWN.tt.rooms && OWN.tt.rooms[key], dow = logDow(clockDate()); if (!r || dow < 1 || dow > 5 || !kids.length) return false;
   const subs = [...new Set((r.days[dow - 1] || []).filter(x => x && !/Physical Education|Music & Drama/.test(x)))]; if (!subs.length) return false;
   const sc = {}; kids.forEach(n => { sc[n] = {}; subs.forEach(sj => { sc[n][sj] = markOf(n, sj); }); });
   const avgOf = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0;
@@ -9779,6 +9816,7 @@ function cwLog(t, key, kids){
   return true;
 }
 function asmtDay(){
+  if (window.__satWk) return;   // Saturday: no daily assessment items
   assignPupils();
   const A = OWN.asmt, d = clockDate(), fri = d.getDay() === 5, tn = termNow(), rooms = {}; A.dayN++;
   OWN.kids.forEach(n => { (rooms[roomKeyOf(n)] = rooms[roomKeyOf(n)] || []).push(n); });
@@ -9922,7 +9960,7 @@ const roomsSorted = () => Object.keys(ttRooms()).sort((x, y) => parseInt(x) - pa
 
 /* every lesson of the day ends in one graded task: classwork (at least 2 a day, each in its own lesson), project work or an assignment */
 function cwPlanFor(k, day){
-  const r = OWN.tt && OWN.tt.rooms && OWN.tt.rooms[k], dow = keyDate(day).getDay(); if (!r || dow < 1 || dow > 5) return [];
+  const r = OWN.tt && OWN.tt.rooms && OWN.tt.rooms[k], dow = logDow(keyDate(day)); if (!r || dow < 1 || dow > 5) return [];
   const exam = day === dateKey() && !!calExamNow() && +k.split('|')[0] >= 2, out = [];
   (r.days[dow - 1] || []).forEach((subj, idx) => {
     if (!subj || /^(Period \d|School closed|Exam)|Nap|Playground|Free Play/.test(subj)) return;
@@ -9968,7 +10006,7 @@ let PT_BYPASS = false;
 { const _ed = endDay; endDay = function(){
   _ed();
   try {
-    const dow = clockDate().getDay(); if (!OWN.kids.length || dow < 1 || dow > 5) return;
+    const dow = logDow(clockDate()); if (!OWN.kids.length || dow < 1 || dow > 5) return;
     ensureTT(); const rooms = ttRooms(), day = dateKey();
     for (const k of Object.keys(rooms)) cwPlanFor(k, day).forEach(spec => ptsRecord(k, rooms[k], spec, day, true));
   } catch (e) { console.warn('ptsDayEnd', e); }
@@ -10095,13 +10133,14 @@ function lmNow(k){
   if (mode !== 'circle') return null;
   const p = periodAt(clockMin()); if (!p || p.kind !== 'circle' || p.name === 'Homeroom & Morning Prep') return null;
   const idx = lessonSlotsOf().findIndex(o => 's' + o.i === p.id), subj = roomLessonNow(k); if (idx < 0 || /^(Period \d|School closed)/.test(subj)) return null;
-  const plan = /^Exam Review/.test(subj) ? ['group', 'written'] : lmPlan(k, subj, idx, dateKey());
+  const plan = window.__satWk ? ['lecture', 'written', 'lecture', 'written'] : /^Exam Review/.test(subj) ? ['group', 'written'] : lmPlan(k, subj, idx, dateKey());
   const j = Math.max(0, Math.min(plan.length - 1, Math.floor((clockMin() - p.from) / p.dur * plan.length)));
   return { m:plan[j], j, idx, subj, place:roomPlaceNow(k), id:dateKey() + '|' + idx + '|' + j, of:plan.length };
 }
 const lmLang = s => /Spanish|Lengua/.test(s) ? 'Spanish' : /Foreign Language/.test(s) ? 'French / German (MFL)' : /Music|Drama/.test(s) ? 'voice and song' : 'English';
-const lmTitle = L => L.m === 'oral' ? (L.subj === 'Music & Drama' ? 'Voice & Drama Warm-up' : lmLang(L.subj) + ' Oral Drill') : L.m === 'exam' ? L.subj : LM[L.m].n;
+const lmTitle = L => window.__satWk ? (L.m === 'lecture' ? 'Teacher Explains Notes on the Board' : 'Copying Notes into Exercise Books') : L.m === 'oral' ? (L.subj === 'Music & Drama' ? 'Voice & Drama Warm-up' : lmLang(L.subj) + ' Oral Drill') : L.m === 'exam' ? L.subj : LM[L.m].n;
 function lmPupilText(L){
+  if (window.__satWk) return L.m === 'lecture' ? 'Listening and copying the ' + L.subj + ' notes from the board' : 'Copying ' + L.subj + ' notes into their exercise book';
   const w = L.place ? ' in the ' + L.place : '';
   return ({ lecture:'Listening to the teacher and answering questions on ' + L.subj, oral:lmTitle(L) + ': repeating and answering aloud with a partner', lab:'Running a ' + L.subj.replace(' Lab', '') + ' experiment' + w + ': measuring and observing',
     make:'D&T practical' + w + ': building and testing a model', art:'Art practical' + w + ': painting and making', ict:'Coding on a laptop' + w + ': writing and debugging a program', group:'Working in a pair on ' + L.subj + ' and peer reviewing',
@@ -10109,6 +10148,7 @@ function lmPupilText(L){
     active:'Movement and team games', exam:'Sitting an exam paper (' + L.subj.replace('Exam Paper: ', '') + ')', rest:'Resting quietly' })[L.m];
 }
 function lmTeacherText(L){
+  if (window.__satWk) return L.m === 'lecture' ? 'Explaining ' + L.subj + ' notes on the board' : 'Walking the aisle while pupils copy notes into their exercise books';
   return ({ lecture:'Explaining ' + L.subj + ' at the board and taking questions', oral:'Leading the ' + lmTitle(L), lab:'Demonstrating the experiment and checking lab safety', make:'Coaching the D&T practical bench by bench', art:'Modelling technique in the art practical',
     ict:'Helping pupils debug their code', group:'Circulating between groups and listening to peer feedback', present:'Assessing presentations from the side of the room', reading:'Hearing readers one by one and reviewing portfolios', written:'Walking the aisle and marking written work',
     active:'Leading the movement session', exam:'Invigilating the exam', rest:'Keeping rest time calm' })[L.m] + (L.place ? ' (' + L.place + ')' : '');
@@ -10272,9 +10312,10 @@ function lmCheer(k, L, kids){
   } catch (e) { /* cosmetic */ }
 }
 function lmReport(k, L, kids){
+  if (window.__satWk) return false;   // Saturday is notes only: nothing is filed
   if (!LM[L.m] || L.m === 'rest' || L.m === 'exam' || !kids.length) return false;
   const t = ttTeacherOf(k) || staffById(pupilOf(kids[0]).tid); if (!t) return false;
-  const day = dateKey(), A = OWN.asmt, tag = day + '|' + k + '|' + L.m, mark = L.idx + '.' + L.j, dow = clockDate().getDay();
+  const day = dateKey(), A = OWN.asmt, tag = day + '|' + k + '|' + L.m, mark = L.idx + '.' + L.j, dow = schoolDow(clockDate());
   const head = 'P' + (L.idx + 1) + ' · ' + L.subj + (L.place ? ' · ' + L.place : '') + ': ';
   let it = A.items.find(x => x.lmTag === tag);
   if (it){ if (it.marks.includes(mark)) return false; it.marks.push(mark); if (!it.text.includes('\n• ' + head)){ it.text += '\n• ' + head + lmLine(L.m, L.subj, it.type, kids); if (!it.subj.split(', ').includes(L.subj)) it.subj += ', ' + L.subj; if (it.status === 'signed'){ it.status = 'pending'; it.chk = false; } } try { saveSoon(); } catch (e) {} lmCheer(k, L, kids); return true; }
@@ -10287,7 +10328,7 @@ function lmReport(k, L, kids){
 /* end of day: file anything the live lessons did not (days that ran while the game was closed or skipped) */
 function lmDayEnd(){
   try { ensureTT(); } catch (e) {}
-  const rooms = ttRooms(), dow = clockDate().getDay(); if (dow < 1 || dow > 5 || calExamNow()) return;
+  const rooms = ttRooms(), dow = logDow(clockDate()); if (dow < 1 || dow > 5 || calExamNow()) return;
   for (const k of Object.keys(rooms)){
     const r = OWN.tt.rooms[k]; if (!r) continue; const done = new Set(OWN.asmt.items.filter(x => x.lmTag && x.lmTag.startsWith(dateKey() + '|' + k + '|')).map(x => x.lm));
     (r.days[dow - 1] || []).forEach((subj, idx) => lmPlan(k, subj, idx, dateKey()).forEach((m, j) => { if (!done.has(m) && lmReport(k, { m, j, idx, subj, place:(r.rooms[dow - 1] || [])[idx] || '' }, rooms[k])) done.add(m); }));
@@ -10571,7 +10612,8 @@ function calInfo(k){
   const holiday = L.find(e => e.t === 'holiday') || null, mid = !wk && term ? L.find(e => e.t === 'mid') || null : null, exam = L.find(e => e.t === 'exam' && !e.skip) || null, skipped = L.find(e => e.t === 'exam' && e.skip) || null, events = L.filter(e => e.t === 'event');
   const mo = d.getMonth(), vac = term ? null : (mo === 11 || mo === 0) ? 'Christmas Vacation' : (mo >= 1 && mo <= 3) ? 'Easter Break' : (mo >= 4 && mo <= 7) ? 'Long Summer Vacation' : 'School vacation';
   const off = !!(term && !wk && (holiday || mid));
-  return CAL_INFO[k] = { k, d, wk, term, holiday:term ? holiday : (holiday || null), mid, exam, skipped, events, vac, off, school:!wk && !!term && !off };
+  const sat = d.getDay() === 6 && !!term && !holiday && !calInfo(keyOf(addDays(d, -1))).off;
+  return CAL_INFO[k] = { k, d, wk:wk && !sat, sat, term, holiday:term ? holiday : (holiday || null), mid, exam, skipped, events, vac, off, school:(!wk && !!term && !off) || sat };
 }
 const calOffDay = d => { const i = calInfo(keyOf(d)); return i.off; };
 const calExamNow = () => { try { const i = calInfo(dateKey()); return i.school && i.exam ? i : null; } catch (e) { return null; } };
@@ -11935,7 +11977,7 @@ function snapshot(){
   const rep = (k, v) => (v instanceof Actor) ? { __look:v.look } : (v && v.isObject3D) || typeof v === 'function' ? undefined : v;
   return JSON.stringify({ v:1, at:Date.now(), seq:kidSeq, own:OWN, kids,
     kn:{ seen:KN.seen, next:KN.next }, pm:{ list:PM.list, reqs:PM.reqs, unread:PM.unread, nextId:PM.nextId },
-    hic:{ list:HIC.list, nextId:HIC.nextId, today:HIC.today, lastInsp:HIC.lastInsp }, sched:{ active:SCHED.active, draft:SCHED.draft, pending:SCHED.pending, pendingKey:SCHED.pendingKey }, dept:{ v:2, pre:DEPT.pre.slice(), lp:DEPT.lp.slice(), up:DEPT.up.slice() },
+    hic:{ list:HIC.list, nextId:HIC.nextId, today:HIC.today, lastInsp:HIC.lastInsp }, sched:{ active:(window.__satWk || SCHED.active), draft:SCHED.draft, pending:SCHED.pending, pendingKey:SCHED.pendingKey }, dept:{ v:2, pre:DEPT.pre.slice(), lp:DEPT.lp.slice(), up:DEPT.up.slice() },
     exams:EXAMS, needs:{ energy:NEEDS.energy, hunger:NEEDS.hunger, fun:NEEDS.fun }, school:{ closedKey:SCHOOL.closedKey, deliveredKey:SCHOOL.deliveredKey }, facDay:FAC_DAY }, rep);
 }
 let saving = false, saveAgain = false, manualWaiting = false;
@@ -12085,7 +12127,7 @@ const empVaultCost = () => empCost(600, OWN.emp.vaultLv) , empHoursCost = () => 
 
 /* today's loop: every lesson ends in a graded task; the share completed (and how well) powers the income multiplier */
 function empLoop(){
-  const day = dateKey(), dow = clockDate().getDay(), res = { school:false, rooms:[], planned:0, done:0, kinds:{ classwork:[0, 0], project:[0, 0], assignment:[0, 0] }, avg:0, twoCw:0 };
+  const day = dateKey(), dow = logDow(clockDate()), res = { school:false, rooms:[], planned:0, done:0, kinds:{ classwork:[0, 0], project:[0, 0], assignment:[0, 0] }, avg:0, twoCw:0 };
   if (!schoolDayNow() || dow < 1 || dow > 5) return res;
   const rooms = ttRooms(), P = OWN.pts;
   for (const k of roomsSorted()){
