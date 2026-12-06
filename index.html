@@ -1510,7 +1510,7 @@ class Avatar {
   }
   applyPose(force) {
     if (this.skip && !force) return;   // off-screen: no skinning, no buffer upload
-    const P = this.pose, key = [P.walk, P.amp, P.sit, P.knee, P.armFwd, P.armOut, P.upL, P.upR, P.sa, P.sb, P.sf].join(',');
+    const P = this.pose, key = [P.walk, P.amp, P.sit, P.knee, P.armFwd, P.armOut, P.upL, P.upR, P.sa, P.sb, P.sf, P.elbL, P.elbR, P.inL, P.inR].join(',');
     if (!force && key === this.poseKey) return; this.poseKey = key;
     const p = this.posAttr.array, n = this.nrmAttr.array, rp = this.restP, rn = this.restN;
     /* seated legs: P.sa / P.sb are the hip and knee flexion solved by the sit solver (feet on the floor); without them the classic 90-degree pose is used */
@@ -1532,18 +1532,20 @@ class Avatar {
       p[i * 3 + 1] = y; p[i * 3 + 2] = z; n[i * 3 + 1] = ny; n[i * 3 + 2] = nz;
     }
     /* arms: shoulder swing opposite the legs, plus an elbow that bends more as the arm comes forward or reaches */
-    const eBase = 0.1 + 0.55 * Math.max(0, P.armFwd);
+    if (this._fsK !== rp) { this._fsK = rp; let mA = 1e9; for (const i of this.armIdx) mA = Math.min(mA, rp[i * 3 + 1]); const fs0 = this._fs = new Float32Array(rp.length / 3), fL = Math.max(0.05, ye - mA); for (const i of this.armIdx) { const q = Math.min(1, Math.max(0, (ye - rp[i * 3 + 1]) / fL)); fs0[i] = q * q * (3 - 2 * q); } }   // forearm weight 0 (elbow) .. 1 (fingertips), for the hand-to-mouth inward swing
+    const fs = this._fs, eBase = 0.1 + 0.55 * Math.max(0, P.armFwd), eXL = P.elbL || 0, eXR = P.elbR || 0, inL = P.inL || 0, inR = P.inR || 0;   // elbL / elbR: extra elbow bend; inL / inR: forearm swings toward the midline (eating, drinking)
     for (const i of this.armIdx) {
       const w = this.aw[i], sd = this.sd[i], e = ew[i];
       const swA = -sw * 0.9 * sd, a = -P.armFwd - ((sd > 0 ? P.upL : P.upR) || 0) + swA;
       let y = rp[i * 3 + 1], z = rp[i * 3 + 2], ny = rn[i * 3 + 1], nz = rn[i * 3 + 2];
       if (e > 0.001) {
-        const eA = -Math.min(1.75, eBase + aN * (0.2 + 0.55 * Math.max(0, -swA / 0.45))) * e;
+        const eX = sd > 0 ? eXL : eXR, eA = -Math.min(1.75 + eX, eBase + eX + aN * (0.2 + 0.55 * Math.max(0, -swA / 0.45))) * e;
         rot(eA, ye, y, z, o); y = o[0]; z = o[1]; rot(eA, 0, ny, nz, o); ny = o[0]; nz = o[1];
       }
       const sa = a * w;
       if (sa) { rot(sa, ys, y, z, o); y = o[0]; z = o[1]; rot(sa, 0, ny, nz, o); ny = o[0]; nz = o[1]; }
       p[i * 3 + 1] = y; p[i * 3 + 2] = z; n[i * 3 + 1] = ny; n[i * 3 + 2] = nz;
+      p[i * 3] = rp[i * 3] - sd * (sd > 0 ? inL : inR) * fs[i];
     }
     this.posAttr.needsUpdate = true; this.nrmAttr.needsUpdate = true;
   }
@@ -3878,6 +3880,8 @@ class Actor {
     if (!moving && !this.anim) this.v = Math.max(0, this.v - spd * 8 * dt);
     if (this.state === 'busy' && gameNow > this.until) this.finish();
     if (this.state === 'idle' && gameNow >= this.nextThink && !this.path.length) think(this);
+    if (this.noteT !== undefined) noticeTick(this);
+    if (!this.adult && (this.ml || this.state === 'busy')) mealWatch(this, dt);   // eating: tray / lunchbox, spoon and cup props
     const S = this.sm.bind(this), rxOn = this.rx && gameNow < this.rx.until, tp = rxOn ? Object.assign({}, this.tp, this.rx.tp) : this.tp, vn = Math.min(1, this.v / spd);
     /* strain: refreshed about once a second, then eased so cues build up and fade rather than flip */
     if ((this.stT = (this.stT === undefined ? 0 : this.stT) - dt) <= 0){ this.stT = 1 + Math.random() * 0.6; const sn = strainOf(this); this.tiredK = sn.tired; this.stressK = sn.stress; }
@@ -3911,6 +3915,7 @@ class Actor {
     G.wph += sdt * G.frq;   // integrate the wave phase (rather than t * freq) so a change of tempo never jumps the arms
     const wv = Math.sin(G.wph + this.ph);
     P.upL = G.upL + wv * G.wl; P.upR = G.upR + wv * G.wr;
+    if (this.ml) mealArms(this, Math.min(dt, 0.2), P);   // scoop, lift to the mouth, bite, sip
     if (this.lmObj) lmAnimProp(this, wv, t);
     /* arms: underdamped spring, so hands overshoot a little and settle (follow-through) */
     { const tgt = G.armFwd + wv * G.aw;
@@ -3940,7 +3945,7 @@ class Actor {
     let y = this.gy;
     if (seatH !== null) y += seatH - this.av.yh * (this.av.root.scale.y || 1) * Math.cos(seatLean);   // hip pivot at seatH above the floor (the seat is remembered while standing up, so the hips settle down/up with P.sit instead of popping)
     y += this.lie * ((this.lieY !== undefined ? this.lieY : 0.27) - this.gy);
-    this.bend = G.bend + Math.sin(t * 2.6 + this.ph) * G.nod + (moving ? 0 : 0.11 * tk) + seatLean;   // listening / speaking nod, slouch when tired
+    this.bend = G.bend + Math.sin(t * 2.6 + this.ph) * G.nod + (moving ? 0 : 0.11 * tk) + seatLean + (this.ml ? mealHead(this, t) : 0) + (this.noteT > gameNow && gameNow >= this.noteAt && !moving ? Math.sin(t * 3.3 + this.ph) * 0.02 : 0);   // listening / speaking nod, slouch when tired
     if (G.hop > 0.0005) y += Math.abs(Math.sin(t * 6 + this.ph)) * G.hop * (1 - P.sit);   // speaking / cheering bounce (standing only)
     const aN = P.amp / 0.55;
     if (P.amp > 0.01) y -= this.av.yh * this.av.root.scale.y * 0.9 * (1 - Math.cos(0.7 * P.amp * Math.abs(Math.sin(P.walk))));   // hips drop in double support so the planted foot stays on the floor
@@ -3962,10 +3967,13 @@ class Actor {
         else { this.glT = (Math.random() < 0.5 ? -1 : 1) * (P.sit > 0.5 ? 0.2 : 0.4) * (tp.armFwd > 0.7 ? 0.6 : 1) * (1 - 0.5 * tk) * (0.5 + Math.random() * 0.5); this.glN = 0.9 + Math.random() * 1.1; }
       }
     } else this.glT = 0;
+    if (this.ml){ const mg = mealGaze(this); if (mg !== null) this.glT = mg; }   // chatting: look toward the tablemate
+    else if (this.noteT > gameNow && gameNow >= this.noteAt) this.glT = (this.noteLk || 1) * 0.3;   // pupils turn to each other to talk about the change
     S(this, 'gl', this.glT || 0, 0.16 - 0.06 * sk, sdt, 'gl');
     this.pitchS = this.pitchS === undefined ? this.pitch : this.sm(this, 'pitchS', this.pitch, 0.12, sdt);
     const hb = seatLean ? (this.av.yh * (this.av.root.scale.y || 1) * Math.sin(seatLean)) : 0;   // the lean pivots about the feet: slide back so the hips stay over the seat
     this.h.position.set(this.x - Math.sin(this.yaw) * hb, y, this.z - Math.cos(this.yaw) * hb); this.h.rotation.y = this.yaw;
+    if (this.ml) mealProps(this);
     /* things that belong to the room (classroom chair, desk props) stay put in the world while the pupil sinks onto the seat */
     if (this.lmObj && this.deskTopY !== undefined){ const k = this.av.root.scale.y || 1, kz = this.av.root.scale.z || 1; this.lmObj.scale.setScalar(k); this.lmObj.position.set(0, this.deskTopY - 0.5 * k - y, (this.deskFwd || 0.205 * kz) - 0.3 * k); }
     /* torso orientation: build the target rotation as a quaternion and slerp toward it (lying down, pitching on swings, lean and twist all blend on the shortest arc) */
@@ -4613,7 +4621,8 @@ function logTx(label, amt){ OWN.tx.push({ date:dateKey(), label, amt }); }
 
 /* ---------- actions ---------- */
 let toastT = 0;
-function toast(msg){ const t = document.getElementById('own-toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2800); }
+let TCAP = null;   // while an owner action runs, its confirmation toasts are collected so the pupils can notice the change
+function toast(msg){ if (TCAP) TCAP.push(String(msg)); const t = document.getElementById('own-toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2800); }
 function removeActor(A){
   A.abort(); world.remove(A.h); A.el.remove();
   const i = actors.indexOf(A); if (i >= 0) actors.splice(i, 1);
@@ -5080,7 +5089,7 @@ function buildKitchen(S, F){
     rbox(g, 0.85, 0.06, 2.3, '#F4E7C8', tx, Y + 0.44, 14.25, 0.02);   // pupil-height dining tables and benches (hips level with the bench, feet near the floor)
     for (const [lx, lz] of [[-0.35, -1.0], [0.35, -1.0], [-0.35, 1.0], [0.35, 1.0]]) cyl(g, 0.04, 0.04, 0.44, C.woodDk, tx + lx, Y, 14.25 + lz, 6);
     for (const bx of [-0.65, 0.65]){ rbox(g, 0.28, 0.07, 2.2, C.blue, tx + bx, Y + 0.17, 14.25, 0.02); for (const lz of [-0.9, 0.9]) cyl(g, 0.035, 0.035, 0.17, C.woodDk, tx + bx, Y, 14.25 + lz, 6); }
-    for (let k = 0; k < 4; k++){ cyl(g, 0.12, 0.1, 0.025, '#fff', tx - 0.22, Y + 0.5, 13.45 + k * 0.5, 14); cyl(g, 0.12, 0.1, 0.025, '#fff', tx + 0.22, Y + 0.5, 13.45 + k * 0.5, 14); cyl(g, 0.03, 0.03, 0.08, [C.red, C.yellow, C.green, C.blue][k], tx, Y + 0.5, 13.5 + k * 0.5, 8); }
+    /* (the old decorative plates and jugs are gone: each pupil now sets a real tray, bowl or lunchbox and cup on the table while eating) */
   }
   // low toddler-height tables and stools for the preschool lunch shift
   for (const tx of [25.7, 27.5]){
@@ -5818,7 +5827,7 @@ function thinkDine(A){
   }
   if (cur > 0 && !feedLate(n)) return still('Back in class after lunch', 1e9);
   if (A.dStep === 0){ A.dStep = 1; return visit(A, pickOne(spots.sink), { armFwd:0.9, armWave:0.3 }, 4, 'Washing hands with the teacher before lunch'); }
-  if (!lunchServed(room)) return still('Sitting at their desk, waiting for their class teacher to bring the lunch trays', 3);
+  if (!lunchServed(room, i)) return still('Sitting at their desk, waiting for their class teacher to place the lunch tray in front of them', 3);
   { const C = CAN(); if (!C.day.served.includes(n)) C.day.served.push(n); }
   return visit(A, cls, { sit:1, knee:1, armFwd:0.85, armWave:0.18 }, rnd(5, 8), 'Eating lunch at their desk, served by their class teacher');
 }
@@ -6752,7 +6761,7 @@ function closeOwnerUI(){ uiHide(modal); window.__ownerUIOpen = false; OWN.confir
 modal.addEventListener('click', e => {
   if (e.target === modal) return closeOwnerUI();
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
-  const f = ACT[b.dataset.act]; if (f){ f(b.dataset.v); renderOwner(); saveSoon(); }
+  const f = ACT[b.dataset.act]; if (f){ const cap = b.dataset.act !== 'tab'; if (cap) TCAP = []; try { f(b.dataset.v); } finally { const got = TCAP; TCAP = null; if (cap && got && got.length){ try { ownerUpdateNotice(b.dataset.act, got); } catch (e) { console.warn('notice', e); } } } renderOwner(); saveSoon(); }
 });
 hudEl.querySelector('#own-go-office').onclick = ownerOffice;
 hudEl.querySelector('#own-go-laptop').onclick = () => ownerDesk('ops');
@@ -7284,10 +7293,10 @@ const CAN = () => {
   return C;
 };
 function canteenInc(){ try { return 1 + ((OWN.canteen && OWN.canteen.bonus) || 0); } catch (e) { return 1; } }
-const LSV = { key:'', served:{} };
-function lunchServed(room){
-  const key = dateKey() + SCHOOL.periodId; if (LSV.key !== key){ LSV.key = key; LSV.served = {}; }
-  const lp = lunchPeriod(); return !!LSV.served[room] || (lp && clockMin() - lp.from >= 3);   // a cook's helper steps in if a class has no teacher
+const LSV = { key:'', served:{}, stop:{} };   // stop[room]: how many desk groups the class teacher has served so far
+function lunchServed(room, idx){
+  const key = dateKey() + SCHOOL.periodId; if (LSV.key !== key){ LSV.key = key; LSV.served = {}; LSV.stop = {}; }
+  const lp = lunchPeriod(); return !!LSV.served[room] || (idx !== undefined && (LSV.stop[room] || 0) > idx % 3) || (lp && clockMin() - lp.from >= 3);   // a cook's helper steps in if a class has no teacher
 }
 function carryTray(A, on, kind){
   try {
@@ -7312,9 +7321,15 @@ function thinkLunchTeacher(A){
   const pos = LT_POS[A.lIdx % LT_POS.length];
   if (A.lStep === 0){ A.lStep = 1; return visit(A, { x:24.05, z:15.3 - (A.lIdx % 3) * 0.4, yaw:Math.PI / 2, region:'KIT' }, { armFwd:0.7 }, rnd(5, 8), 'Collecting the lunch trays from the canteen counter'); }
   if (A.lStep === 1){
-    A.lStep = 2; carryTray(A, true);
-    const r = visit(A, { x:pos.x, z:pos.z, yaw:pos.yaw, region:'EAT' }, { armFwd:0.9 }, rnd(12, 18), 'Serving the lunch trays to each child at their desk (Reception and Year 1 eat in their classroom)');
-    afterArrive(A, () => { const k = dateKey() + SCHOOL.periodId; if (LSV.key !== k){ LSV.key = k; LSV.served = {}; } LSV.served[room] = true; LSV.served['*'] = true; carryTray(A, false); });
+    A.lStep = 2; A.lSrv = 0; carryTray(A, true);
+    const r = visit(A, { x:pos.x, z:pos.z, yaw:pos.yaw, region:'EAT' }, { armFwd:0.9 }, rnd(3, 5), 'Placing a lunch tray in front of each child at their desk, desk by desk (Reception and Year 1 eat in their classroom)');
+    afterArrive(A, () => { const k = dateKey() + SCHOOL.periodId; if (LSV.key !== k){ LSV.key = k; LSV.served = {}; LSV.stop = {}; } LSV.stop[room] = 1; });
+    return r;
+  }
+  if (A.lStep === 2 && A.lSrv < 2){   // walk on to the next group of desks, serving as she goes
+    const p = LT_POS[(A.lSrv + 1) % LT_POS.length]; A.lSrv++;
+    const r = visit(A, { x:p.x, z:p.z, yaw:p.yaw, region:'EAT' }, { armFwd:0.9 }, rnd(3, 5), 'Placing a lunch tray in front of each child at their desk, desk by desk');
+    afterArrive(A, () => { const k = dateKey() + SCHOOL.periodId; if (LSV.key !== k){ LSV.key = k; LSV.served = {}; LSV.stop = {}; } LSV.stop[room] = A.lSrv + 1; if (A.lSrv >= 2){ LSV.served[room] = true; LSV.served['*'] = true; carryTray(A, false); } });
     return r;
   }
   if (A.lStep === 2){
@@ -7339,8 +7354,8 @@ const classStand = (A, x, z) => { const g = A.look && A.look.gscale; return { x,
 function priDesk(A){
   try {
     const b = priBlock(A), room = clsKeyOf(A.name); if (!b) return null;
-    const idx = Math.max(0, OWN.kids.filter(n => !satOff(n) && clsKeyOf(n) === room).indexOf(A.name)), bd = b.d - 0.5, cs = 5, col = idx % cs, row = Math.floor(idx / cs) % 3;
-    return classSeat(A, b.g.position.x + (col - (cs - 1) / 2) * (2.1 / cs), b.g.position.z - bd / 2 + 1.0 + row * 0.45);
+    const idx = Math.max(0, OWN.kids.filter(n => !satOff(n) && clsKeyOf(n) === room).indexOf(A.name)), xz = examDeskXZ(b, idx);
+    return classSeat(A, xz[0], xz[1]);
   } catch (e) { return null; }
 }
 function canteenRoll(A, kind){
@@ -8310,8 +8325,7 @@ function thinkPri(A){
   if (A.region !== 'PRI'){ A.abort(); A.pwalk = false; A.region = 'PRI'; A.x = P.x + P.w / 2; A.z = P.z + P.d + 0.4; A.gy = 0.045; }
   const b = priBlock(A), room = clsKeyOf(A.name);
   if ((mode === 'circle' || mode === 'dropoff' || (mode === 'pickup' && A.detain)) && b){
-    const idx = Math.max(0, OWN.kids.filter(n => !satOff(n) && clsKeyOf(n) === room).indexOf(A.name)), bd = b.d - 0.5, cs = 5, col = idx % cs, row = Math.floor(idx / cs) % 3;
-    const x = b.g.position.x + (col - (cs - 1) / 2) * (2.1 / cs), z = b.g.position.z - bd / 2 + 1.0 + row * 0.45;
+    const idx = Math.max(0, OWN.kids.filter(n => !satOff(n) && clsKeyOf(n) === room).indexOf(A.name)), [x, z] = examDeskXZ(b, idx);
     if (mode === 'circle' && lmNow(room)){ visit(A, classSeat(A, x, z), { sit:1, knee:1, armFwd:0.2 }, 1e9, 'Settling into the lesson'); A.lrn = { room, x, z, b, spot:A.spot, ic:'' }; return; }
     const ls = mode === 'circle' ? roomLessonNow(room) : '', wc = mode === 'circle' && !!ls && ls !== 'Homeroom & Morning Prep' && !/Physical Education|Music & Drama/.test(ls);   // pupils write classwork in their exercise books in every written subject, British and Spanish
     return visit(A, classSeat(A, x, z), wc ? { sit:1, knee:1, armFwd:0.9, armWave:0.25 } : { sit:1, knee:1, armFwd:0.1 }, 1e9, mode === 'pickup' ? 'Detention (Level 2 infraction): working silently at their desk' : mode === 'dropoff' ? 'Morning registration at their desk' : wc ? (/^Exam Paper/.test(ls) ? 'Sitting an exam paper (' + ls.replace('Exam Paper: ', '') + ')' : /Written Classwork/.test(ls) ? 'Written Classwork: writing in their exercise book at their desk' : 'Writing classwork in ' + ls + (roomPlaceNow(room) ? ' (' + roomPlaceNow(room) + ' lesson)' : '') + ': exercise book at their desk') : 'In class: ' + ls);
@@ -8612,6 +8626,7 @@ function sitExam(ex){
     const first = p.hist.find(h => h.id.startsWith(term.id)); p.hist.push({ id:ex.id, s });
     return { n, s, b, e, tid:p.tid, gain:first ? s - first.s : 0 };
   });
+  try { examApplyCheats(scores, ex); } catch (e) { /* optional */ }   // anyone caught copying scores 0/100
   const avg = Math.round(scores.reduce((a, c) => a + c.s, 0) / scores.length), band = gradeBand(avg);
   const byT = teachers().map(t => { const c = scores.filter(x => x.tid === t.id); return c.length ? { short:t.short, avg:Math.round(c.reduce((a, x) => a + x.s, 0) / c.length), n:c.length } : null; }).filter(Boolean);
   const firstRes = EXAMS.results.find(r => r.termId === term.id && r.n === 1), trend = firstRes ? avg - firstRes.avg : 0;
@@ -10970,6 +10985,9 @@ function calBuild(y){
     const base = id => id.replace(/\d+$/, '');
     const mon = addDays(mondayOf(t.start), 7 * t.mid); for (let i = 0; i < 5; i++) add(addDays(mon, i), { t:'mid', n:CAL_MID[base(t.id)], icon:'🛌' });
     for (const ex of examsOf(t)) for (let i = 0; i < 5; i++) add(addDays(ex.start, i), { t:'exam', ex, n:ex.name + ' (' + t.name.replace(/ \(.*/, '') + ')', icon:'📝', skip:ex.skip });
+    /* Post-Exam International Excursion to Spain: unlocks when the Main Term Exam week closes and runs the next Mon-Wed */
+    { const mx = examsOf(t).find(e => e.kind === 'main'), a = addDays(mx.start, 7);
+      for (let i = 0; i < 3; i++){ const day = addDays(a, i); if (day > t.end) break; add(day, { t:'event', id:'spain', spain:true, trip:t.id, unlockKey:keyOf(mx.date), n:SPAIN.n, icon:'✈️', cost:0, per:0, hall:false, desc:SPAIN.desc, start:keyOf(a), day:i + 1, of:3 }); } }
   }
   /* blended Ghana-British-Spanish cultural events (a weekend date moves to the nearest school day) */
   for (const [mo, d1, d2, id, n, icon, cost, per, hall, desc] of CAL_EVENTS){
@@ -10998,6 +11016,7 @@ function calRestText(short){
 function calTxt(){ try { const i = calInfo(dateKey()); if (!i.school) return ''; const e = i.events[0]; return e ? ' · ' + e.icon + ' ' + e.n : i.exam ? ' · 📝 Exam week' : ''; } catch (err) { return ''; } }
 /* what happens in the simulation when an event day arrives (once per event) */
 function calHold(ev){
+  if (ev.spain) return spainDay(ev);
   const id = ev.id + '@' + ev.start; if (OWN.cal.done[id]) return; OWN.cal.done[id] = true;
   const kids = OWN.kids.length, cost = Math.round(ev.cost + ev.per * kids);
   let txt;
@@ -11085,6 +11104,157 @@ Object.assign(ACT, {
   calsel(v){ CALV.sel = v; const d = keyDate(v); CALV.y = d.getFullYear(); CALV.m = d.getMonth(); },
   calnav(v){ if (v === 'today'){ const n = clockDate(); CALV.y = n.getFullYear(); CALV.m = n.getMonth(); CALV.sel = keyOf(n); return; } CALV.m += +v; if (CALV.m < 0){ CALV.m = 11; CALV.y--; } if (CALV.m > 11){ CALV.m = 0; CALV.y++; } },
 });
+
+/* ======================================================================
+   POST-EXAM INTERNATIONAL EXCURSION TO SPAIN (Events system)
+   Locked while exams are being written. It unlocks when the Main Term Exam week closes (Friday after school).
+   The Owner opens registration: every eligible family is invoiced the fixed excursion fee (SPAIN.fee = 8,500 per pupil).
+   Only pupils whose parents have PAID board the bus on the first trip day (Monday); unpaid pupils stay on campus for post-exam activities.
+   ====================================================================== */
+const SPAIN = {
+  n:'Post-Exam International Excursion to Spain', es:'Excursión Internacional a España tras los Exámenes',
+  desc:'Upper pupils fly to Spain after their term exams: Madrid museums and the Prado, a Spanish-language workshop with local pupils, a day on the coast, and a farewell paella. A reward for finishing the exams and a real Spanish immersion.',
+  fee:8500, base:2500, per:4500, exp:[['Return flights Accra to Madrid', 2800], ['Hotel, meals and coach', 1200], ['Excursions and Spanish workshop', 500]], wings:['lp', 'up'], per_chap:10, minKids:4,
+};
+const SP_WING = { lp:'Lower Primary', up:'Upper Primary' };
+Object.assign(OWN, { spain:{ trips:{}, held:0 } });
+const spainSt = () => (OWN.spain = OWN.spain || { trips:{}, held:0 });
+const spainEligible = () => OWN.kids.filter(n => SPAIN.wings.includes(wingOf(n)));
+const spainChaps = going => Math.max(2, Math.ceil(going / SPAIN.per_chap));
+const spainCost = n => SPAIN.base + SPAIN.per * n;
+function spainNext(){
+  const now = clockDate(), k = keyOf(now), list = []; if (spainNext.c && spainNext.c.k === k) return spainNext.c.v;
+  [now.getFullYear(), now.getFullYear() + 1].forEach(y => termsOfYear(y).forEach(t => { const mx = examsOf(t).find(e => e.kind === 'main'), a = addDays(mx.start, 7); if (addDays(a, 2) <= t.end) list.push({ term:t, id:t.id, unlockKey:keyOf(mx.date), startKey:keyOf(a), endKey:keyOf(addDays(a, 2)), mx }); }));
+  list.sort((x, y) => x.startKey < y.startKey ? -1 : 1);
+  const v = list.find(o => o.endKey >= k) || null; spainNext.c = { k, v }; return v;
+}
+function spainPhase(tr){   /* 'locked' | 'open' | 'live' | 'done' */
+  if (!tr) return 'locked';
+  const k = dateKey(), r = spainSt().trips[tr.id];
+  if (r && (r.status === 'done' || r.status === 'missed' || r.status === 'cancelled')) return 'done';
+  if (k > tr.endKey) return 'done';
+  if (k >= tr.startKey) return 'live';
+  if (k > tr.unlockKey || (k === tr.unlockKey && clockMin() >= CLOSE_MIN)) return 'open';
+  return 'locked';
+}
+const spainPaid = r => r ? Object.keys(r.ledger).filter(n => r.ledger[n].status === 'paid') : [];
+const spainFam = n => { const f = (OWN.fam && OWN.fam[n]) || {}; return { parent:f.name || 'Parent', tier:f.tier || 'middle' }; };
+/* money in: a family's payment arrives on its own day between registration and departure */
+function spainCollect(){
+  const tr = spainNext(), S = spainSt(), r = tr && S.trips[tr.id]; if (!r || r.status !== 'registering') return;
+  const k = dateKey(); if (k >= tr.startKey) return;
+  for (const n of Object.keys(r.ledger)){
+    const L = r.ledger[n]; if (L.status !== 'unpaid' || !L.willing || k < L.payKey) continue;
+    if (!OWN.kids.includes(n)){ L.status = 'left'; continue; }
+    L.status = 'paid'; L.paidOn = k; OWN.cash += SPAIN.fee; r.collected += SPAIN.fee; logTx('Spain excursion fee: ' + n + ' (' + L.parent + ')', SPAIN.fee);
+    OWN.notes.push('✈️ ' + L.parent + ' paid the ' + money(SPAIN.fee) + ' Spain excursion fee for ' + n + '.');
+    try { const q = SC().q || []; if (!q.some(e => e.k === 'spainpaid')) scEvent('spainpaid', {}); } catch (e) { /* chat optional */ }
+  }
+}
+setInterval(() => { try { spainCollect(); } catch (e) { /* optional */ } }, 3000);
+Object.assign(ACT, {
+  spainbook(){
+    const tr = spainNext(), ph = spainPhase(tr), S = spainSt();
+    if (!tr || ph !== 'open') return toast(ph === 'locked' ? 'The Spain excursion unlocks when the exams finish.' : 'Registration for this trip is closed.');
+    if (S.trips[tr.id]) return toast('Registration is already open.');
+    const el = spainEligible(); if (el.length < SPAIN.minKids) return toast('You need at least ' + SPAIN.minKids + ' pupils in Lower or Upper Primary for the trip to go ahead.');
+    if (teachers().length < 3) return toast('The trip needs 2 chaperone teachers and one teacher must stay on campus. Hire more teachers first.');
+    const k = dateKey(), days = Math.max(1, daysBetween(k, tr.startKey) - 1), ledger = {}, TF = { wealthy:0.92, middle:0.6, sacrifice:0.3, poor:0.1 };
+    el.forEach(n => { const f = spainFam(n), p = clampN((TF[f.tier] || 0.5) * (0.7 + OWN.sat / 200), 0.03, 0.97), off = Math.floor(Math.random() * days); ledger[n] = { parent:f.parent, tier:f.tier, wing:wingOf(n), status:'unpaid', willing:Math.random() < p, payKey:keyOf(addDays(keyDate(k), off)), paidOn:null }; });
+    S.trips[tr.id] = { status:'registering', ledger, collected:0, opened:k, fee:SPAIN.fee };
+    OWN.notes.push('✈️ Spain excursion registration opened. ' + el.length + ' families were invoiced ' + money(SPAIN.fee) + ' each. Only pupils whose fee is paid before ' + labelOf(tr.startKey) + ' will board the bus.');
+    toast('Registration open: ' + el.length + ' families invoiced ' + money(SPAIN.fee) + ' each.');
+    spainCollect();
+    try { scEvent('spainopen', {}); } catch (e) { /* chat optional */ }
+  },
+  spaincancel(){
+    const tr = spainNext(), S = spainSt(), r = tr && S.trips[tr.id];
+    if (!r || r.status !== 'registering' || spainPhase(tr) !== 'open') return toast('This trip can no longer be cancelled.');
+    const paid = spainPaid(r); if (r.collected){ OWN.cash -= r.collected; logTx('Spain excursion cancelled: fees refunded (' + paid.length + ' pupils)', -r.collected); }
+    r.status = 'cancelled'; pmSat(paid.length ? -2 : 0); toast('Spain excursion cancelled' + (r.collected ? '. ' + money(r.collected) + ' refunded to parents (satisfaction -2).' : '.'));
+  },
+});
+/* each trip day (called once per day by the events clock) */
+function spainDay(ev){
+  const S = spainSt(), tr = spainNext(); if (!tr || tr.startKey !== ev.start) return;
+  const r = S.trips[tr.id], key = 'spain-' + ev.start + '-' + ev.day; if (OWN.cal.done[key]) return; OWN.cal.done[key] = true;
+  if (ev.day === 1){
+    if (!r){ S.trips[tr.id] = { status:'missed', ledger:{}, collected:0 }; OWN.notes.push('✈️ Registration for the Spain excursion was never opened, so the trip did not run (parent satisfaction -1).'); pmSat(-1); return; }
+    if (r.status !== 'registering') return;
+    spainCollect();
+    const go = spainPaid(r).filter(n => OWN.kids.includes(n)), stay = Object.keys(r.ledger).filter(n => !go.includes(n) && OWN.kids.includes(n)), ch = spainChaps(go.length), cost = spainCost(go.length);
+    const fail = go.length < SPAIN.minKids ? 'only ' + go.length + ' fees were paid (minimum ' + SPAIN.minKids + ')' : teachers().length < ch + 1 ? 'there were not enough teachers to chaperone' : OWN.cash < cost ? 'the school could not afford the ' + money(cost) + ' travel bill' : '';
+    if (fail){
+      if (r.collected){ OWN.cash -= r.collected; logTx('Spain excursion cancelled: fees refunded', -r.collected); }
+      r.status = 'cancelled'; pmSat(-3); OWN.notes.push('✈️ The Spain excursion was cancelled because ' + fail + '. All fees were refunded (parent satisfaction -3).'); toast('✈️ Spain excursion cancelled'); return;
+    }
+    OWN.cash -= cost; OWN.spend.supplies += cost;
+    logTx('Spain excursion: insurance, visas and chaperone costs', -SPAIN.base); SPAIN.exp.forEach(x => logTx('Spain excursion: ' + x[0].toLowerCase() + ' (' + go.length + ' pupils)', -x[1] * go.length));
+    go.forEach(n => { try { sendHome(n); } catch (e) { /* not on site */ } });
+    try { scEvent('spainlive', { day:1 }); scEvent('spaincomplain', {}); } catch (e) { /* chat optional */ }
+    r.status = 'booked'; r.startKey = tr.startKey; r.endKey = tr.endKey; r.going = go; r.stayed = stay; r.chap = ch; r.cost = cost;
+    OWN.notes.push('🚌 The school bus left for the airport with ' + go.length + ' pupils (fee ' + money(SPAIN.fee) + ' paid) and ' + ch + ' teachers.' + (stay.length ? ' ' + stay.length + ' pupils whose fee was not paid stayed on campus for post-exam activities: film morning, games, reading and clean-up.' : ''));
+  }
+  if (!r || r.status !== 'booked') return;
+  const names = r.going.filter(n => OWN.kids.includes(n)), TXT = [
+    '✈️ Day 1 · The Spain excursion group flew out from Accra: ' + names.length + ' paid pupils and ' + r.chap + ' teachers. Madrid: the Prado and Plaza Mayor.',
+    '🎒 Day 2 · The group joined a Spanish-language workshop with local pupils, then toured Toledo.',
+    '🥘 Day 3 · A coastal day and a farewell paella. The group flew home this evening.'][ev.day - 1];
+  OWN.notes.push(TXT); toast('✈️ ' + SPAIN.n + ' · day ' + ev.day + ' of 3');
+  try { if (ev.day === 2) scEvent('spainlive', { day:2 }); if (ev.day === 3){ scEvent('spainlive', { day:3 }); scEvent('spainback', {}); } } catch (e) { /* chat optional */ }
+  try { smPush('all', { from:'School Events Calendar', role:'Events', text:TXT }); } catch (e) { /* optional */ }
+  if (ev.day === 3){
+    r.status = 'done'; S.held++;
+    names.forEach(n => { try { const p = pupilOf(n), c = chrOf(n); p.lrn += 3; c.morale = clampN(c.morale + 25, 0, 100); c.cha = clampN(c.cha + 8, 0, 100); c.pop = clampN(c.pop + 8, 0, 100); p.spain = (p.spain || 0) + 1; p.glob = (p.glob || 0) + 10; } catch (e) { /* pupil left */ } });
+    OWN.rep = clampN(OWN.rep + 6, 10, 100); pmSat(4); OWN.intl = clampN((OWN.intl || 0) + 8, 0, 40); OWN.interest = clampN((OWN.interest || 1) + 0.08, 0.5, 1.6);
+    OWN.mor.e = Math.min(6, OWN.mor.e + 2.5); OWN.mor.b = Math.min(6, OWN.mor.b + 0.5);
+    r.boost = names.length; r.net = r.collected - r.cost;
+    OWN.notes.push('✈️ The Spain excursion is over and ' + names.length + ' pupils are back. Each returning pupil: Morale +25, Aura +8, Vibe +8, Global Exposure +10, plus Spanish immersion (+3 learning). School: Reputation +6, Global Exposure (international reputation) +8, parent satisfaction +4. Fees collected ' + money(r.collected) + ' minus trip expenses ' + money(r.cost) + ' = net profit ' + money(r.net) + '.');
+  }
+}
+const spainTrip = () => { try { const t = spainNext(); return t ? { t, r:spainSt().trips[t.id] } : null; } catch (e) { return null; } };
+function spainAway(n){   /* pupil is On Excursion: Spain right now (Mon-Wed of the trip) */
+  const x = spainTrip(); if (!x || !x.r || !x.r.going || (x.r.status !== 'booked' && x.r.status !== 'done')) return false;
+  const k = dateKey(); return k >= x.t.startKey && k <= x.t.endKey && x.r.going.includes(n);
+}
+const spainAwayList = () => { const x = spainTrip(); return x && x.r && x.r.going ? x.r.going.filter(spainAway) : []; };
+{ const _hs = homeSet; homeSet = function(){ const st = _hs(); try { spainAwayList().forEach(n => st.add(n)); } catch (e) { /* optional */ } return st; }; }   // pupils on the trip are not at school
+{ const _at = arrTxt; arrTxt = function(){ let t = _at.apply(this, arguments); try { const a = spainAwayList().length; if (a) t += ' · ✈️ ' + a + ' On Excursion: Spain'; } catch (e) { /* optional */ } return t; }; }
+/* the student payment ledger, shared by the Events card */
+function spainLedgerHtml(r){
+  const away = n => { try { return spainAway(n); } catch (e) { return false; } };
+  const ns = Object.keys(r.ledger); if (!ns.length) return '';
+  const rows = ns.map(n => { const L = r.ledger[n], on = r.status === 'booked' || r.status === 'done', go = L.status === 'paid';
+    const st = go ? `<b style="color:#1B7F4E">PAID ${money(SPAIN.fee)}</b>${L.paidOn ? ' · ' + labelOf(L.paidOn) : ''}` : L.status === 'left' ? 'Left school' : `<b style="color:#B4372D">UNPAID ${money(SPAIN.fee)}</b>`;
+    const fate = away(n) ? '<b>✈️ On Excursion: Spain</b>' : r.status === 'done' && go ? '✅ Back from Spain · Morale +25, Aura +8, Vibe +8, Global Exposure +10' : on || r.status === 'cancelled' ? (r.status === 'cancelled' ? 'Trip cancelled' : go ? '🚌 Boarded bus' : '🏫 Stayed on campus') : go ? '🎫 Registered to board' : '⏳ Not registered';
+    return `<tr><td>${n}<br><small>${SP_WING[L.wing] || ''}</small></td><td>${L.parent}</td><td>${st}</td><td>${fate}</td></tr>`; }).join('');
+  return `<details open><summary><b>Student payment ledger</b> · ${spainPaid(r).length} of ${ns.length} paid</summary><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="text-align:left"><th>Pupil</th><th>Parent</th><th>Fee</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
+}
+function spainCard(){
+  const tr = spainNext(); if (!tr) return '';
+  const ph = spainPhase(tr), r = spainSt().trips[tr.id], el = spainEligible(), dt = k => labelOf(k), paid = r ? spainPaid(r).length : 0, tot = r ? Object.keys(r.ledger).length : el.length;
+  const badge = { locked:'🔒 Locked', open:r && r.status === 'registering' ? '📝 Registration open' : '🔓 Unlocked', live:r && (r.status === 'booked' || r.status === 'done') ? '✈️ On now' : r && r.status === 'cancelled' ? '✖ Cancelled' : '⌛ Missed', done:r && r.status === 'cancelled' ? '✖ Cancelled' : '✔ Finished' }[ph];
+  const feeChip = `<span class="o-chip">Fee per pupil <b>${money(SPAIN.fee)}</b></span>`;
+  const away = spainAwayList().length, awayChip = away ? `<span class="o-chip">On Excursion: Spain <b>${away} pupils</b></span>` : '', boostChip = r && r.status === 'done' && r.boost ? `<span class="o-chip">Returned boost <b>Morale +25 · Aura +8 · Vibe +8 · Global Exposure +10</b></span>` : '';
+  const fin = r && r.status !== 'missed' ? `<span class="o-chip">Collected <b>${money(r.collected)}</b></span><span class="o-chip">Outstanding <b>${money(Math.max(0, (tot - paid) * SPAIN.fee))}</b></span><span class="o-chip">Paid <b>${paid}/${tot}</b></span>${r.cost ? `<span class="o-chip">Trip expenses <b>${money(r.cost)}</b></span><span class="o-chip">Net profit <b>${money(r.collected - r.cost)}</b></span>` : ''}` : '';
+  let act = '';
+  if (ph === 'locked') act = `<p class="o-note">🔒 <b>Locked while the exams are being written.</b> It unlocks when the ${tr.mx.name} closes on <b>${dt(tr.unlockKey)}</b> after school. The trip then runs <b>${dt(tr.startKey)} to ${dt(tr.endKey)}</b>. Fee: <b>${money(SPAIN.fee)}</b> per pupil.</p>`;
+  else if (ph === 'open' && r && r.status === 'registering') act = `<p class="o-note">Every eligible family has been invoiced <b>${money(SPAIN.fee)}</b>. Only pupils whose fee is paid will board the bus to the airport on <b>${dt(tr.startKey)}</b>; unpaid pupils stay on campus for post-exam activities. Back <b>${dt(tr.endKey)}</b>.</p><button type="button" class="o-sm" data-act="spaincancel">Cancel and refund all fees</button>`;
+  else if (ph === 'open') act = `<p class="o-note">Exams are over. Open registration to invoice <b>${el.length}</b> eligible Lower and Upper Primary families <b>${money(SPAIN.fee)}</b> each. The school pays ${money(SPAIN.base)} + ${money(SPAIN.per)} a travelling pupil on departure, and at least 2 teachers travel. Bus leaves <b>${dt(tr.startKey)}</b>, back <b>${dt(tr.endKey)}</b>.</p><button type="button" class="o-sm" data-act="spainbook"${el.length < SPAIN.minKids ? ' disabled' : ''}>Open registration · ${money(SPAIN.fee)} per pupil</button>${el.length < SPAIN.minKids ? `<p class="o-note">Needs at least ${SPAIN.minKids} pupils in Lower or Upper Primary.</p>` : ''}`;
+  else if (ph === 'live') act = r && r.status === 'booked' ? `<p class="o-note">${r.going.length} paid pupils are in Spain right now. ${r.stayed.length} unpaid pupils stayed on campus for post-exam activities. Cost to the school ${money(r.cost)}.</p>` : r && r.status === 'cancelled' ? `<p class="o-note">The trip was cancelled and all fees were refunded.</p>` : r && r.status === 'registering' ? `<p class="o-note">Departure morning: the bus leaves once the school opens.</p>` : `<p class="o-note">Registration was never opened, so the trip did not go ahead.</p>`;
+  else act = r && r.status === 'cancelled' ? `<p class="o-note">Cancelled. Fees refunded.</p>` : `<p class="o-note">Finished. Next one opens after the next Main Term Exam.</p>`;
+  return `<section class="o-sec"><h3>✈️ ${SPAIN.n} <small>${badge} · ${SPAIN.es}</small></h3><p class="o-note">${SPAIN.desc}</p><div class="o-chips">${feeChip}${awayChip}${boostChip}<span class="o-chip">Eligible pupils <b>${el.length}</b></span>${fin}<span class="o-chip">Trips held <b>${spainSt().held}</b></span></div>${act}${r ? spainLedgerHtml(r) : ''}</section>`;
+}
+/* finance tracker: the excursion's income and costs on the Finance Ledger tab */
+function spainFinSection(){
+  const S = spainSt(), ids = Object.keys(S.trips).filter(i => S.trips[i].ledger && Object.keys(S.trips[i].ledger).length); if (!ids.length) return '';
+  const rows = ids.map(id => { const r = S.trips[id], paid = spainPaid(r).length, tot = Object.keys(r.ledger).length, cost = r.cost || 0;
+    return `<div class="o-item"><div class="o-main"><b>✈️ Spain excursion · ${id.replace(/\d+$/, '')} ${id.replace(/\D+/, '')}</b><span>Fee ${money(SPAIN.fee)} × ${tot} invoiced · ${paid} paid · ${tot - paid} unpaid (${money((tot - paid) * SPAIN.fee)} outstanding)</span><span>Collected ${money(r.collected)} · Trip expenses ${money(cost)} · <b>Net profit ${money(r.collected - cost)}</b>${r.status === 'cancelled' ? ' (cancelled, refunded)' : ''}</span>${cost ? `<span>Expenses: insurance, visas and chaperones ${money(SPAIN.base)}; ` + SPAIN.exp.map(x => x[0].toLowerCase() + ' ' + money(x[1] * (r.going || []).length)).join('; ') + '</span>' : ''}</div></div>`; }).join('');
+  return `<section class="o-sec"><h3>Spain excursion fees <small>${money(SPAIN.fee)} per pupil</small></h3>${rows}</section>`;
+}
+{ const _vfs = viewFin; viewFin = function(){ let c = ''; try { c = spainFinSection(); } catch (e) { /* optional */ } return c + _vfs.apply(this, arguments); }; }
+{ const _vc = viewCal; viewCal = function(){ let h = _vc(), c = ''; try { c = spainCard(); } catch (e) { console.warn('spain card', e); } const i = h.indexOf('<section class="o-sec"><div class="cal-nav">'); return i < 0 ? c + h : h.slice(0, i) + c + h.slice(i); }; }
+
 
 /* ======================================================================
    STAFF & BOARD CHANNELS: internal threads, kept apart from Parent DMs and the Parents' Group Chat.
@@ -13155,6 +13325,436 @@ function limitCrowd(){
   /* eyes and lanyards are too small to see from far away, so they are only drawn close up */
   for (const A of crowdList){ if (!A.av || A.crowded) continue; const near = camera.position.distanceToSquared(_ap.set(A.x, 1, A.z)) < DETAIL_DIST * DETAIL_DIST; for (const g of A.av.eyes || []) g.visible = near; const L = A.av.root.getObjectByName('lanyard'); if (L) L.visible = near; }
 }
+/* ======================================================================
+   EATING & DRINKING LOOP
+   A pupil who is eating (canteen tables, desk lunches, packed lunches, boarders' supper) gets a real
+   tray + bowl (school meal) or lunchbox (packed lunch) on the table, a spoon or sandwich in one hand
+   and a cup or bottle for the other. The loop: scoop -> lift to the mouth -> bite -> lower the hand ->
+   chew with a small head bob -> now and then a sip -> pauses to chat quietly with a tablemate (head turns
+   toward them, little nods) until the meal ends. The hand poses were calibrated on the pupil rig so the
+   spoon / cup really arrives at the mouth.
+   ====================================================================== */
+const MEAL_DESC = /^(Eating|Weekend (breakfast|lunch)|Evening supper|Having supper)/;
+const MEAL_POSE = { spoon:{ th:1.7, E:2.5, inn:0.08 }, drink:{ th:1.6, E:2.2, inn:0.17 } };   // shoulder swing, elbow flexion and forearm-inward shear with the hand at the mouth
+const M_CUP = ['#E0562E', '#3A8FD6', '#3FB57A', '#F2B01E'], M_BOX = ['#E0762E', '#2E9E6B', '#4A90D9', '#B85CC8'], M_BTL = ['#4FB6E8', '#FF8A3D', '#7BCB5A'];
+const _mG = {}, _mM = {}, _mv = new THREE.Vector3(), _mv2 = new THREE.Vector3();
+const mHash = s => { let h = 7; s = String(s); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; };
+const mMat = (c, o) => { const k = c + (o || ''); return _mM[k] || (_mM[k] = new THREE.MeshStandardMaterial({ color:c, roughness:0.55, ...(o ? { transparent:true, opacity:o } : {}) })); };
+const mAdd = (g, geo, key, col, x, y, z, sc, o) => { const m = new THREE.Mesh(_mG[key] || (_mG[key] = geo()), mMat(col, o)); m.position.set(x, y, z); if (sc) m.scale.set(sc[0], sc[1], sc[2]); g.add(m); return m; };
+const mCyl = (g, rt, rb, h, col, x, y, z, o) => mAdd(g, () => new THREE.CylinderGeometry(rt, rb, h, 12), 'c' + rt + ',' + rb + ',' + h, col, x, y, z, null, o);
+const mBox = (g, w, h, d, col, x, y, z, o) => mAdd(g, () => new THREE.BoxGeometry(w, h, d), 'b' + w + ',' + h + ',' + d, col, x, y, z, null, o);
+const mBall = (g, rx, ry, rz, col, x, y, z) => mAdd(g, () => new THREE.SphereGeometry(1, 10, 7), 'ball', col, x, y, z, [rx, ry, rz]);
+function mealFood(){ try { const c = menuFor().cuisine; return c === 'ES' ? ['#E6B422', '#D9402B'] : c === 'GH' ? ['#D2531F', '#F2C14E'] : ['#E9D9A8', '#68AE3E']; } catch (e) { return ['#E9D9A8', '#68AE3E']; } }
+/* props (rig units; the hand-held ones live on the avatar root so they scale with the child) */
+function mealDrink(packed, col, s){
+  const g = new THREE.Group();
+  if (packed){ mCyl(g, 0.017 * s, 0.017 * s, 0.085 * s, col, 0, 0.0425 * s, 0, 0.85); mCyl(g, 0.011 * s, 0.011 * s, 0.018 * s, '#2B3A55', 0, 0.094 * s, 0); }
+  else { mCyl(g, 0.026 * s, 0.021 * s, 0.058 * s, col, 0, 0.029 * s, 0); mCyl(g, 0.0225 * s, 0.0225 * s, 0.004 * s, '#BDE6F7', 0, 0.056 * s, 0); }
+  return g;
+}
+function mealSpoon(food){
+  const g = new THREE.Group(); g.rotation.order = 'YXZ';
+  mBox(g, 0.011, 0.004, 0.085, '#C9CFD8', 0, 0, 0.04); mBall(g, 0.017, 0.007, 0.024, '#D5DAE2', 0, 0.002, 0.1);
+  g.userData.load = mBall(g, 0.013, 0.008, 0.017, food, 0, 0.009, 0.1); g.userData.load.visible = false;
+  return g;
+}
+function mealSandwich(){
+  const g = new THREE.Group(); g.rotation.order = 'YXZ';
+  mBox(g, 0.075, 0.013, 0.055, '#E7C68A', 0, 0.011, 0); mBox(g, 0.072, 0.009, 0.052, '#6BAF3F', 0, 0, 0); mBox(g, 0.075, 0.013, 0.055, '#E7C68A', 0, -0.011, 0);
+  return g;
+}
+function mealBuildTable(ml){
+  const ps = ml.ps, g = new THREE.Group(); g.name = 'mealtable'; ml.det = [];
+  const det = m => { m.userData.detail = true; ml.det.push(m); return m; }, bx = ml.bx, bz = ml.bz;
+  if (ml.packed){
+    const col = M_BOX[ml.seed % 4];
+    mBox(g, 0.2 * ps, 0.045 * ps, 0.13 * ps, col, bx, 0.0225 * ps, bz);
+    det(mBox(g, 0.18 * ps, 0.008 * ps, 0.11 * ps, '#F8F3E6', bx, 0.047 * ps, bz));
+    const lid = det(mBox(g, 0.2 * ps, 0.008 * ps, 0.13 * ps, col, bx, 0.075 * ps, bz - 0.1 * ps)); lid.rotation.x = -1.25;
+    ml.mound = mBall(g, 0.045 * ps, 0.017 * ps, 0.035 * ps, ml.fc[0], bx - 0.03 * ps, 0.058 * ps, bz);
+    det(mBall(g, 0.022 * ps, 0.022 * ps, 0.022 * ps, ml.fc[1], bx + 0.055 * ps, 0.058 * ps, bz));
+  } else {
+    mBox(g, 0.19 * ps, 0.012 * ps, 0.15 * ps, '#8C9BB5', bx, 0.006 * ps, bz);
+    mCyl(g, 0.062 * ps, 0.042 * ps, 0.04 * ps, '#F7F4EC', bx, 0.032 * ps, bz);
+    ml.mound = mBall(g, 0.055 * ps, 0.028 * ps, 0.055 * ps, ml.fc[0], bx, 0.05 * ps, bz);
+    [[-0.025, 0.02], [0.02, -0.015], [0.03, 0.025]].forEach(([dx, dz]) => det(mBall(g, 0.011 * ps, 0.011 * ps, 0.011 * ps, ml.fc[1], bx + dx * ps, 0.074 * ps, bz + dz * ps)));
+  }
+  ml.mound.userData.s = ml.mound.scale.clone();
+  ml.cupT = mealDrink(ml.packed, ml.packed ? M_BTL[ml.seed % 3] : M_CUP[ml.seed % 4], ps); ml.cupT.position.set(ml.cx, 0, ml.cz); g.add(ml.cupT);
+  return g;
+}
+/* the hand vertices (fingertips) of the pupil rig, found once per avatar */
+function mealHandIdx(av){
+  if (av._mh) return av._mh;
+  const rp = av.restP, sd = av.sd, out = { R:[], L:[] };
+  for (const side of [-1, 1]){
+    const ok = i => Math.sign(sd[i]) === side && av.aw[i] > 0.95 && av.ew[i] > 0.95; let lo = 1e9;
+    for (const i of av.armIdx) if (ok(i)) lo = Math.min(lo, rp[i * 3 + 1]);
+    for (const i of av.armIdx) if (ok(i) && rp[i * 3 + 1] < lo + 0.015) (side < 0 ? out.R : out.L).push(i);
+  }
+  return (av._mh = out);
+}
+function mealHand(av, side, out){
+  const idx = side < 0 ? av._mh.R : av._mh.L, p = av.posAttr.array; let x = 0, y = 0, z = 0;
+  for (const i of idx){ x += p[i * 3]; y += p[i * 3 + 1]; z += p[i * 3 + 2]; }
+  const n = idx.length || 1; return out.set(x / n, y / n, z / n);
+}
+function mealCreate(A){
+  const seed = mHash(A.name), ml = A.ml = { on:false, real:false, t0:0, grace:0, packed:/packed/i.test(A.desc || ''), seed, left:seed % 9 === 0, sp:0.85 + (seed % 7) / 7 * 0.4,
+    ax:A.x, az:A.z, food:1, bites:0, nextSip:3 + seed % 3, sw:1, q:[], seg:null, vs:0, vc:0, tl:0, cw:0, ch:0, look:1, held:false, loaded:false, foodCols:mealFood() };
+  ml.sd = ml.left ? 1 : -1; ml.fc = ml.foodCols;
+  return ml;
+}
+function mealAnchor(A, ml, real){
+  const av = A.av, root = av.root, sx = root.scale.x, sy = root.scale.y, sz = root.scale.z;
+  let hR, hL, ty;
+  if (real){ root.updateMatrix(); mealHandIdx(av); hR = mealHand(av, -1, new THREE.Vector3()).applyMatrix4(root.matrix); hL = mealHand(av, 1, new THREE.Vector3()).applyMatrix4(root.matrix); ty = A.h.position.y + (hR.y + hL.y) / 2 - 0.006; }
+  else { hR = new THREE.Vector3(-0.2 * sx, 0, 0.27 * sz); hL = new THREE.Vector3(0.2 * sx, 0, 0.27 * sz); ty = (A.spot && A.spot.deskY !== undefined ? A.spot.deskY : A.h.position.y + 0.5) - 0.027; }
+  const sp = ml.left ? hL : hR, ot = ml.left ? hR : hL;
+  ml.ps = Math.min(1.3, Math.max(0.95, sy)); ml.ty = ty; ml.real = !!real;
+  ml.bx = sp.x - ml.sd * 0.12 * sx; ml.bz = sp.z + 0.14 * sz; ml.cx = ot.x + ml.sd * 0.05 * sx; ml.cz = ot.z + 0.03 * sz;
+  if (ml.tg){ A.h.remove(ml.tg); }
+  ml.tg = mealBuildTable(ml); A.h.add(ml.tg);
+  mealFoodLook(ml);
+  if (real && !ml.hu){
+    ml.hu = ml.packed ? mealSandwich() : mealSpoon(ml.fc[0]); ml.hd = mealDrink(ml.packed, ml.packed ? M_BTL[ml.seed % 3] : M_CUP[ml.seed % 4], 1);
+    ml.hu.visible = ml.hd.visible = false; root.add(ml.hu); root.add(ml.hd); ml.hroot = root;
+  }
+  ml.on = !!real;
+}
+function mealFoodLook(ml){ const m = ml.mound, b = m.userData.s, f = 0.2 + 0.8 * ml.food; m.scale.set(b.x * (0.65 + 0.35 * ml.food), b.y * f, b.z * (0.65 + 0.35 * ml.food)); }
+function mealEnd(A){
+  const ml = A.ml; if (!ml) return;
+  if (ml.tg) A.h.remove(ml.tg);
+  for (const o of [ml.hu, ml.hd]) if (o && o.parent) o.parent.remove(o);
+  const P = A.av && A.av.pose; if (P){ P.elbL = P.elbR = P.inL = P.inR = 0; }
+  if (ml.ic) setIcon(A, '');
+  A.ml = null;
+}
+function mealWatch(A, dt){
+  const want = A.state === 'busy' && !A.adult && !A.anim && A.tp && A.tp.sit && MEAL_DESC.test(A.desc || '') && !A.path.length;
+  let ml = A.ml;
+  if (!ml){ if (want) ml = mealCreate(A); else return; }
+  if (want){ ml.grace = 0; ml.packed = /packed/i.test(A.desc || '');
+    if (A.tp.armWave || A.tp.waveL || A.tp.waveR) A.tp = { ...A.tp, armWave:0, waveL:0, waveR:0 };   // no more fake wiggling: the real loop moves the arms
+  } else { ml.grace += dt; if (ml.grace > 1.6 || Math.hypot(A.x - ml.ax, A.z - ml.az) > 0.3) { mealEnd(A); return; } }
+  if (A.av.pose.sit > 0.97 && !A.path.length) ml.t0 += dt; else if (!want) ml.t0 = 0;
+  const av = A.av, real = !av.stub && !av.skip && !!av.posAttr;
+  if (!ml.tg && ml.t0 > 0.3 && !real) mealAnchor(A, ml, false);   // far away: nominal table props only
+  if (ml.t0 > 1.0 && real && !ml.real) mealAnchor(A, ml, true);   // close: measure the real hands, then the loop starts
+}
+function mealLook(A){
+  let best = null, bd = 2.2;
+  for (const B of actors){ if (B === A || !B.ml || !B.ml.tg) continue; const d = Math.hypot(B.x - A.x, B.z - A.z); if (d < bd){ bd = d; best = B; } }
+  if (best){ const dx = best.x - A.x, dz = best.z - A.z; return dx * Math.cos(A.yaw) - dz * Math.sin(A.yaw) >= 0 ? 1 : -1; }
+  return Math.random() < 0.5 ? 1 : -1;
+}
+function mealSip(S){ S(0.5, { vc:-1 }); S(0.7, { vc:1, ev:'grab' }); S(0.9, { vc:1, tl:1 }); S(0.35, { tl:0 }); S(0.7, { vc:-1, ev:'place' }); S(0.45, { vc:0, ev:'release' }); }
+function mealQueue(A, ml){
+  const q = ml.q, k = 1 / ml.sp, S = (d, o) => q.push({ d:d * k, ...o });
+  const rest = (a, b, chat) => S(rnd(a, b), { vs:0, vc:0, tl:0, chew:1, chat:chat ? 1 : 0, ev:chat ? 'look' : undefined });
+  if (ml.food <= 0.04){ if (Math.random() < 0.5) mealSip(S); else S(rnd(3, 6), { vs:0, vc:0, chat:1, ev:'look' }); rest(1.2, 2.4); return; }
+  if (ml.bites >= ml.nextSip){ mealSip(S); ml.bites = 0; ml.nextSip = 3 + Math.floor(Math.random() * 3); rest(1, 2.2, Math.random() < 0.4); return; }
+  if (Math.random() < 0.25) S(rnd(2.5, 5.5), { vs:0, vc:0, chat:1, ev:'look' });
+  if (ml.packed){ S(0.7, { vs:1 }); S(0.4, { vs:1, ev:'bite' }); S(0.7, { vs:0, chew:1 }); }
+  else { S(0.45, { vs:-1 }); S(0.3, { vs:-1, ev:'load' }); S(0.75, { vs:1 }); S(0.35, { vs:1, ev:'bite' }); S(0.7, { vs:0, chew:1 }); }
+  rest(1.3, 2.8, Math.random() < 0.35);
+}
+function mealEvent(A, ml, ev){
+  if (ev === 'load') ml.loaded = true;
+  else if (ev === 'bite'){ ml.loaded = false; ml.bites++; ml.food = Math.max(0, ml.food - 0.075); if (ml.packed){ ml.sw -= 0.13; if (ml.sw < 0.4) ml.sw = 1; } mealFoodLook(ml); }
+  else if (ev === 'grab') ml.held = true;
+  else if (ev === 'release'){
+    if (ml.hd && ml.hd.visible && ml.hroot === A.av.root){ ml.hroot.updateMatrix(); _mv2.copy(ml.hd.position).applyMatrix4(ml.hroot.matrix); ml.cupT.position.set(_mv2.x, 0, _mv2.z); }
+    ml.held = false;
+  } else if (ev === 'look') ml.look = mealLook(A);
+}
+function mealTick(A, ml, dt){
+  let s = ml.seg;
+  if (!s){
+    if (!ml.q.length) mealQueue(A, ml);
+    s = ml.seg = ml.q.shift(); s.t = 0; s.a = ml.vs; s.b = ml.vc; s.c = ml.tl; if (s.ev) mealEvent(A, ml, s.ev);
+    ml.chewT = s.chew ? 1 : 0; ml.chatT = s.chat ? 1 : 0;
+  }
+  s.t += dt; const u = Math.min(1, s.t / s.d), e = u * u * (3 - 2 * u);
+  ml.vs = s.vs === undefined ? s.a : s.a + (s.vs - s.a) * e; ml.vc = s.vc === undefined ? s.b : s.b + (s.vc - s.b) * e; ml.tl = s.tl === undefined ? s.c : s.c + (s.tl - s.c) * e;
+  if (s.t >= s.d) ml.seg = null;
+  const k = Math.min(1, dt * 3); ml.cw += ((ml.chewT || 0) - ml.cw) * k; ml.ch += ((ml.chatT || 0) - ml.ch) * k;
+  if (ml.ch > 0.5 && !ml.ic && !A.cueIc){ ml.ic = true; setIcon(A, '💬'); } else if (ml.ch < 0.2 && ml.ic){ ml.ic = false; if (A.cueIc === '💬') setIcon(A, ''); }
+}
+function mealArm(P, sd, v, pose, a0){
+  const e0 = 0.1 + 0.55 * Math.max(0, a0); let th = a0, E = e0, inn = 0;
+  if (v >= 0){ th = a0 + (pose.th - a0) * v; E = e0 + (pose.E - e0) * v; inn = pose.inn * v; }
+  else { const k = -v; th = a0 + 0.2 * k; E = e0 - 0.08 * k; inn = 0.07 * k; }
+  if (sd > 0){ P.upL = th - a0; P.elbL = E - e0; P.inL = inn; } else { P.upR = th - a0; P.elbR = E - e0; P.inR = inn; }
+}
+function mealArms(A, dt, P){
+  const ml = A.ml; if (!ml || !ml.on || A.av.stub) return;
+  mealTick(A, ml, dt);
+  const a0 = P.armFwd;
+  mealArm(P, ml.sd, ml.vs, MEAL_POSE.spoon, a0); mealArm(P, -ml.sd, ml.vc, MEAL_POSE.drink, a0);
+}
+function mealHead(A, t){
+  const ml = A.ml; if (!ml || !ml.on) return 0;
+  return Math.sin(t * 8.5 + A.ph) * 0.011 * ml.cw + (Math.sin(t * 3.3 + A.ph * 1.7) * 0.02 + Math.sin(t * 5.1 + A.ph) * 0.008) * ml.ch - 0.07 * ml.tl;
+}
+const mealGaze = A => { const ml = A.ml; return ml && ml.on && ml.ch > 0.2 ? ml.look * 0.32 : null; };
+/* every frame: the props sit on the table (the pupil's hips move while sitting down) and the spoon / cup follow the hand */
+function mealProps(A){
+  const ml = A.ml; if (!ml || !ml.tg) return;
+  const av = A.av, real = ml.on && !av.stub && !av.skip && av.posAttr;
+  ml.tg.position.y = ml.ty - A.h.position.y; ml.tg.visible = !A.crowded;
+  const near = camera.position.distanceToSquared(_mv.set(A.x, 1, A.z)) < 380;
+  for (const m of ml.det) m.visible = near;
+  ml.cupT.visible = !(ml.held && real);
+  if (!ml.hu) return;
+  ml.hu.visible = ml.hd.visible = !!real; if (!real) return;
+  if (ml.hroot !== av.root){ ml.hroot = av.root; av.root.add(ml.hu); av.root.add(ml.hd); }
+  const sd = ml.sd, hU = mealHand(av, sd, _mv), v = ml.vs, vp = Math.max(0, v);
+  ml.hu.position.copy(hU);
+  if (ml.packed){
+    ml.hu.position.x += -sd * (0.03 + 0.04 * vp); ml.hu.position.y += 0.012; ml.hu.position.z += 0.03;
+    ml.hu.rotation.set(-0.5 * vp, -sd * (0.4 + 0.8 * vp), 0); ml.hu.scale.set(ml.sw, 1, 1);
+  } else {
+    ml.hu.rotation.set(v >= 0 ? 0.2 - 0.4 * v : 0.2 + 0.08 * -v, -sd * (0.55 + 0.55 * vp), 0);
+    ml.hu.userData.load.visible = ml.loaded;
+  }
+  const hD = mealHand(av, -sd, _mv), tl = ml.tl;
+  ml.hd.position.set(hD.x + sd * 0.022, hD.y - 0.006, hD.z + 0.02);
+  ml.hd.rotation.set(0.9 * tl, 0, -sd * 0.4 * tl);
+}
+
+/* ======================================================================
+   PUPILS NOTICE EVERY UPDATE
+   Whenever the owner changes something (fees, menu, rules, builds, upgrades, hires...), the pupils
+   look up, turn to each other and chat about it (👀 then 💬 beside their names, a head turn and little
+   nods), and the change becomes a topic in their group chats.
+   ====================================================================== */
+const NOTE_BAD = /(not enough|cannot|can't|can’t|couldn't|no money|closed until|is full|hire a|first\b)/i;
+function ownerUpdateNotice(act, msgs){
+  const msg = String(msgs[0] || '').replace(/\s+/g, ' ').trim(); if (!msg || NOTE_BAD.test(msg)) return;
+  const mood = /(switched off|closed|removed|cancel|sacked|fired|reduced|caught|scramble|running around|cut\b)/i.test(msg) ? -1 : /(built|upgrad|open|hire|enrol|welcome|top-?up|enforced|improv|new\b|raised)/i.test(msg) ? 1 : 0;
+  let topic = msg.replace(/[.!]+$/, ''); if (topic.length > 90) topic = topic.slice(0, 87).replace(/\s+\S*$/, '') + '…';
+  topic = topic.charAt(0).toLowerCase() + topic.slice(1);
+  for (const A of actors){
+    if (A.adult || A.absent || A.leaving || A.isOwner) continue;
+    A.noteAt = gameNow + rnd(0.3, 3); A.noteT = A.noteAt + rnd(7, 12); A.noteLk = mealLook(A);
+  }
+  try { scEvent('update', { topic, mood, act }); } catch (e) { /* chat optional */ }
+}
+function noticeTick(A){
+  if (gameNow > A.noteT){ if (A.noteIc){ A.noteIc = false; if (A.cueIc === '💬' || A.cueIc === '👀') setIcon(A, ''); } A.noteT = undefined; return; }
+  if (gameNow < A.noteAt) return;
+  if (!A.cueIc || A.noteIc){ A.noteIc = true; setIcon(A, gameNow - A.noteAt < 2 ? '👀' : '💬'); }
+}
+
+/* ======================================================================
+   EXAM SUPPLIES, EXAM-HALL SEATING, INVIGILATOR ROSTER AND ANTI-CHEATING
+   - Stationery stock (question papers, answer booklets, pens): checked every evening before an exam
+     week; with Auto-restock on, any shortfall is bought for tomorrow so teachers never scramble. If it
+     runs short on an exam day the teachers photocopy and borrow at double cost, get stressed, and
+     parents notice.
+   - Spaced desks: during exam days classroom desks are spread out.
+   - Invigilator roster: each exam class is watched by a teacher (never its own class teacher when
+     another is free). An unwatched class is a risk.
+   - Strict rules: a pupil caught copying gets an automatic 0/100 for the exam, a major discipline
+     entry (demerits, log, parent message) and the whole school talks about it.
+   ====================================================================== */
+const EXH = () => OWN.exh || (OWN.exh = { stock:{ papers:0, sheets:0, pens:0 }, auto:true, spread:true, strict:true, rot:0, venue:'class', cheat:{}, log:[], tot:{ caught:0, slipped:0, scramble:0 } });
+const EX_ITEMS = { papers:{ n:'Printed question papers', ic:'📄', qty:100, price:60 }, sheets:{ n:'Answer booklets & sheets', ic:'📝', qty:100, price:45 }, pens:{ n:'Pens & pencils', ic:'✏️', qty:50, price:35 } };
+const exSitters = () => OWN.kids.filter(n => { try { return dinesInCanteen(n); } catch (e) { return false; } });   // Year 2 and upwards sit the papers
+const exNeed = () => { const k = exSitters().length; return { papers:k * 2, sheets:k * 2, pens:Math.ceil(k * 1.1) }; };   // two papers a day each, plus 10% spare pens
+const exRoomLabel = r => { if (/^HALL\|/.test(String(r))) return 'Assembly Hall · Block ' + (+String(r).split('|')[1] + 1); try { const o = +String(r).split('|')[0]; return gradeName(o) + (String(r).includes('|') ? ' · ' + String(r).split('|').slice(1).join(' ') : ''); } catch (e) { return String(r); } };
+const HALL_CAP = 120, HALL_BLOCK = 15;   // the hall seats 120 spaced desks, oldest Years first, watched in blocks of 15 pupils
+const exHallOn = () => { try { return EXH().venue === 'hall' && facOpen('hall'); } catch (e) { return false; } };
+/* where each pupil sits the paper: their own classroom, or a numbered block in the Assembly Hall (overflow past 60 stays in class) */
+function exKeyMap(){
+  const m = {}, s = exSitters();
+  if (exHallOn()) s.slice().sort((a, b) => String(clsKeyOf(b)).localeCompare(String(clsKeyOf(a)))).forEach((n, i) => { m[n] = i < HALL_CAP ? 'HALL|' + Math.floor(i / HALL_BLOCK) : clsKeyOf(n); });
+  else s.forEach(n => { m[n] = clsKeyOf(n); });
+  return m;
+}
+function exRoster(){
+  const E = EXH(), T = teachers().filter(t => !t.sick), rooms = [...new Set(Object.values(exKeyMap()))].sort(), out = {};
+  rooms.forEach((r, i) => {
+    if (!T.length){ out[r] = null; return; }
+    let t = T[(i + E.rot) % T.length], own = null; if (!/^HALL\|/.test(r)){ try { own = ttTeacherOf(r); } catch (e) { /* optional */ } }
+    if (T.length > 1 && own && t === own) t = T[(i + E.rot + 1) % T.length];
+    out[r] = t;
+  });
+  return out;
+}
+const exLoad = ros => { const c = {}; Object.values(ros).forEach(t => { if (t) c[t.id] = (c[t.id] || 0) + 1; }); return c; };   // rooms each invigilator is covering
+const exSpread = () => { try { return EXH().spread && mode === 'circle' && !!calExamNow() ? 1.35 : 1; } catch (e) { return 1; } };
+/* desk position in a classroom block: spaced further apart on exam days */
+function examDeskXZ(b, idx){
+  const K = exSpread(), bd = b.d - 0.5, cs = 5, col = idx % cs, row = Math.floor(idx / cs) % 3;
+  let x = b.g.position.x + (col - (cs - 1) / 2) * (2.1 / cs) * K, z = b.g.position.z - bd / 2 + 1.0 + row * 0.45 * K;
+  if (K > 1){ const hw = (b.w || 3) / 2 - 0.25; x = Math.min(b.g.position.x + hw, Math.max(b.g.position.x - hw, x)); z = Math.min(b.g.position.z + bd / 2 - 0.2, z); }
+  return [x, z];
+}
+function examBuy(k, packs){
+  const it = EX_ITEMS[k], c = it.price * packs; if (OWN.cash < c) return false;
+  OWN.cash -= c; OWN.spend.supplies += c; logTx('Exam stationery: ' + packs + ' × ' + it.qty + ' ' + it.n.toLowerCase(), -c); EXH().stock[k] += it.qty * packs; return true;
+}
+function examCheatDay(ex, info){
+  const E = EXH(), list = E.cheat[ex.id] || (E.cheat[ex.id] = []), ros = exRoster(), km = exKeyMap(), ld = exLoad(ros), dw = clockDate().getDay();
+  for (const n of exSitters()){
+    if (list.includes(n)) continue;
+    const c = chrOf(n), rk = km[n] || clsKeyOf(n), inv = ros[rk], hall = /^HALL\|/.test(rk), stretched = inv && ld[inv.id] > 1;
+    let p = 0.015 + (100 - c.disc) / 100 * 0.04 + ((c.traits || []).includes('Rebel') ? 0.03 : 0);
+    if (E.spread) p *= hall ? 0.3 : 0.4; if (!inv) p *= 3; else if (stretched) p *= 1.4; if (!E.strict) p *= 1.5;
+    if (Math.random() >= p) continue;
+    if (!(E.strict && Math.random() < (inv ? (stretched ? 0.6 : 0.8) : 0.12))){ E.tot.slipped++; continue; }
+    list.push(n); E.tot.caught++;
+    c.dem = Math.min(3, c.dem + 2); c.disc = clampN(c.disc - 10, 0, 100); c.morale = clampN(c.morale - 10, 0, 100);
+    const first = String(n).split(' ')[0], papers = (EXAM_PAPERS[dw - 1] || ['Exam']).join(' & ');
+    E.log.unshift({ day:dateKey(), who:n, exam:ex.name, paper:papers, room:exRoomLabel(rk), inv:inv ? inv.short : 'nobody on duty', act:'Automatic 0/100 for the whole exam · Major discipline entry (+2 demerits) · parents informed' }); if (E.log.length > 40) E.log.length = 40;
+    OWN.notes.push('🚨 Exam malpractice: ' + n + ' was caught copying in ' + papers + (inv ? ' by ' + inv.short : '') + '. Automatic 0/100 for ' + ex.name + ' and a major discipline entry.');
+    try { const f = OWN.fam && OWN.fam[n]; if (f) pmQueue({ from:f.name, kid:n, pers:f.pers, when:'billing', mood:'bad', text:`I have been told ${first} was caught copying in the exam and received 0/100. We are shocked. Please tell me what happens next.` }, 15 + Math.floor(rnd(0, 30))); } catch (e) { /* optional */ }
+    try { ownerUpdateNotice('exam', [first + ' was caught copying in the exam and got 0/100 😳']); } catch (e) { /* optional */ }
+  }
+}
+function examApplyCheats(scores, ex){
+  const list = EXH().cheat[ex.id] || []; if (!list.length) return;
+  scores.forEach(x => { if (list.includes(x.n)){ x.s = 0; x.b = 0; x.e = 0; x.gain = 0; try { const h = pupilOf(x.n).hist; const l = h[h.length - 1]; if (l && l.id === ex.id) l.s = 0; } catch (e) { /* optional */ } } });
+}
+function examDay(){
+  if (!OWN.kids.length) return; const E = EXH(), St = E.stock, info = calExamNow();
+  if (info && info.exam && info.exam.ex && !info.exam.ex.skip && !window.__satWk){
+    const need = exNeed(); let short = 0, cost = 0;
+    for (const k of Object.keys(EX_ITEMS)){
+      if (St[k] >= need[k]) St[k] -= need[k]; else { const miss = need[k] - St[k]; St[k] = 0; short += miss / Math.max(1, need[k]); cost += miss * EX_ITEMS[k].price / EX_ITEMS[k].qty * 2; }
+    }
+    if (short > 0){
+      cost = Math.min(cost, Math.max(0, OWN.cash)); OWN.cash -= cost; OWN.spend.supplies += cost; if (cost) logTx('Emergency photocopying and borrowed pens (exam morning)', -Math.round(cost));
+      teachers().forEach(t => { t.stress = Math.min(99, (t.stress || 0) + 3); }); OWN.sat = clampN(OWN.sat - 1, 0, 100); if (short > 1) OWN.rep = clampN(OWN.rep - 1, 10, 100); E.tot.scramble++;
+      OWN.notes.push('⚠️ Exam morning scramble: the stationery ran short, so teachers photocopied papers and borrowed pens (' + money(cost) + '). Keep Exam Stationery stocked from Exams & Terms.');
+      try { ownerUpdateNotice('exam', ['the teachers were running around looking for exam papers and pens 😂']); } catch (e) { /* optional */ }
+    } else OWN.notes.push('✅ Exam stationery was ready this morning: papers, answer booklets and pens for ' + exSitters().length + ' pupils.');
+    const ros = exRoster(), un = Object.keys(ros).filter(r => !ros[r]);
+    if (exHallOn()){ const km = exKeyMap(), inHall = Object.values(km).filter(v => /^HALL\|/.test(v)).length; OWN.notes.push('🏛️ Papers sat in the Assembly Hall today: ' + inHall + ' pupils at spaced desks in blocks of ' + HALL_BLOCK + ', each block watched by its own invigilator.' + (inHall < Object.keys(km).length ? ' ' + (Object.keys(km).length - inHall) + ' more sat in their classrooms because the hall seats ' + HALL_CAP + '.' : '')); const ld = exLoad(ros), st = Object.values(ld).filter(v => v > 1).length; if (st) OWN.notes.push('⚠️ ' + st + ' invigilator' + (st === 1 ? ' was' : 's were') + ' covering more than one block. Hire another teacher for tighter supervision.'); }
+    if (un.length) OWN.notes.push('⚠️ ' + un.length + ' exam class' + (un.length === 1 ? ' had' : 'es had') + ' no invigilator on duty today. Hire a teacher.');
+    examCheatDay(info.exam.ex, info);
+  }
+  let days = 0; for (let d = 1; d <= 7; d++){ try { const ci = calInfo(keyOf(addDays(clockDate(), d))); if (ci.exam && ci.school && !ci.exam.ex.skip) days = Math.min(5, days + 1); } catch (e) { /* optional */ } }
+  if (days){
+    const need = exNeed(), lack = [];
+    for (const k of Object.keys(EX_ITEMS)){
+      const target = need[k] * days, miss = target - St[k]; if (miss <= 0) continue;
+      if (E.auto){ const packs = Math.ceil(miss / EX_ITEMS[k].qty); let got = 0; for (let p = packs; p > 0; p--) if (examBuy(k, p)){ got = p; break; } if (got) OWN.notes.push('📦 Auto-restock for exam week: ' + got + ' × ' + EX_ITEMS[k].qty + ' ' + EX_ITEMS[k].n.toLowerCase() + '.'); if (St[k] < target) lack.push(EX_ITEMS[k].n); }
+      else lack.push(EX_ITEMS[k].n);
+    }
+    if (lack.length) OWN.notes.push('⚠️ Exams are coming but stationery is short: ' + lack.join(', ') + '. Order from Exams & Terms so teachers are not scrambling in the morning.');
+  }
+}
+{ const _exd = endDay; endDay = function(){ try { examDay(); } catch (e) { console.warn('examDay', e); } return _exd.apply(this, arguments); }; }
+Object.assign(ACT, {
+  exbuy(k){ if (!EX_ITEMS[k]) return; if (!examBuy(k, 1)) return toast('Not enough cash for ' + EX_ITEMS[k].n.toLowerCase() + '.'); toast('Ordered ' + EX_ITEMS[k].qty + ' ' + EX_ITEMS[k].n.toLowerCase() + ' for the exam cupboard.'); },
+  exauto(){ const E = EXH(); E.auto = !E.auto; toast('Exam stationery auto-restock ' + (E.auto ? 'switched on: teachers will never scramble.' : 'switched off.')); },
+  exspread(){ const E = EXH(); E.spread = !E.spread; toast(E.spread ? 'Exam desks will be spaced apart in every classroom.' : 'Exam desks stay in their normal rows.'); },
+  exstrict(){ const E = EXH(); E.strict = !E.strict; toast(E.strict ? 'Strict anti-cheating rules enforced: anyone caught copying gets 0/100 and a major discipline entry.' : 'Strict anti-cheating rules switched off: copying will only be noticed informally.'); },
+  exvenue(){ const E = EXH(); if (E.venue !== 'hall' && !facOpen('hall')) return toast('Build the Assembly Hall first, then exams can be held there.'); E.venue = E.venue === 'hall' ? 'class' : 'hall'; toast(E.venue === 'hall' ? 'Exams will be held in the Assembly Hall: spaced desks in blocks of ' + HALL_BLOCK + ', each with its own invigilator.' : 'Exams will be held in the classrooms.'); },
+  exrot(){ const E = EXH(); E.rot = (E.rot + 1) % Math.max(1, teachers().length); toast('Invigilator roster rotated for the next exam day.'); },
+});
+function examSection(){
+  const E = EXH(), need = exNeed(), k = exSitters().length, St = E.stock, ros = exRoster();
+  const rows = Object.keys(EX_ITEMS).map(id => { const it = EX_ITEMS[id], ok = St[id] >= need[id]; return `<div class="o-item"><div class="o-main"><b>${it.ic} ${it.n}</b><span>${St[id]} in the cupboard · ${need[id]} needed per exam day ${ok ? '✅' : '<span class="o-warn">short</span>'}</span></div><div class="o-btns"><button type="button" class="o-b g" data-act="exbuy" data-v="${id}" ${OWN.cash < it.price ? 'disabled' : ''}>+${it.qty} · ${money(it.price)}</button></div></div>`; }).join('');
+  const tg = (a, on, nm) => `<button type="button" class="o-b ${on ? 'g' : ''}" data-act="${a}">${on ? '✅ On' : '⛔ Off'} · ${nm}</button>`;
+  const rr = Object.keys(ros).map(r => { let own = null; try { own = ttTeacherOf(r); } catch (e) { /* optional */ } return `<tr><td>${escH(exRoomLabel(r))}</td><td>${ros[r] ? '🧑‍🏫 ' + escH(ros[r].short) : '<span class="o-warn">nobody on duty</span>'}</td><td>${own ? escH(own.short) : '—'}</td></tr>`; }).join('');
+  const lg = E.log.slice(0, 10).map(x => `<tr><td>${labelOf(x.day)}</td><td>${escH(x.who)}</td><td>${escH(x.paper)}</td><td>${escH((x.room ? x.room + ' · ' : '') + x.inv)}</td><td>${escH(x.act)}</td></tr>`).join('');
+  return `<section class="o-sec"><h3>Exam Stationery Stock <small>Papers, answer booklets &amp; pens</small></h3>
+    <div class="o-chips"><span class="o-chip">Pupils sitting papers <b>${k}</b></span><span class="o-chip">Teacher scrambles so far <b>${E.tot.scramble}</b></span></div>${rows}
+    <div class="o-item"><div class="o-main"><b>Auto-restock before exam week</b><span>Every evening before an exam day the school buys any shortfall so nothing runs out in the morning.</span></div><div class="o-btns">${tg('exauto', E.auto, 'Auto-restock')}</div></div></section>
+    <section class="o-sec"><h3>Exam Hall Seating &amp; Invigilators <small>Spaced desks · duty roster · strict rules</small></h3>
+    <div class="o-item"><div class="o-main"><b>Space the desks apart</b><span>On exam days every classroom spreads its desks out. This cuts the chance of copying by more than half.</span></div><div class="o-btns">${tg('exspread', E.spread, 'Spaced desks')}</div></div>
+    <div class="o-item"><div class="o-main"><b>Exam venue</b><span>${facOpen('hall') ? 'Hold papers in the Assembly Hall: ' + HALL_CAP + ' desks set well apart in blocks of ' + HALL_BLOCK + ', one invigilator per block. Anyone beyond ' + HALL_CAP + ' sits in their classroom.' : 'Build the Assembly Hall to hold papers there. Until then pupils sit in their classrooms.'}</span></div><div class="o-btns"><button type="button" class="o-b ${exHallOn() ? 'g' : ''}" data-act="exvenue">${exHallOn() ? '🏛️ Assembly Hall' : '🏫 Classrooms'}</button></div></div>
+    <div class="o-item"><div class="o-main"><b>Strict anti-cheating rules</b><span>Anyone caught copying gets an automatic 0/100 for the exam and a major discipline entry (two demerits, a log line and a message to the parents).</span></div><div class="o-btns">${tg('exstrict', E.strict, 'Strict rules')}</div></div>
+    <div class="o-chips"><span class="o-chip">Caught copying <b>${E.tot.caught}</b></span><span class="o-chip">Slipped past unnoticed <b>${E.tot.slipped}</b></span></div>
+    ${rr ? oTbl(['Exam room', 'Invigilator', 'Class teacher'], rr) : '<p class="o-empty">No Year 2+ classes sit papers yet.</p>'}
+    <div class="o-btns" style="justify-content:flex-start"><button type="button" class="o-b" data-act="exrot">🔄 Rotate roster</button></div>
+    <p class="o-note">Each exam class is watched by a teacher, never its own class teacher when another is free. A room with nobody on duty is about three times more likely to cheat and cheaters are rarely caught there. An invigilator covering two hall blocks catches less.</p>
+    ${lg ? oTbl(['Date', 'Pupil', 'Papers', 'Room · Invigilator', 'Outcome'], lg) : '<p class="o-empty">No exam malpractice recorded.</p>'}</section>`;
+}
+{ const _vex = viewExam; viewExam = function(){ return examSection() + _vex(); }; }
+
+/* ======================================================================
+   FEE CLEARANCE & EXAM PERMIT (HALL TICKET) CHECK
+   Pupils (Year 2 and up) owing an overdue school-fee invoice or feeding fees are flagged. Management decides for each one:
+   - Issue Exam Permit: the pupil sits the papers; the parents are told the balance is still due.
+   - Final reminder tonight (20:00): a final notice goes to the parents. If the balance is still unpaid when the exam is marked, the pupil is turned away (0/100, no permit).
+   Pupils nobody decides on sit on a provisional permit.
+   ====================================================================== */
+const EXP = () => OWN.expm || (OWN.expm = { dec:{}, log:[], tot:{ permits:0, finals:0, cleared:0, turned:0 }, noted:{} });
+function exOwing(n){
+  const today = dateKey(), fees = (OWN.invs || []).filter(i => i.status !== 'paid' && i.kids.includes(n) && daysBetween(i.date, today) >= NOTICE_DAYS[0]);
+  const school = fees.reduce((a, i) => a + (i.total + (i.late || 0)) / Math.max(1, i.kids.length), 0), feed = (OWN.feed && OWN.feed.owed && OWN.feed.owed[n]) || 0;
+  return { school:Math.round(school), feed:Math.round(feed), total:Math.round(school + feed), invs:fees };
+}
+const exFlagged = () => exSitters().map(n => ({ n, o:exOwing(n) })).filter(x => x.o.total > 0).sort((a, b) => b.o.total - a.o.total);
+function exNextExam(){
+  try { const d = clockDate(), t0 = noon(d.getFullYear(), d.getMonth(), d.getDate()); return termsOfYear(d.getFullYear() - 1).concat(termsOfYear(d.getFullYear()), termsOfYear(d.getFullYear() + 1)).flatMap(examsOf).filter(e => !e.skip).sort((a, b) => a.date - b.date).find(e => addDays(e.date, 5) >= t0) || null; } catch (e) { return null; }
+}
+function exPermLog(n, act){ const X = EXP(); X.log.unshift({ day:dateKey(), who:n, act }); if (X.log.length > 40) X.log.length = 40; }
+function exPermit(n){
+  const X = EXP(), o = exOwing(n), f = pmFam(n), first = String(n).split(' ')[0]; if (!o.total && !X.dec[n]) return false;
+  X.dec[n] = { st:'permit', day:dateKey() }; X.tot.permits++; exPermLog(n, 'Exam Permit issued by management · ' + money(o.total) + ' still owed');
+  pmPush({ from:'School Office · Exam Permit', kid:n, pers:f.pers, when:'billing', mood:'good', time:fmtTime(clockMin()), text:`🎟️ Exam Permit issued: ${first} may sit the exam. The outstanding balance of ${money(o.total)} (school fees ${money(o.school)}, feeding fees ${money(o.feed)}) is still due. Please clear it at the school office.` });
+  pmQueue({ from:f.name, kid:n, pers:f.pers, when:'billing', mood:'good', text:`Thank you for letting ${first} sit the exam. I will clear the ${money(o.total)} as soon as I can.` }, 20 + Math.floor(rnd(0, 40)));
+  try { pmBadge(true); } catch (e) { /* optional */ } return true;
+}
+function exFinal(n){
+  const X = EXP(), o = exOwing(n), f = pmFam(n), first = String(n).split(' ')[0]; if (!o.total) return false;
+  X.dec[n] = { st:'final', day:dateKey() }; X.tot.finals++;
+  const wait = Math.max(5, 20 * 60 - clockMin()), tonight = clockMin() < 20 * 60;
+  exPermLog(n, 'Final reminder ' + (tonight ? 'queued for tonight, 8:00 PM' : 'sent') + ' · ' + money(o.total) + ' owed · permit held');
+  pmQueue({ from:'School Office · Final Reminder', kid:n, pers:f.pers, when:'billing', mood:'bad', text:`📄 FINAL REMINDER · ${first} cannot be given an Exam Permit until ${money(o.total)} is cleared (school fees ${money(o.school)}, feeding fees ${money(o.feed)}). Please pay at the school office before the exam sitting.` }, wait);
+  const p = f.tier === 'poor' ? 0.35 : f.tier === 'sacrifice' ? 0.5 : f.tier === 'middle' ? 0.7 : 0.9, pays = Math.random() < p;
+  pmQueue({ from:f.name, kid:n, pers:f.pers, when:'billing', mood:pays ? 'good' : 'warn', text: pays ? `I have just paid ${money(o.total)} for ${first}. Please issue the Exam Permit.` : `I am sorry, I cannot find ${money(o.total)} tonight. Please give me a few more days for ${first}.` }, wait + 20 + Math.floor(rnd(0, 60)),
+    () => { if (pays){ exOwing(n).invs.forEach(i => { if (i.status !== 'paid') receiveInvoice(i); }); const ow = OWN.feed && OWN.feed.owed && OWN.feed.owed[n]; if (ow){ feedCredit(ow, 'Feeding fees cleared before exam: ' + n); delete OWN.feed.owed[n]; } X.tot.cleared++; exPermLog(n, 'Parents paid ' + money(o.total) + ' · cleared for the exam'); } return true; });
+  try { pmBadge(true); } catch (e) { /* optional */ } return true;
+}
+Object.assign(ACT, {
+  expermit(n){ if (exPermit(n)) toast('Exam Permit issued to ' + String(n).split(' ')[0] + '.'); },
+  exfinal(n){ if (exFinal(n)) toast('Final reminder for ' + String(n).split(' ')[0] + (clockMin() < 20 * 60 ? ' will go to the parents tonight at 8:00 PM.' : ' sent to the parents.')); },
+  expermitall(){ const X = EXP(); let c = 0; exFlagged().forEach(x => { if (!X.dec[x.n] && exPermit(x.n)) c++; }); toast(c ? c + ' Exam Permits issued.' : 'No undecided pupils to permit.'); },
+  exfinalall(){ const X = EXP(); let c = 0; exFlagged().forEach(x => { if (!X.dec[x.n] && exFinal(x.n)) c++; }); toast(c ? 'Final reminders for ' + c + ' families will go out tonight.' : 'No undecided pupils to remind.'); },
+});
+/* on the exam, anyone still owing whose permit was held (final reminder) is turned away at the hall door */
+{ const _eac = examApplyCheats;
+  examApplyCheats = function(scores, ex){
+    _eac.apply(this, arguments);
+    try {
+      const X = EXP(), out = [];
+      scores.forEach(x => { const d = X.dec[x.n]; if (d && d.st === 'final' && exOwing(x.n).total > 0){ x.s = 0; x.b = 0; x.e = 0; x.gain = 0; out.push(x.n); try { const h = pupilOf(x.n).hist, l = h[h.length - 1]; if (l && l.id === ex.id) l.s = 0; } catch (e) { /* optional */ } } });
+      if (out.length){ X.tot.turned += out.length; out.forEach(n => exPermLog(n, 'Turned away from ' + ex.name + ': no Exam Permit, fees unpaid (0/100)')); OWN.notes.push('🎟️ ' + out.length + ' pupil' + (out.length === 1 ? ' was' : 's were') + ' turned away from the ' + ex.name + ' without an Exam Permit (fees still unpaid): ' + out.slice(0, 5).join(', ') + (out.length > 5 ? ' and ' + (out.length - 5) + ' more' : '') + '.'); }
+      X.dec = {};   // permits are per exam
+    } catch (e) { console.warn('permit gate', e); }
+  };
+}
+/* the evening before an exam week: flag who still owes */
+{ const _exp = endDay; endDay = function(){
+    try {
+      const nx = exNextExam(), X = EXP(), dk = dateKey(); let tomorrow = false;
+      if (nx){ const a = noon(clockDate().getFullYear(), clockDate().getMonth(), clockDate().getDate()), diff = Math.round((nx.start - a) / 864e5); tomorrow = diff >= 0 && diff <= 3; }
+      if (tomorrow && !X.noted[dk]){ X.noted[dk] = 1; const fl = exFlagged().filter(x => !X.dec[x.n]); if (fl.length) OWN.notes.push('🎟️ Exam Permit check: ' + fl.length + ' pupil' + (fl.length === 1 ? ' owes' : 's owe') + ' school or feeding fees (' + money(fl.reduce((a, x) => a + x.o.total, 0)) + '). Decide in Exams & Terms: issue a permit or send a final reminder tonight.'); }
+    } catch (e) { console.warn('permit check', e); }
+    return _exp.apply(this, arguments);
+  }; }
+function permitSection(){
+  const X = EXP(), fl = exFlagged(), nx = exNextExam(), und = fl.filter(x => !X.dec[x.n]), SHOW = 40;
+  const dc = n => { const d = X.dec[n]; return d ? (d.st === 'permit' ? '🎟️ Permit issued' : '📨 Final reminder · permit held') : '<span class="o-warn">Undecided</span>'; };
+  const rows = fl.slice(0, SHOW).map(x => `<tr><td>${escH(x.n)}</td><td>${escH(feedClassOf(x.n))}</td><td>${x.o.school ? money(x.o.school) : '—'}</td><td>${x.o.feed ? money(x.o.feed) : '—'}</td><td>${dc(x.n)}</td><td style="white-space:nowrap"><button type="button" class="o-b g" data-act="expermit" data-v="${escH(x.n)}" ${X.dec[x.n] && X.dec[x.n].st === 'permit' ? 'disabled' : ''}>🎟️ Permit</button> <button type="button" class="o-b" data-act="exfinal" data-v="${escH(x.n)}" ${X.dec[x.n] && X.dec[x.n].st === 'final' ? 'disabled' : ''}>📨 Final reminder</button></td></tr>`).join('');
+  const lg = X.log.slice(0, 8).map(x => `<tr><td>${labelOf(x.day)}</td><td>${escH(x.who)}</td><td>${escH(x.act)}</td></tr>`).join('');
+  return `<section class="o-sec"><h3>Fee Clearance &amp; Exam Permits <small>Hall ticket check for unpaid school and feeding fees</small></h3>
+    <div class="o-chips"><span class="o-chip">Next exam <b>${nx ? escH(nx.name) + ', ' + labelOf(keyOf(nx.start)) + ' to ' + labelOf(keyOf(nx.date)) : 'none scheduled'}</b></span><span class="o-chip">Flagged <b>${fl.length}</b></span><span class="o-chip">Undecided <b>${und.length}</b></span><span class="o-chip">Permits <b>${X.tot.permits}</b></span><span class="o-chip">Final reminders <b>${X.tot.finals}</b></span><span class="o-chip">Paid after reminder <b>${X.tot.cleared}</b></span><span class="o-chip">Turned away <b>${X.tot.turned}</b></span></div>
+    ${fl.length ? `<div class="o-btns" style="justify-content:flex-start"><button type="button" class="o-b g" data-act="expermitall" ${und.length ? '' : 'disabled'}>🎟️ Permit all undecided (${und.length})</button><button type="button" class="o-b" data-act="exfinalall" ${und.length ? '' : 'disabled'}>📨 Final reminder to all undecided (${und.length})</button></div>
+    ${oTbl(['Pupil', 'Class', 'School fees owed', 'Feeding fees owed', 'Decision', 'Management'], rows)}${fl.length > SHOW ? `<p class="o-note">Showing the ${SHOW} largest balances; ${fl.length - SHOW} more are flagged.</p>` : ''}` : '<p class="o-empty">Everyone sitting papers is fee-cleared: no overdue school fees or feeding fees.</p>'}
+    <p class="o-note">Flags cover Year 2 and up with an invoice more than ${NOTICE_DAYS[0]} days old or unpaid feeding fees. A permit lets the pupil sit while the parents are told the balance is still due. A final reminder goes to the parents at 8:00 PM tonight and holds the permit: if the balance is still unpaid when the exam is marked, the pupil is turned away with 0/100. Undecided pupils sit on a provisional permit.</p>
+    ${lg ? oTbl(['Date', 'Pupil', 'Decision'], lg) : ''}</section>`;
+}
+{ const _vex2 = viewExam; viewExam = function(){ return permitSection() + _vex2(); }; }
+
 function updateActors(dt, t) {
   gameNow += dt; camera.updateMatrixWorld(); _pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _fr.setFromProjectionMatrix(_pm);
   if (performance.now() >= crowdNext){ crowdNext = performance.now() + 400; limitCrowd(); }
@@ -13868,6 +14468,7 @@ function scStatus(n, d = clockDate(), m = clockMin()){
   if (boarder && inTerm){ let onSite = true; try { onSite = boardersHomeAt(d, m); } catch (e) {}
     if (onSite) return { ok:false, icon:'🛏️', why:name + ' is a boarder and lives on campus during term. Boarders can chat once the vacation starts.' }; }
   if (scMuted(n)) return { ok:false, icon:'🔇', why:name + ' is muted by the School Account for unkind messages.' };
+  if (scPanicNight(m)) return { ok:true, icon:'📝', why:name + ' is up late revising: lights-out is lifted on exam nights.' };
   if (lockedNight) return { ok:false, icon:'🌙', why:'Lights-out: the chat sleeps from ' + fmtTime(SC_LIGHTS_OUT) + ' to ' + fmtTime(SC_WAKE) + '.' };
   if (d.getDay() === 6 && m < SC_SAT_OPEN) return { ok:false, icon:'📒', why:'Saturday mornings are locked for everyone (Saturday classes run ' + fmtTime(600) + ' to ' + fmtTime(SC_SAT_OPEN) + '). Chat opens on Saturday afternoon after the ' + fmtTime(SC_SAT_OPEN) + ' dismissal.', opens:SC_SAT_OPEN };
   let school = false; try { school = schoolDayNow(); } catch (e) { school = !isWeekendDay(d); }
@@ -13884,6 +14485,7 @@ function scStatus(n, d = clockDate(), m = clockMin()){
 }
 function scSchoolLock(){   // headline for the whole chat
   const d = clockDate(), m = clockMin(), defs = scGroupDefs()[0].members;
+  if (scPanicNight(m)) return { ok:true, t:'📝 Exam-eve panic night · lights-out lifted' };
   if (m >= SC_LIGHTS_OUT || m < SC_WAKE) return { ok:false, t:'🌙 Lights-out · opens ' + fmtTime(SC_WAKE) };
   const open = defs.filter(n => scStatus(n, d, m).ok).length;
   let school = false; try { school = schoolDayNow(); } catch (e) {}
@@ -14164,7 +14766,7 @@ const scTeacherLabel = t => { const g = t && (t.g || (t.actor && t.actor.look &&
 const SCS = {};
 const SCEU = new Set();   // lines already used in the event being written, so two groups never get the same line
 const scPickU = a => { const f = a.filter(x => !SCEU.has(x)), x = scPick(f.length ? f : a); SCEU.add(x); return x; };
-const SC_TTL = { lesson:20, examtmrw:20, examday:20, hic:20, satnotes:20, drop:20, satdread:20 };   // hours before a queued event is stale
+const SC_TTL = { update:20, lesson:20, examtmrw:20, examday:20, hic:20, satnotes:20, drop:20, satdread:20 };   // hours before a queued event is stale
 function scEvent(kind, data){
   const S = SC(); S.q = S.q || [];
   if (kind === 'lesson' && S.q.filter(e => e.k === 'lesson' && e.d.ord === data.ord && e.d.day === data.day).length >= 3) return;
@@ -14645,6 +15247,19 @@ SCS.satnotes = d => {
   return out;
 };
 SC_TTL.canteen = 20;
+SCS.update = d => {   // the owner changed something: the pupils spot it and talk about it
+  let out = []; const t = d.topic, good = d.mood > 0, bad = d.mood < 0;
+  const gids = ['school'].concat(scGroupDefs().filter(G => /^y\d+$/.test(G.id)).slice(0, 2).map(G => G.id));
+  gids.forEach((gid, gi) => {
+    const c = scCast(gid); if (!c.free.length) return; const B = scBuilder(gid, {}), say = B.say;
+    say(c.any(), scPickU(good ? [`did you see? ${t} 😍`, `omo, ${t}! 🔥 the school is doing things`, `${t} 👏 finally`] : bad ? [`wait, ${t}?? 😭`, `${t}... who approved this 😩`, `abeg, ${t} 😤 we noticed`] : [`did you guys notice? ${t} 👀`, `so ${t} now 🤔`, `${t}, i saw it today 👀`]).replace(/\s+/g, ' '), { gap:scRand(1, 4) });
+    const cl = c.take('clown'); if (cl) say(cl, scPickU(['the principal is cooking something 👩‍🍳😂', 'we see you boss 👀😂', 'news travels faster than wifi in this school 😂', 'i noticed before the teachers did 😎']), { gap:scRand(3, 7), hype:true });
+    const r = c.any(); if (r) say(r, scPickU(good ? ['i like it 🙌', 'this is good for us ✅', 'tell your parents 😂'] : bad ? ['hope it gets better 🙏', 'we will adapt 😅', 'let us see how it goes 😌'] : ['interesting 🤔', 'let us see what changes 👀', 'ok ok noted 📝']), { gap:scRand(3, 8) });
+    out = gi ? scJoin(out, B.L) : B.L;
+  });
+  return out;
+};
+
 SCS.canteen = d => {   // canteen food, queue manners and the feeding fee, talked about once everyone is home
   let out = []; const dish = d.dish || 'lunch', good = d.q >= 70, bad = d.q < 45, F = scFirst;
   const gids = ['school'].concat(scGroupDefs().filter(G => /^y\d+$/.test(G.id) && +G.id.slice(1) >= 2).slice(0, 2).map(G => G.id));
@@ -14829,6 +15444,149 @@ function scTick(){   // pupils who are at home chat on their own
 }
 setInterval(scTick, 14000);
 
+/* ======================================================================
+   SPAIN EXCURSION in the Student WhatsApp Group: begging parents for the fee, flexing passports and outfits,
+   photos and voice notes from Spain, the pupils left behind, and the bragging afterwards.
+   ====================================================================== */
+{ const _scs = scStatus; scStatus = function(n){
+    const o = _scs.apply(this, arguments);
+    try { if (spainAway(n) && !['🌙', '🔇', '🛏️', '📒'].includes(o.icon)) return { ok:true, icon:'✈️', why:scFirst(n) + ' is On Excursion: Spain ✈️ and is sending updates from the trip.' }; } catch (e) { /* optional */ }
+    return o;
+  }; }
+{ const _sih = scImgHtml; scImgHtml = function(im){
+    if (im && im.t === 'spain'){ const T = SC_SPAIN_PH[im.k] || SC_SPAIN_PH.plaza; return `<div class="sc-ph sc-spain" style="background:${T.bg}"><span class="sc-sp-e">${T.e}</span><b>${scEsc(T.cap)}</b><small>📍 ${scEsc(T.loc)}${im.who ? ' · ' + scEsc(scFirst(im.who)) : ''}</small></div>`; }
+    return _sih.apply(this, arguments);
+  }; }
+const SC_SPAIN_PH = {
+  passport:{ e:'🛂', cap:'Passport stamped and ready', loc:'Accra, Ghana', bg:'linear-gradient(135deg,#1d3b6e,#2f5aa8)' },
+  suitcase:{ e:'🧳', cap:'Packed 3 days early 😂', loc:'Home, Accra', bg:'linear-gradient(135deg,#7a3b1d,#c4713d)' },
+  outfit:{ e:'🕶️👗', cap:'Outfit for Madrid, approved by mum', loc:'Home, Accra', bg:'linear-gradient(135deg,#8a2a5c,#d4579a)' },
+  airport:{ e:'✈️', cap:'Kotoka airport, boarding soon', loc:'Accra to Madrid', bg:'linear-gradient(135deg,#2b4c80,#6aa0d8)' },
+  plaza:{ e:'🏛️', cap:'Plaza Mayor!!', loc:'Madrid, Spain', bg:'linear-gradient(135deg,#9B2335,#e0793d)' },
+  prado:{ e:'🖼️', cap:'Museo del Prado. Very quiet. Very big.', loc:'Madrid, Spain', bg:'linear-gradient(135deg,#5a4630,#b79a6b)' },
+  workshop:{ e:'🗣️', cap:'Spanish workshop with local pupils', loc:'Madrid, Spain', bg:'linear-gradient(135deg,#2E6B4B,#7cc49a)' },
+  toledo:{ e:'🏰', cap:'Toledo looks like a movie', loc:'Toledo, Spain', bg:'linear-gradient(135deg,#6b4a2e,#d9a066)' },
+  beach:{ e:'🏖️', cap:'Mediterranean sunshine', loc:'Spanish coast', bg:'linear-gradient(135deg,#0f7ea8,#7fd6e8)' },
+  paella:{ e:'🥘', cap:'Farewell paella. Jollof who?', loc:'Spanish coast', bg:'linear-gradient(135deg,#c9871a,#f0c24f)' },
+  home:{ e:'🛬', cap:'Back home. Spain was unreal.', loc:'Accra, Ghana', bg:'linear-gradient(135deg,#1FA774,#6bd6a8)' },
+};
+(function(){ const st = document.createElement('style'); st.textContent = '.sc-spain{display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 12px;border-radius:12px;color:#fff;text-align:center;min-width:190px}.sc-spain .sc-sp-e{font-size:46px;line-height:1}.sc-spain b{font:800 13px var(--font-body)}.sc-spain small{opacity:.9}'; document.head.appendChild(st); })();
+SC_TTL.spainopen = 30; SC_TTL.spainpaid = 20; SC_TTL.spainprep = 20; SC_TTL.spainlast = 20; SC_TTL.spainlive = 22; SC_TTL.spaincomplain = 22; SC_TTL.spainback = 22; SC_TTL.spainbrag = 30;
+const spainTripAny = () => { const x = spainTrip(); if (x && x.r && x.r.going) return x; const S = spainSt(), ids = Object.keys(S.trips).filter(i => S.trips[i].going).sort(); return ids.length ? { t:{ id:ids[ids.length - 1], startKey:S.trips[ids[ids.length - 1]].startKey, endKey:S.trips[ids[ids.length - 1]].endKey }, r:S.trips[ids[ids.length - 1]] } : x; };
+const spLedger = () => { const x = spainTrip(); return x && x.r && x.r.ledger ? x.r : null; };
+const spStatusOf = (r, n) => (r.ledger[n] || {}).status;
+const spPeople = (r, free) => ({
+  paid:free.filter(n => r.ledger[n] && r.ledger[n].status === 'paid' && OWN.kids.includes(n)),
+  unpaid:free.filter(n => r.ledger[n] && r.ledger[n].status === 'unpaid' && OWN.kids.includes(n)),
+  plain:free.filter(n => !r.ledger[n]),
+});
+const spVoice = (who, raw, extra) => ({ gap:scRand(3, 8), ex:Object.assign({ v:{ d:Math.max(4, Math.min(45, Math.round(raw.length / 11 + scRand(2, 6)))) } }, extra || {}) });
+const spOut = (parts) => { let out = []; parts.forEach((L, i) => { if (L && L.length) out = out.length ? scJoin(out, L) : L; }); return out; };
+function spGroup(who){ return scChance(0.55) ? 'school' : 'y' + scOrd(who); }
+function spLines(gid, ctx, fn){ const B = scBuilder(gid, ctx || {}); fn(B.say, B); return B.L; }
+
+/* registration opens: everyone is begging their parents */
+SCS.spainopen = d => {
+  const r = spLedger(); if (!r) return null; const c = scCast('school'), P = spPeople(r, c.free), pool = scShuffle(P.paid.concat(P.unpaid)); if (!pool.length) return null;
+  const f = SPAIN.fee.toLocaleString('en-US');
+  return spLines('school', {}, say => {
+    say(pool[0], scPickU(['guys did you see the Spain trip?? 🇪🇸✈️ ₵' + f + ' per person 😭', 'SPAIN?! after exams?? ₵' + f + '!!! my parents will faint 😭', 'the school is taking us to Spain 🇪🇸 but the fee is ₵' + f + ' 💀']), { gap:1 });
+    if (pool[1]) say(pool[1], scPickU(['i have been begging my dad since 6pm 🥺 he said "is Cape Coast not far enough?" 😂', 'my mum said she will "think about it" which means no 😭', 'i promised to wash dishes for a whole year 😂🙏 still no answer']), { gap:scRand(3, 7) });
+    if (pool[2]) say(pool[2], scPickU(['₵' + f + '?? i can buy a whole goat with that 😂', 'abeg who has ₵' + f + ' to lend me 😭', 'i showed my parents the letter. my dad laughed and left the room 💀']), { gap:scRand(3, 7), hype:true });
+    if (pool[3]) say(pool[3], scPickU(['i already told my mum i need a passport photo 😎 she is still deciding', 'my parents said if i top the class they will pay 😭📚 pray for me', 'if you are going to Spain please bring me a small magnet 🙏']), { gap:scRand(3, 7) });
+  });
+};
+/* a family pays: the pupil flexes */
+SCS.spainpaid = d => {
+  const r = spLedger(); if (!r) return null; const c = scCast('school'), P = spPeople(r, c.free), fresh = P.paid.filter(n => !r.ledger[n].said); if (!fresh.length) return null;
+  const f = SPAIN.fee.toLocaleString('en-US'), who = scShuffle(fresh).slice(0, 2); who.forEach(n => { r.ledger[n].said = 1; });
+  return spLines('school', {}, say => {
+    say(who[0], scPickU(['MY DAD PAID THE ₵' + f + '!!! 🇪🇸✈️🔥', 'it is confirmed!!! mum paid the Spain fee 😭🙌 i am going to Spain!!', 'they paid!!! ₵' + f + ' gone but i do not care 😎✈️']), { gap:1 });
+    if (who[1]) say(who[1], scPickU(['me too!!! mine paid this evening 🥳', 'my parents just paid 🇪🇸 see you at the airport 😎']), { gap:scRand(3, 7), hype:true });
+    const u = P.unpaid[0]; if (u) say(u, scPickU(['lucky you 😭 mine are still "discussing"', 'eiii. congrats. i am still begging 🥺', 'i am happy for you. i am also crying a little 🙂😭']), { gap:scRand(4, 9) });
+    const k = P.paid.find(n => !who.includes(n)) || (P.plain[0]); if (k) say(k, scPickU(['you people are flexing already 😂', 'spain people have started 😂😂']), { gap:scRand(4, 9) });
+  });
+};
+/* last call: the weekend before departure */
+SCS.spainlast = d => {
+  const r = spLedger(); if (!r || r.status !== 'registering') return null; const c = scCast('school'), P = spPeople(r, c.free); if (!P.unpaid.length) return null;
+  const f = SPAIN.fee.toLocaleString('en-US');
+  return spLines('school', {}, say => {
+    const u = scShuffle(P.unpaid);
+    say(u[0], scPickU(['the bus leaves on Monday 😭😭 my parents have STILL not paid the ₵' + f, 'last chance!!! mum please 🥺🙏 ₵' + f + ' is not that much', 'i am in front of my dad right now with the form like a lawyer 😂 he is pretending to sleep']), { gap:1 });
+    if (u[1]) say(u[1], scPickU(['mine said "we cannot afford Spain this term". i am not okay 😭', 'my dad said Spain will still be there next year 😭 i said will i??']), { gap:scRand(3, 7) });
+    if (P.paid[0]) say(P.paid[0], scPickU(['do not worry they will pay 🙏 mine took 3 days', 'pray hard 😂 mine cried first before they paid']), { gap:scRand(3, 7) });
+  });
+};
+/* the eve of departure: passports and outfits */
+SCS.spainprep = d => {
+  const r = spLedger(); if (!r) return null; const c = scCast('school'), P = spPeople(r, c.free); if (!P.paid.length) return null;
+  const sh = scShuffle(P.paid);
+  return spLines('school', {}, say => {
+    say(sh[0], scPickU(['passport ✅ ticket ✅ outfit ✅ attitude ✅ 🇪🇸', 'see my passport!!! first stamp ever 😭🛂', 'my passport photo looks like a wanted poster 😂 but it is MINE']), { gap:1, ex:{ img:{ t:'spain', k:'passport', who:sh[0] } } });
+    if (sh[1]) say(sh[1], scPickU(['look at my outfit for Madrid 😎', 'i have packed since Friday 😂 mum keeps unpacking it', 'my airport outfit is giving celebrity 🕶️✨']), { gap:scRand(4, 8), ex:{ img:{ t:'spain', k:scPick(['outfit', 'suitcase']), who:sh[1] } }, hype:true });
+    if (sh[2]) say(sh[2], scPickU(['i cannot sleep. spain tomorrow 😭✈️', 'who is sitting with me on the plane? 🙏', 'jacket packed. Spain is cold in December 🥶 i did my research']), { gap:scRand(4, 8) });
+    const u = P.unpaid[0]; if (u) say(u, scPickU(['you people should stop posting passports 😭 i am not going', 'i was not paid for 😭 enjoy. buy me a keyholder', 'i will be here eating school jollof while you eat paella 😩']), { gap:scRand(5, 10) });
+  });
+};
+/* trip days: photos and voice notes from Spain */
+SCS.spainlive = d => {
+  const x = spainTripAny(); if (!x || !x.r || !x.r.going) return null; const going = scShuffle(x.r.going.filter(n => OWN.kids.includes(n) && scStatus(n).ok)); if (!going.length) return null;
+  const day = d.day || 1, SET = {
+    1:{ ph:['airport', 'plaza', 'prado'], txt:['we landed in MADRID 🇪🇸😭😭 it is so cold!!', 'plane food was a scam but the view 😍 Spain from the sky', 'Plaza Mayor!!! i am literally standing in Spain 😭', 'the Prado is huge. i got lost for 5 mins 😂'], vn:['guys i am in Spain!! can you hear the street? everybody is speaking Spanish 😭🎙️', 'i swear the pigeons here speak Spanish too 😂 we are at Plaza Mayor'] },
+    2:{ ph:['workshop', 'toledo'], txt:['we did the Spanish workshop with local pupils today 🗣️ i said "hola" and they understood!!', 'Toledo is like a castle town 🏰😍', 'my Spanish teacher cried happy tears when i ordered in Spanish 😂'], vn:['buenos dias from Toledo!! i can actually order churros now 🥐🎙️', 'today the local kids taught us a clapping game 😂 they also asked if Ghana has snow 😭'] },
+    3:{ ph:['beach', 'paella', 'home'], txt:['the beach!!! Mediterranean water is blue blue 😍', 'farewell paella 🥘 sorry jollof but this is nice', 'i do not want to come home 😭 this was the best trip'], vn:['we are about to fly home 😭 Spain you were GOOD 🎙️', 'the paella had so much seafood 😂 i only ate the rice'] },
+  }[day] || null; if (!SET) return null;
+  return spLines('school', {}, say => {
+    const a = going[0], b = going[1], c2 = going[2];
+    say(a, scPickU(SET.txt), { gap:1, ex:{ img:{ t:'spain', k:scPick(SET.ph), who:a } }, gid:undefined });
+    if (b) say(b, scPickU(SET.vn), Object.assign({ hype:true }, spVoice(b, SET.vn[0])));
+    if (c2) say(c2, scPickU(SET.txt), { gap:scRand(4, 9), ex:{ img:{ t:'spain', k:scPick(SET.ph), who:c2 } } });
+    const r = x.r, home = scShuffle(OWN.kids.filter(n => !r.going.includes(n) && scStatus(n).ok)); if (home[0]) say(home[0], scPickU(['i am looking at your photos in pain 😭', 'send more pics abeg 🙏 let me suffer properly', 'i am happy for you all 🙂 (i am not)']), { gap:scRand(5, 10) });
+  });
+};
+/* the pupils who were not paid for */
+SCS.spaincomplain = d => {
+  const x = spainTripAny(); if (!x || !x.r || !x.r.ledger) return null; const r = x.r, c = scCast('school'), st = scShuffle(c.free.filter(n => r.ledger[n] && !(r.going || []).includes(n) && OWN.kids.includes(n))); if (!st.length) return null;
+  const f = SPAIN.fee.toLocaleString('en-US');
+  return spLines('school', {}, say => {
+    say(st[0], scPickU(['everyone is in Spain and we are here watching a film in the hall 😭🎬', 'my parents did not pay the ₵' + f + ' so i am here doing "post-exam activities" 😩', 'they are in Madrid and i am in Class Y' + scOrd(st[0]) + ' tidying the library 💀']), { gap:1, hype:true });
+    if (st[1]) say(st[1], scPickU(['my dad said ₵' + f + ' is "a mortgage". i said it is Spain 😭', 'next year i am telling my parents in January so they can save 😂', 'the film was nice though 🍿 i will not lie']), { gap:scRand(4, 9) });
+    if (st[2]) say(st[2], scPickU(['please do not post the paella pic again 😭', 'they keep posting photos. i am muting this chat 😂 (no i am not)']), { gap:scRand(4, 9) });
+  });
+};
+/* the return */
+SCS.spainback = d => {
+  const x = spainTripAny(); if (!x || !x.r || !x.r.going) return null; const going = scShuffle(x.r.going.filter(n => OWN.kids.includes(n) && scStatus(n).ok)); if (!going.length) return null;
+  return spLines('school', {}, say => {
+    say(going[0], scPickU(['we are back 🛬 Accra is HOT 😂🇬🇭', 'landed!!! missing Spain already 😭', 'back home. my suitcase smells of paella 😂']), { gap:1, ex:{ img:{ t:'spain', k:'home', who:going[0] } } });
+    if (going[1]) say(going[1], scPickU(['best trip of my life. thank you school 🙏🇪🇸', 'i feel taller. is that Spain? 😎']), Object.assign({ hype:true }, spVoice(going[1], 'best trip of my life')));
+    if (going[2]) say(going[2], scPickU(['i have a keyholder for everybody who was not there 😭 do not cry', 'my Spanish is now level 100 😎 hola amigos']), { gap:scRand(4, 9) });
+  });
+};
+/* the next day: bragging, and the jealousy */
+SCS.spainbrag = d => {
+  const x = spainTripAny(); if (!x || !x.r || !x.r.going) return null; const r = x.r, c = scCast('school'), going = scShuffle(c.free.filter(n => r.going.includes(n))), stay = scShuffle(c.free.filter(n => r.ledger[n] && !r.going.includes(n)));
+  if (!going.length) return null;
+  return spLines('school', {}, say => {
+    say(going[0], scPickU(['in Spain they eat dinner at 10pm 😂 imagine', 'when i was in Spain... 😎 (sorry i had to)', 'one Spanish boy asked me for my Instagram 😭 i said i am eleven']), { gap:1, hype:true });
+    if (stay[0]) say(stay[0], scPickU(['please stop saying "when i was in Spain" 😭 we get it', 'every sentence starts with "in Spain" now 💀', 'are you going to say that all term? 😩']), { gap:scRand(3, 7) });
+    if (going[1]) say(going[1], scPickU(['my Spanish is now different 😎 buenos dias amigos', 'i am a Spanish citizen now. do not talk to me 😂', 'gracias por todo!! 🇪🇸']), Object.assign({ hype:true }, spVoice(going[1], 'buenos dias amigos gracias por todo')));
+    if (stay[1]) say(stay[1], scPickU(['next time my parents will pay. watch me 😤', 'tell us about the paella again 😭 i like suffering']), { gap:scRand(4, 9) });
+  });
+};
+/* triggers for the timed beats */
+setInterval(() => { try {
+  if (!OWN.kids.length) return; const k = dateKey(), m = clockMin();
+  Object.keys(spainSt().trips).forEach(id => { const r = spainSt().trips[id]; if (r.status === 'done' && r.endKey && k > r.endKey){ r.chat = r.chat || {}; if (!r.chat.brag){ r.chat.brag = 1; scEvent('spainbrag', {}); } } });
+  const x = spainTrip(); if (!x || !x.r || !x.r.ledger) return; const r = x.r; r.chat = r.chat || {};
+  const eve = keyOf(addDays(keyDate(x.t.startKey), -1));
+  if (r.status === 'registering' && k >= eve && k < x.t.startKey){
+    if (!r.chat.last && m >= 10 * 60){ r.chat.last = 1; scEvent('spainlast', {}); }
+    if (!r.chat.prep && m >= 16 * 60){ r.chat.prep = 1; scEvent('spainprep', {}); }
+  }
+} catch (e) { /* optional */ } }, 15000);
+
 /* ---------- screen ---------- */
 const scAvatar = n => { const s = streamBy(scStream(n)); return `<span class="sc-av" style="background:${s.bg};color:${s.col}">${scEsc(n.split(' ').map(w => w[0]).slice(0, 2).join(''))}</span>`; };
 const scDay = ts => { const d = new Date(ts), t = clockDate(), k = x => x.getFullYear() * 400 + x.getMonth() * 32 + x.getDate(); const diff = Math.round((noon(t.getFullYear(), t.getMonth(), t.getDate()) - noon(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5); return diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : d.toLocaleDateString('en-GB', { weekday:'short', day:'numeric', month:'short' }); };
@@ -14903,6 +15661,115 @@ function scBadge(){
   const n = Object.values(SC().groups).reduce((a, g) => a + (g.unread || 0), 0);
   b.innerHTML = 'Student Chat' + (n ? ` <span class="sc-badge">${n > 99 ? '99+' : n}</span>` : '');
 }
+
+/* ======================================================================
+   EVENING REVISION & FINAL ANNOUNCEMENTS (the evening before every exam day)
+   17:00  teachers run a quick revision wrap-up for tomorrow's papers
+   18:00  the Owner posts the official exam-day timetable and a strict phone-ban warning in the Student chats and the
+          School Parents' Group Chat (also postable by hand from Exams & Terms)
+   night  lights-out is lifted: pupils panic-chat all night about subjects, seating partners and the Spain excursion
+   ====================================================================== */
+const EV_REV = 17 * 60, EV_ANN = 18 * 60, EV_TRIP = '₵8,500';
+function evTomorrowExam(){
+  try { const d = clockDate(), t = addDays(noon(d.getFullYear(), d.getMonth(), d.getDate()), 1), i = calInfo(keyOf(t)); return i.school && i.exam && i.exam.ex && !i.exam.ex.skip ? { info:i, date:t, name:i.exam.ex.name || i.exam.name || 'Exam week' } : null; } catch (e) { return null; }
+}
+function scPanicNight(m){
+  try { m = m == null ? clockMin() : m; if (m >= SC_LIGHTS_OUT) return !!evTomorrowExam(); if (m < SC_WAKE){ const i = calInfo(dateKey()); return !!(i.school && i.exam && i.exam.ex && !i.exam.ex.skip); } } catch (e) { /* no calendar yet */ }
+  return false;
+}
+const evPapers = date => { try { return (EXAM_PAPERS[date.getDay() - 1] || []).slice(); } catch (e) { return []; } };
+function evRevision(T){
+  const X = EXP(), T2 = teachers().filter(t => !t.sick).slice(0, 5), papers = evPapers(T.date), labs = T2.map(scTeacherLabel);
+  T2.forEach(t => { t.stress = Math.min(99, (t.stress || 0) + 1); });
+  OWN.notes.push('📚 Evening revision wrap-up: ' + (labs.length ? labs.join(', ') : 'the teachers') + ' ran a quick 30-minute revision session for ' + (papers.length ? papers.join(' and ') : 'tomorrow’s papers') + ' (stress +1).');
+  scEvent('examnight', { wave:0, labs, papers });
+}
+function evAnnounce(nm0){
+  const X = EXP(), owner = (OLOOK && OLOOK.name) || 'the Owner', first = nm0.date, days = [];
+  for (let i = 0; i <= 10; i++){ const x = addDays(first, i), inf = calInfo(keyOf(x)); if (inf.exam && inf.school) days.push(x.toLocaleDateString('en-GB', { weekday:'short', day:'numeric', month:'short' }) + ': ' + (evPapers(x).join(' & ') || 'Exam')); else if (days.length) break; }
+  const tt = days.join(' · '), ban = '📵 STRICT PHONE BAN: no phones in the exam hall or classrooms during papers. Any phone found is confiscated and reported to the Owner. Arrive early, bring pens, and sit only where you are seated. Good luck! 🍀';
+  const stu = '📢 OFFICIAL EXAM-DAY NOTICE from the School Owner (' + owner + '): the ' + nm0.name + ' starts ' + first.toLocaleDateString('en-GB', { weekday:'long', day:'numeric', month:'long' }) + '. Papers are in Periods 1 and 2, with revision after. Timetable: ' + tt + '. ' + ban;
+  const par = '📢 Dear Parents: the ' + nm0.name + ' starts ' + first.toLocaleDateString('en-GB', { weekday:'long', day:'numeric', month:'long' }) + '. Timetable: ' + tt + '. Papers are in Periods 1 and 2. Please make sure your child sleeps early, eats breakfast and arrives on time. 📵 Phones are strictly banned in the exam hall and classrooms during papers: any phone found is confiscated and reported to me. Thank you for your support. — ' + owner + ', School Owner';
+  const ords = [...new Set(exSitters().map(scOrd))].sort((a, b) => a - b), gids = ['school'].concat(ords.map(o => 'y' + o));
+  let posted = 0; gids.forEach((gid, i) => { try { const m = scAdminPost(gid, stu, 'exam'); posted++; if (i < 2) scAdmReact(gid, m, 'exam'); } catch (e) { console.warn('exam notice', gid, e); } });
+  let par2 = false;
+  try { if (OWN.pgroup && pgKids().length){ pgAdd({ from:'★ ' + owner + ' · School Owner', when:'group', mood:'good', mine:true, text:par }); par2 = true;
+    const ks = pgPick(3), R = ['Noted, thank you. ' + ks[0] + ' is already revising.', 'Please will phones be kept at the office or must we leave them at home?', 'God bless you. We will make sure the children sleep early o.', '¡Gracias! Good luck to all the children.'];
+    ks.forEach((k, i) => pgLater(3000 + i * 4500, () => pgSay(k, i === 0 ? R[0].replace(ks[0], String(ks[0]).split(' ')[0]) : R[i + 1], 'good'))); } } catch (e) { console.warn('parent exam notice', e); }
+  X.tot.ann = (X.tot.ann || 0) + 1; X.ev = X.ev || {}; X.ev[dateKey() + 'a'] = 1; X.lastAnn = dateKey();
+  OWN.notes.push('📢 Owner posted the official exam-day timetable and phone-ban warning to ' + posted + ' student chat' + (posted === 1 ? '' : 's') + (par2 ? ' and the School Parents’ Group Chat.' : '. (The School Parents’ Group Chat does not exist yet; it is created after the Induction.)'));
+  try { toast('Exam-day notice posted in the student and parent groups.'); } catch (e) { /* optional */ }
+  return par2;
+}
+SC_AR.exam = { top:['noted 🙏 revising now', 'thank you sir/madam 🙏 ready'], low:['phone ban?? 😭 how will i survive', 'noted 😩 i have not even started'], clown:['i will leave my phone and my dignity at home 😂', 'the phone ban is the real exam 😂'], pf:['please everyone obey the phone ban, prefects will check 🙏', 'be early tomorrow, no excuses 🙏'], quiet:['noted, thank you 🙂'] };
+SC_TTL.examnight = 8;
+SCS.examnight = d => {
+  const ords = [...new Set(exSitters().map(scOrd))]; if (!ords.length) return null;
+  const groups = ['school', 'y' + scPick(ords)], km = (() => { try { return exKeyMap(); } catch (e) { return {}; } })(), pap = d.papers && d.papers.length ? d.papers : evPapers(clockDate()), P1 = (pap[0] || 'the first paper').toLowerCase(), P2 = (pap[1] || pap[0] || 'the second paper').toLowerCase(), w = d.wave || 0;
+  let out = [];
+  groups.forEach((gid, gi) => {
+    const c = scCast(gid); if (!c.free.length) return; const B = scBuilder(gid, {}), say = B.say, a = c.any(), b = c.free.find(n => n !== a), tch = (d.labs && d.labs.length) ? scPick(d.labs) : null;
+    const seat = (x, y) => { try { const lab = km[x] && /^HALL/.test(km[x]) ? exRoomLabel(km[x]) : ''; return lab ? `i'm in the ${lab} 😬 and ${scFirst(y)} is in a different room` : `they have spread the desks out, ${scFirst(y)} i can't even see you 😭`; } catch (e) { return `${scFirst(y)} where are you sitting tomorrow 😭`; } };
+    if (w === 0){
+      say(c.any(), tch ? `${tch} just finished the revision wrap-up. "read every question twice" 😩` : 'revision wrap-up done. my brain is full 😩', { gap:1, keepCase:!!tch });
+      say(c.any(), `first paper tomorrow is ${P1}. then ${P2} 😭`, { gap:scRand(3, 6), keepCase:true });
+      const q = c.take('quiet'); if (q) say(q, 'the revision tips were actually helpful 🙂', { gap:scRand(3, 6) });
+      say(c.any(), 'who is staying up to revise tonight? 📚', { gap:scRand(3, 6) });
+    } else if (w === 1){
+      say(a, `official timetable is out 📢 ${P1} and ${P2} tomorrow 😭😭`, { gap:1, keepCase:true });
+      const tp = c.take('topper'); if (tp) say(tp, `${P1} first, i have done all the past questions 📚`, { gap:scRand(3, 6), keepCase:true });
+      const st = c.take('struggler'); if (st) say(st, `${P2} is the one that will kill me 😭 pray for me`, { gap:scRand(3, 6), keepCase:true });
+      if (b){ say(a, seat(a, b), { gap:scRand(3, 6), keepCase:true }); say(b, `${scFirst(a)} nooo 😭 how will i borrow a pen from you 😂`, { gap:scRand(3, 6), keepCase:true }); }
+      say(c.any(), `and the Spain trip (${EV_TRIP}) is right after the last paper ✈️🇪🇸 i must not fail 😭`, { gap:scRand(3, 7), keepCase:true });
+      const cl = c.take('clown'); if (cl) say(cl, 'phone ban for the exam?? i will be crying in 4K 😂📵', { gap:scRand(3, 6), hype:true });
+    } else if (w === 2){
+      say(a, `it is almost midnight and i am on page 4 of ${P1} notes 😭`, { gap:1, keepCase:true });
+      say(c.any(), 'my mum has switched off the wifi twice 😭 i am using data', { gap:scRand(3, 6) });
+      const pf = c.take('prefect'); if (pf) say(pf, 'please go to sleep a bit, tired brains fail papers 🙏', { gap:scRand(3, 6) });
+      say(c.any(), `who has paid for Spain (${EV_TRIP})? i heard only people who pass can go 😭`, { gap:scRand(3, 6), keepCase:true });
+      say(c.any(), 'no one is sleeping tonight 😂', { gap:scRand(3, 6) });
+    } else if (w === 3){
+      say(a, 'cannot sleep 😩 every time i close my eyes i see questions', { gap:1 });
+      if (b) say(b, `same 😭 ${scFirst(a)} please do not leave me alone in the hall tomorrow`, { gap:scRand(3, 6), keepCase:true });
+      say(c.any(), 'i am eating garri at 1am to stay awake 😂', { gap:scRand(3, 6) });
+      say(c.any(), `think of Spain ✈️🇪🇸 ${EV_TRIP} is waiting after the last paper`, { gap:scRand(3, 6), keepCase:true });
+    } else {
+      say(a, `3 hours to ${P1} and i have not slept 💀`, { gap:1, keepCase:true });
+      say(c.any(), 'phone goes in the bag, bag goes far away 📵😭', { gap:scRand(3, 6) });
+      const cl = c.take('clown'); if (cl) say(cl, 'see you in the exam hall, bring snacks for my soul 😂', { gap:scRand(3, 6), hype:true });
+      say(c.any(), 'we are going to Spain!! just pass first 🙏✈️', { gap:scRand(3, 6) });
+    }
+    out = gi ? scJoin(out, B.L) : B.L;
+  });
+  return out;
+};
+function evTick(){
+  try {
+    if (!OWN.kids.length || !SC()) return; const X = EXP(); X.ev = X.ev || {}; const m = clockMin(), dk = dateKey(), T = evTomorrowExam();
+    const once = k => { if (X.ev[k]) return false; X.ev[k] = 1; const ks = Object.keys(X.ev); if (ks.length > 60) ks.slice(0, 20).forEach(q => { delete X.ev[q]; }); return true; };
+    if (T){
+      if (m >= EV_REV && once(dk + 'r')) evRevision(T);
+      if (m >= EV_ANN && !X.ev[dk + 'a']){ X.ev[dk + 'a'] = 1; evAnnounce({ name:T.name, date:T.date }); }
+      if (m >= 21 * 60 + 45 && once(dk + 'w1')) scEvent('examnight', { wave:1, papers:evPapers(T.date) });
+      if (m >= 23 * 60 + 30 && once(dk + 'w2')) scEvent('examnight', { wave:2, papers:evPapers(T.date) });
+    }
+    if (scPanicNight(m) && m < SC_WAKE){
+      if (m >= 90 && once(dk + 'w3')) scEvent('examnight', { wave:3, papers:evPapers(clockDate()) });
+      if (m >= 240 && once(dk + 'w4')) scEvent('examnight', { wave:4, papers:evPapers(clockDate()) });
+    }
+  } catch (e) { console.warn('evTick', e); }
+}
+setInterval(evTick, 5000);
+ACT.evpost = () => { const nx = exNextExam(); if (!nx){ toast('No exam is scheduled to announce.'); return; } evAnnounce({ name:nx.name, date:nx.start }); };
+function evSection(){
+  const X = EXP(), dk = dateKey(), T = evTomorrowExam(), nx = exNextExam(), pn = scPanicNight(), done = !!X.ev && (X.ev[dk + 'a'] || X.lastAnn === dk), rev = !!X.ev && X.ev[dk + 'r'];
+  return `<section class="o-sec"><h3>Evening Revision &amp; Final Announcements <small>Exam eve: revision wrap-up, official notice, panic night</small></h3>
+    <div class="o-chips"><span class="o-chip">Exam tomorrow <b>${T ? 'Yes · ' + escH(T.name) : 'No'}</b></span><span class="o-chip">17:00 revision wrap-up <b>${rev ? 'Done' : T ? 'Due tonight' : '—'}</b></span><span class="o-chip">18:00 Owner notice <b>${done ? 'Posted' : T ? 'Due tonight' : '—'}</b></span><span class="o-chip">Panic night <b>${pn ? 'On: lights-out lifted' : 'Off'}</b></span><span class="o-chip">Notices posted <b>${X.tot.ann || 0}</b></span></div>
+    <div class="o-item"><div class="o-main"><b>Official exam-day timetable &amp; phone-ban warning</b><span>The evening before every exam day, teachers run a 30-minute revision wrap-up at 17:00 and you post the timetable and a strict phone-ban warning at 18:00 to the Student chats and the School Parents' Group Chat. Post it now if you want it out early.</span></div><div class="o-btns"><button type="button" class="o-b g" data-act="evpost" ${nx ? '' : 'disabled'}>📢 Post now${nx ? ' · ' + escH(nx.name) : ''}</button></div></div>
+    <p class="o-note">On exam eves the pupils' lights-out is lifted from ${fmtTime(SC_LIGHTS_OUT)} until the morning, so they panic-chat all night about the subjects, who they are seated next to, and the ${EV_TRIP} Spain excursion waiting after the last paper.</p></section>`;
+}
+{ const _vex3 = viewExam; viewExam = function(){ return evSection() + _vex3(); }; }
+
 function scSend(){
   const S = SC(), inp = document.getElementById('sc-in'), txt = (inp ? inp.value : S.draft || '').trim();
   if (!txt) return;
@@ -15050,7 +15917,7 @@ const NAV = [
   { id:'fb', n:'Finance & Board', ic:'💰', tabs:['fin', 'board', 'social'] },
 ];
 const NAV_TAB = { ops:['⚡', 'Live Actions'], fest:['🎄', 'Festive'], exam:['📝', 'Exams & Terms'], asmt:['📋', 'Assessments & Reports'], lp:['⭐', 'Lesson Points'], stand:['🏆', 'Standings'], sched:['🗓️', 'Schedule'], tt:['🧑‍🎓', 'Class Life'],
-  adm:['🎓', 'Admissions'], schat:['💬', 'Student Chat'], snack:['🍪', 'Snack Cards'], pass:['🎫', 'Pick-Up Passes'], staff:['👩‍🏫', 'Staff'], sup:['📦', 'Supplies'], fac:['🏗️', 'Facilities'], grow:['🌱', 'Expansion'], cal:['📅', 'Calendar'],
+  adm:['🎓', 'Admissions'], schat:['💬', 'Student Chat'], snack:['🍪', 'Snack Cards'], pass:['🎫', 'Pick-Up Passes'], staff:['👩‍🏫', 'Staff'], sup:['📦', 'Supplies'], fac:['🏗️', 'Facilities'], grow:['🌱', 'Expansion'], cal:['📅', 'Calendar & Events'],
   fin:['💰', 'Finance Ledger'], board:['🏛️', 'Boardroom'], social:['📣', 'Social Media'] };
 const navCatOf = id => NAV.find(c => c.tabs.includes(id));
 function navCounts(){   // live counters: { tab: { n, k:'red'|'gold', t:'what it means' } }
@@ -15058,6 +15925,7 @@ function navCounts(){   // live counters: { tab: { n, k:'red'|'gold', t:'what it
   try { const n = Object.values(SC().groups).reduce((a, g) => a + (g.unread || 0), 0); if (n) o.schat = { n, k:'red', t:'unread student messages' }; } catch (e) { /* chat not ready */ }
   try { const n = OWN.asmt.items.filter(x => x.status === 'pending').length; if (n) o.asmt = { n, k:'gold', t:'assessments waiting for sign-off' }; } catch (e) { /* none */ }
   try { const n = OWN.applicants.length; if (n) o.adm = { n, k:'gold', t:'applicants waiting' }; } catch (e) { /* none */ }
+  try { const t = spainNext(), r = t && spainSt().trips[t.id]; if (t && spainPhase(t) === 'open' && !r && OWN.kids.length) o.cal = { n:1, k:'gold', t:'Spain excursion is open for booking' }; } catch (e) { /* none */ }
   try { const n = Object.keys(CATALOG).filter(k => daysLeft(k) <= 3).length; if (n) o.sup = { n, k:'red', t:'supplies running low' }; } catch (e) { /* none */ }
   return o;
 }
