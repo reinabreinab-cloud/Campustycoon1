@@ -1510,10 +1510,11 @@ class Avatar {
   }
   applyPose(force) {
     if (this.skip && !force) return;   // off-screen: no skinning, no buffer upload
-    const P = this.pose, key = [P.walk, P.amp, P.sit, P.knee, P.armFwd, P.armOut, P.upL, P.upR].join(',');
+    const P = this.pose, key = [P.walk, P.amp, P.sit, P.knee, P.armFwd, P.armOut, P.upL, P.upR, P.sa, P.sb, P.sf].join(',');
     if (!force && key === this.poseKey) return; this.poseKey = key;
     const p = this.posAttr.array, n = this.nrmAttr.array, rp = this.restP, rn = this.restN;
-    const sw = Math.sin(P.walk) * P.amp, ak = (Math.PI / 2) * P.knee * P.sit, ah = -(Math.PI / 2) * P.sit;
+    /* seated legs: P.sa / P.sb are the hip and knee flexion solved by the sit solver (feet on the floor); without them the classic 90-degree pose is used */
+    const sw = Math.sin(P.walk) * P.amp, ak = P.sb !== undefined ? P.sb : (Math.PI / 2) * P.knee * P.sit, ah = P.sa !== undefined ? -P.sa : -(Math.PI / 2) * P.sit, sf = P.sf || 0;
     const yh = this.yh, yk = this.yk, ys = this.ys, ye = this.ye, ew = this.ew;
     const rot = (a, y0, y, z, out) => { const c = Math.cos(a), s = Math.sin(a), dy = y - y0; out[0] = y0 + dy * c - z * s; out[1] = dy * s + z * c; };
     const o = [0, 0];
@@ -1524,6 +1525,7 @@ class Avatar {
       const l = this.lw[i], k = this.kw[i], sd = this.sd[i];
       let y = rp[i * 3 + 1], z = rp[i * 3 + 2], ny = rn[i * 3 + 1], nz = rn[i * 3 + 2];
       const kk = ak + (sd > 0 ? fxL : fxR);
+      if (sf && y < 0.13) { const fw = 1 - sstep(0.06, 0.12, y); if (fw > 0.001) { rot(sf * fw, 0.05, y, z, o); y = o[0]; z = o[1]; rot(sf * fw, 0, ny, nz, o); ny = o[0]; nz = o[1]; } }   // ankle: keeps the sole flat while the shin leans
       if (k > 0.001 && kk) { const a = kk * k; rot(a, yk, y, z, o); y = o[0]; z = o[1]; rot(a, 0, ny, nz, o); ny = o[0]; nz = o[1]; }
       const a2 = (ah + sw * 0.7 * sd) * l;
       if (a2) { rot(a2, yh, y, z, o); y = o[0]; z = o[1]; rot(a2, 0, ny, nz, o); ny = o[0]; nz = o[1]; }
@@ -2303,6 +2305,21 @@ function gableGeo(w, d, h){
     const g = new THREE.ExtrudeGeometry(sh, { depth:w, bevelEnabled:false }); g.translate(0, 0, -w / 2); g.rotateY(Math.PI / 2); return g;
   });
 }
+const SIT_GY = [1.0, 1.06, 1.2, 1.26, 1.32, 1.38, 1.44, 1.5, 1.56, 1.62, 1.68], BLK_FLOOR = 0.13;   // pupil height scale per grade (matches GRADE_Y); classroom floor surface
+const seatRelOf = sy => 0.10 * sy, deskRelOf = sy => 0.315 * sy;   // chair top / desk top above the floor for a pupil of height scale sy
+function classDeskRow(g, r){
+  const P = g.userData.deskPar, bd = P.bd, col = P.col, sy = SIT_GY[Math.max(0, Math.min(P.ord, SIT_GY.length - 1))], sz = 1 + (sy - 1) * 0.4;
+  const seatT = BLK_FLOOR + seatRelOf(sy), deskT = BLK_FLOOR + deskRelOf(sy), pz = -bd / 2 + 1.0 + r * 0.45, dz = pz - 0.205 * sz, grp = new THREE.Group(); g.add(grp); g.userData.deskRows[r] = grp;
+  box(grp, 2.06, 0.02, 0.19 * sz, '#EBC08A', 0, deskT - 0.02, dz);                                  // desk top
+  for (const sx of [-1, 1]) box(grp, 0.02, deskT - BLK_FLOOR - 0.02, 0.19 * sz, '#D9A066', sx * 1.03, BLK_FLOOR, dz);   // end panels
+  for (let k = 0; k < 5; k++){
+    const px = (k - 2) * 0.42;
+    box(grp, 0.15, 0.018, 0.14 * sz, col, px, seatT - 0.018, pz + 0.005);                           // seat
+    box(grp, 0.15, 0.13 * sy, 0.014, col, px, seatT, pz + 0.075 * sz);                              // backrest
+    cyl(grp, 0.012, 0.016, seatT - BLK_FLOOR - 0.018, '#5B6470', px, BLK_FLOOR, pz + 0.005, 6);       // pedestal
+  }
+  return grp;
+}
 function classBlock(parent, cx, cz, bw, bd, ord, st){
   const [id, nm, col, tint] = BLK_ST.find(a => a[0] === st), g = new THREE.Group(); g.position.set(cx, 0, cz); parent.add(g);
   box(g, bw + 0.3, 0.06, bd + 0.3, '#E8DFC8', 0, 0.04, 0); blockPath(g, bd);        // paved base, front path and step
@@ -2320,15 +2337,9 @@ function classBlock(parent, cx, cz, bw, bd, ord, st){
   { const ap = assessPosterMesh(0.34, 0.5); ap.position.set(bw / 2 - 0.31, 0.78, -bd / 2 + T + 0.015); g.add(ap); }   // framed 'Types of Classroom Assessments (1–10)' chart
   // teacher's desk and chair
   box(g, 0.6, 0.3, 0.26, '#8E5B33', 0, 0.13, -bd / 2 + 0.42); box(g, 0.18, 0.2, 0.18, '#C4623A', 0, 0.13, -bd / 2 + 0.72);
-  // ten pupil desks (two rows of five); pupils sit down as children join this class
-  g.userData.pupils = [];
-  for (let r = 0; r < 2; r++) for (let k = 0; k < 5; k++){
-    const dx = (k - 2) * 0.41, dz = -0.12 + r * 0.55;
-    box(g, 0.3, 0.2, 0.2, '#D9A066', dx, 0.13, dz); box(g, 0.26, 0.04, 0.17, '#EBC08A', dx, 0.33, dz);
-    const pu = new THREE.Group(); pu.position.set(dx, 0.13, dz + 0.24); g.add(pu);
-    rbox(pu, 0.15, 0.22, 0.1, col, 0, 0.04, 0, 0.04); sph(pu, 0.07, ['#8D5A3B', '#6B4328', '#A56C45', '#C68B5C'][(k + r * 2) % 4], 0, 0.34, 0, 12);
-    pu.visible = false; g.userData.pupils.push(pu);
-  }
+  // pupil desks and chairs: sized to this grade's pupils and laid out on the same grid they are seated on (5 columns, rows 0.45 apart); the third row appears only when the class cap goes above 10
+  g.userData.pupils = []; g.userData.deskRows = []; g.userData.deskPar = { bd, col, ord };
+  classDeskRow(g, 0); classDeskRow(g, 1);
   // door sign above the entrance
   const tex = canvasTex(320, 120, (c, w, h) => {
     c.fillStyle = col; c.fillRect(0, 0, w, h); c.strokeStyle = '#fff'; c.lineWidth = 6; c.strokeRect(5, 5, w - 10, h - 10);
@@ -3694,6 +3705,33 @@ const MODEL = { girl: MODELS[0], boy: MODELS[1] };
 const rnd = (a, b) => a + Math.random() * (b - a), pickOne = (a) => a[Math.floor(Math.random() * a.length)];
 const KID_NAMES = ['Kofi', 'Ama', 'Kwame', 'Abena', 'Yaw', 'Efua', 'Kojo', 'Esi', 'Nii', 'Akua', 'Kwaku', 'Adwoa', 'Selorm', 'Delali'];
 const STAND = { sit: 0, knee: 1, armFwd: 0, armWave: 0, lie: 0 };
+/* ---------- seated posture solver: where the pelvis rests, how the hips and knees fold so the feet find the floor, and where the hands land on a desk ---------- */
+const SEAT_EASE = u => u * u * (3 - 2 * u);
+function seatMetrics(av){
+  if (av._sm) return av._sm;
+  let sole = 1e9, mA = 1e9; for (const i of av.legIdx) sole = Math.min(sole, av.restP[i * 3 + 1]); for (const i of av.armIdx) mA = Math.min(mA, av.restP[i * 3 + 1]);
+  const P = av.pose, keep = [P.sit, P.knee, P.sa, P.sb, P.sf, av.poseKey];   // measure the thigh underside in the classic seated pose, once per avatar
+  P.sit = 1; P.knee = 1; P.sa = P.sb = P.sf = undefined; av.applyPose(true);
+  const p = av.posAttr.array, rp = av.restP; let mn = 1e9;
+  for (const i of av.legIdx) if (rp[i * 3 + 1] > av.yk + 0.03 && Math.abs(rp[i * 3]) < 0.25) mn = Math.min(mn, p[i * 3 + 1]);
+  [P.sit, P.knee, P.sa, P.sb, P.sf] = keep; av.poseKey = null; av.applyPose(true);
+  const hl = mn < 1e8 ? Math.max(0.02, av.yh - mn) : av.yh * 0.26;
+  return (av._sm = { sole: sole < 1e8 ? sole : 0, mA: mA < 1e8 ? mA : av.ys - 0.26, hl });
+}
+/* hip flexion a, knee flexion b for a hip pivot H above the floor (rig units): low seat = legs reach forward, normal seat = thighs level and shins upright, tall seat = thighs slope down and the shins dangle */
+function solveSitLegs(H, L1, L2, bReq){
+  const PI2 = Math.PI / 2; let a = PI2, b = Math.max(0, bReq);
+  if (H <= L2){ b = Math.min(b, Math.asin(Math.max(0, H) / L2)); }
+  else { a = b = Math.max(1.2, Math.acos(Math.min(1, (H - L2) / L1))); }   // seat above the reach of the legs: thighs stay (nearly) level on the seat and the shins dangle, never straight legs through the bench
+  return [a, b];
+}
+/* arm swing (armFwd) that puts the fingertips on a surface: shoulder-to-hand drop dn in rig units, with the same elbow rule the rig uses */
+function solveArmReach(u, f, dn){
+  const D = ph => u * Math.cos(ph) + f * Math.cos(ph + Math.min(1.75, 0.1 + 0.55 * ph));
+  let lo = 0.02, hi = 1.4; if (dn >= D(lo)) return lo; if (dn <= D(hi)) return hi;
+  for (let k = 0; k < 18; k++){ const mid = (lo + hi) / 2; if (D(mid) > dn) lo = mid; else hi = mid; }
+  return (lo + hi) / 2;
+}
 const groundAt = (x, z) => ((x > 2 && x < 13 && z > 13 && z < 20) || (x > -17 && x < -6 && z > 14 && z < 21) || (x > -2.4 && x <= 2 && z > 16 && z < 20) || (x > -5.7 && x <= -2.4 && z > 16 && z < 20) || (x > 21 && x < 29 && z > 12.7 && z < 16.6) || (x > 30.6 && x < 39 && z > 12.7 && z < 16.6) || (x > 30.6 && x < 35.2 && z > 18.4 && z < 21.6) || (x > 21 && x < 24.9 && z > 18.4 && z < 21.6) || (x > 25.9 && x < 29.5 && z > 18.4 && z < 21.6) || (x > 60.4 && x < 65.8 && z > 18.4 && z < 21.6) ? FLOOR : 0.045);
 let gameNow = 0, mode = 'closed', preMode = 'closed';   // preMode = what the Preschool department is doing (its own routine inside the general periods)
 
@@ -3826,6 +3864,7 @@ class Actor {
     const P = this.av.pose, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), cl = (v, a, b) => Math.min(b, Math.max(a, v)), sdt = Math.min(dt, 0.05);
     let moving = false; const yaw0 = this.yaw, px0 = this.x, pz0 = this.z, spd = this.speed * (this.brisk ? 1.3 : 1) * (1 - 0.18 * (this.tiredS || 0) + 0.08 * (this.stressS || 0));   // brisk pace on the way to class, meals and Reception
     if (this.anim) { this.anim(dt, t); this.v = 0; }
+    else if (this.path.length && this.av.pose.sit > 0.4 && (this.tp.sit || 0) < 0.5 && this.seatKeep !== undefined) { this.v = 0; }   // still on the seat: finish standing up (hips and knees unfold) before walking off
     else if (this.path.length) {
       const w = this.path[0], dx = w.x - this.x, dz = w.z - this.z, d = Math.hypot(dx, dz), last = this.path.length === 1;
       /* locomotion: accelerate from rest, ease off into the destination and slow for sharp turns (no more constant-speed gliding) */
@@ -3856,7 +3895,17 @@ class Actor {
     /* gesture parameters (arm raise, wave amplitudes, speaking hop, lean) are blended, never switched, so talking / writing / pointing / hand-raising fade in and out */
     const G = this.gs || (this.gs = { armFwd: 0, upL: 0, upR: 0, aw: 0, wl: 0, wr: 0, hop: 0, bend: 0, nod: 0, frq: 4.5, wph: 0 });
     const still = moving ? 0 : 1;
-    S(G, 'armFwd', still * (tp.armFwd || 0), 0.1, sdt, 'g.armFwd'); S(G, 'upL', still * (tp.upL || 0), 0.13, sdt, 'g.upL'); S(G, 'upR', still * (tp.upR || 0), 0.13, sdt, 'g.upR');
+    let armT = tp.armFwd || 0;
+    if (this.seatKeep !== undefined && (tp.sit || 0) > 0.5 && !this.anim && !this.av.stub && !tp.upL && !tp.upR && armT >= 0.1 && armT < 0.96){
+      const M = seatMetrics(this.av), sy = this.av.root.scale.y || 1, hipW = this.seatKeep + M.hl * sy, shW = hipW + (this.av.ys - this.av.yh) * sy;
+      const desk = this.spot && this.spot.deskY !== undefined, surf = desk ? this.spot.deskY : hipW + 0.11 * sy;   // desk / table top, else the thighs
+      if (desk ? armT >= 0.1 : armT < 0.4){
+        const key = surf.toFixed(3) + '|' + shW.toFixed(3) + '|' + sy.toFixed(3), c = this._dk;
+        if (!c || c.k !== key) this._dk = { k:key, v:solveArmReach(this.av.ys - this.av.ye, this.av.ye - M.mA, Math.max(0.01, (shW - surf - 0.006) / sy)) };
+        armT = Math.max(0.1, this._dk.v + (desk ? 0.04 + 0.6 * (tp.armWave || 0) + 0.6 * Math.abs(tp.waveR || 0) : 0.02));   // a touch above the surface, plus room for the writing / scribble motion
+      }
+    }
+    S(G, 'armFwd', still * armT, 0.1, sdt, 'g.armFwd'); S(G, 'upL', still * (tp.upL || 0), 0.13, sdt, 'g.upL'); S(G, 'upR', still * (tp.upR || 0), 0.13, sdt, 'g.upR');
     S(G, 'aw', still * (tp.armWave || 0), 0.15, sdt, 'g.aw'); S(G, 'wl', still * (tp.waveL || 0), 0.15, sdt, 'g.wl'); S(G, 'wr', still * (tp.waveR || 0), 0.15, sdt, 'g.wr');
     S(G, 'hop', still * (tp.hop || 0), 0.15, sdt, 'g.hop'); S(G, 'bend', still * (tp.lean || 0), 0.22, sdt, 'g.bend'); S(G, 'nod', still * (tp.nod || 0), 0.2, sdt, 'g.nod'); S(G, 'frq', tp.freq || 4.5, 0.25, sdt, 'g.frq');
     G.wph += sdt * G.frq;   // integrate the wave phase (rather than t * freq) so a change of tempo never jumps the arms
@@ -3871,14 +3920,27 @@ class Actor {
     this.va = (this.va || 0) + (vAct - (this.va || 0)) * Math.min(1, sdt * 20); const vg = Math.min(1, this.va / spd);
     S(P, 'amp', this.va > 0.04 ? Math.min(0.55, 0.1 + 0.45 * Math.pow(vg, 0.85)) : 0, 0.08, sdt, 'p.amp');   // swing size scales with real speed: slow shuffle = small swing, brisk = full swing
     P.walk += moved * (this.adult ? 4.16 : 8.63);   // stride phase advances by distance actually covered, so planted feet never skate   // phase follows distance travelled (and keeps running while slowing, so limbs never freeze mid-stride)
+    /* seated posture: the pelvis settles onto the seat surface, the hips and knees fold so the soles stay on the floor from the first inch of the move to the last, then the torso eases back upright */
+    if (this.seatY !== undefined) this.seatKeep = this.seatY; else if (P.sit <= 0) this.seatKeep = undefined;
+    let seatH = null, seatLean = 0;
+    if (this.seatKeep !== undefined && P.sit > 0){
+      const A_ = this.av, SY = A_.root.scale.y || 1, u = P.sit, stub = !!A_.stub, M = stub ? null : seatMetrics(A_), hl = M ? M.hl : A_.yh * 0.26, hipW = this.seatKeep + hl * SY;
+      if (!stub && !this.anim){
+        const L1 = A_.yh - A_.yk, L2 = A_.yk - M.sole, H = Math.max(0.02, (hipW - this.gy) / SY), [a, b] = solveSitLegs(H, L1, L2, (Math.PI / 2) * (tp.knee === undefined ? 1 : tp.knee));
+        const e1 = SEAT_EASE(u), e2 = SEAT_EASE(Math.min(1, u * 1.12)), au = a * e1, bu = b * e2, geo = (L1 * Math.cos(au) + L2 * Math.cos(au - bu)) * SY, geoFull = (L1 * Math.cos(a) + L2 * Math.cos(a - b)) * SY;
+        P.sa = au; P.sb = bu; const psi = au - bu; P.sf = psi * Math.max(0, Math.min(1, (1.2 - psi) / 0.7));
+        seatH = geo + (hipW - this.gy - geoFull) * e1;   // hip height above the floor: feet planted while folding, pelvis exactly on the seat once down
+      } else { P.sa = P.sb = P.sf = undefined; seatH = A_.yh * SY + (hipW - this.gy - A_.yh * SY) * u; }
+      const rising = ((this.sv && this.sv['p.sit']) || 0) < 0;
+      seatLean = Math.sin(Math.PI * Math.min(1, Math.max(0, u))) * (rising ? 0.3 : 0.2);   // lean forward over the knees while the weight moves
+    } else { P.sa = P.sb = P.sf = undefined; }
     this.av.applyPose();
     const gT = this.gyO !== null ? this.gyO : groundAt(this.x, this.z);
     if (this.anim) { this.gy = this.gy; if (this.sv) this.sv.gy = 0; } else S(this, 'gy', gT, 0.12, sdt);
     let y = this.gy;
-    if (this.seatY !== undefined) this.seatKeep = this.seatY;   // remember the seat while standing up, so the hips settle down/up with P.sit instead of popping
-    if (this.seatKeep !== undefined && P.sit > 0) y += (this.seatKeep - this.av.yh + 0.02 - this.gy) * P.sit; else if (P.sit <= 0) this.seatKeep = undefined;
+    if (seatH !== null) y += seatH - this.av.yh * (this.av.root.scale.y || 1) * Math.cos(seatLean);   // hip pivot at seatH above the floor (the seat is remembered while standing up, so the hips settle down/up with P.sit instead of popping)
     y += this.lie * ((this.lieY !== undefined ? this.lieY : 0.27) - this.gy);
-    this.bend = G.bend + Math.sin(t * 2.6 + this.ph) * G.nod + (moving ? 0 : 0.11 * tk);   // listening / speaking nod, slouch when tired
+    this.bend = G.bend + Math.sin(t * 2.6 + this.ph) * G.nod + (moving ? 0 : 0.11 * tk) + seatLean;   // listening / speaking nod, slouch when tired
     if (G.hop > 0.0005) y += Math.abs(Math.sin(t * 6 + this.ph)) * G.hop * (1 - P.sit);   // speaking / cheering bounce (standing only)
     const aN = P.amp / 0.55;
     if (P.amp > 0.01) y -= this.av.yh * this.av.root.scale.y * 0.9 * (1 - Math.cos(0.7 * P.amp * Math.abs(Math.sin(P.walk))));   // hips drop in double support so the planted foot stays on the floor
@@ -3902,11 +3964,16 @@ class Actor {
     } else this.glT = 0;
     S(this, 'gl', this.glT || 0, 0.16 - 0.06 * sk, sdt, 'gl');
     this.pitchS = this.pitchS === undefined ? this.pitch : this.sm(this, 'pitchS', this.pitch, 0.12, sdt);
-    this.h.position.set(this.x, y, this.z); this.h.rotation.y = this.yaw;
+    const hb = seatLean ? (this.av.yh * (this.av.root.scale.y || 1) * Math.sin(seatLean)) : 0;   // the lean pivots about the feet: slide back so the hips stay over the seat
+    this.h.position.set(this.x - Math.sin(this.yaw) * hb, y, this.z - Math.cos(this.yaw) * hb); this.h.rotation.y = this.yaw;
+    /* things that belong to the room (classroom chair, desk props) stay put in the world while the pupil sinks onto the seat */
+    if (this.lmObj && this.deskTopY !== undefined){ const k = this.av.root.scale.y || 1, kz = this.av.root.scale.z || 1; this.lmObj.scale.setScalar(k); this.lmObj.position.set(0, this.deskTopY - 0.5 * k - y, (this.deskFwd || 0.205 * kz) - 0.3 * k); }
     /* torso orientation: build the target rotation as a quaternion and slerp toward it (lying down, pitching on swings, lean and twist all blend on the shortest arc) */
-    _aqE.set(-Math.PI / 2 * this.lie + this.pitchS + this.lean + this.bend + breath,
-      Math.sin(P.walk) * 0.06 * aN + Math.sin(t * 0.23 + this.ph) * 0.02 * idl + this.gl,
-      Math.sin(P.walk) * 0.04 * aN - cl(this.yr * 0.011, -0.07, 0.07) * vn + (Math.sin(t * 0.5 + this.ph * 1.3) + 0.5 * Math.sin(t * 0.83 + this.ph)) * 0.011 * idl);
+    /* seated idle sway: slow weight shifts side to side, a breath-sized rock fore and aft and a small turn, only once settled on the seat */
+    const sw_ = (this.seatKeep !== undefined && !moving && !this.anim && this.lie < 0.1) ? SEAT_EASE(Math.min(1, Math.max(0, (P.sit - 0.7) / 0.3))) : 0;
+    _aqE.set(-Math.PI / 2 * this.lie + this.pitchS + this.lean + this.bend + breath + sw_ * Math.sin(t * 0.47 + this.ph * 0.8) * 0.011,
+      Math.sin(P.walk) * 0.06 * aN + Math.sin(t * 0.23 + this.ph) * 0.02 * idl + this.gl + sw_ * Math.sin(t * 0.31 + this.ph * 1.3) * 0.028,
+      Math.sin(P.walk) * 0.04 * aN - cl(this.yr * 0.011, -0.07, 0.07) * vn + (Math.sin(t * 0.5 + this.ph * 1.3) + 0.5 * Math.sin(t * 0.83 + this.ph)) * 0.011 * idl + sw_ * (Math.sin(t * 0.63 + this.ph) * 0.016 + Math.sin(t * 1.51 + this.ph * 2.1) * 0.005));
     _aqT.setFromEuler(_aqE);
     if (this._rqAv !== this.av) { this._rqAv = this.av; this.av.root.quaternion.copy(_aqT); } else this.av.root.quaternion.slerp(_aqT, 1 - Math.exp(-sdt * 24));
     /* blinking */
@@ -4009,11 +4076,7 @@ function thinkTeacher(A) {
   if (A.xrole) return thinkExtra(A);
   if (A.isMatron) return thinkMatron(A);
   if (A.isEscort) return thinkEscort(A); if (A.isCook) return thinkCook(A); if (A.isNurse) return thinkNurse(A); if (window.__facBreak && window.__facBreak(A)) return;
-  if (diningOn() && !A.isReception){
-    const sh = shiftNow(), P = sh === 0 ? [{ r:'BATHG', x:4.7, z:15.4, yaw:-1.5, d:'Escorting the toddlers to wash their hands' }, { r:'KIT', x:26.6, z:15.0, yaw:0, d:'Seating the toddlers at the low tables' }]
-      : [{ r:'KIT', x:25.0, z:12.95, yaw:1.57, d:'Lining up the ' + shiftName(sh) + ' class at the tray counter' }, { r:'KIT', x:26.7, z:12.9, yaw:0, d:'Supervising ' + shiftName(sh) + ' lunch in the dining hall' }];
-    const q = P[stopI++ % 2]; return visit(A, { x:q.x, z:q.z, yaw:q.yaw, region:q.r }, { armFwd:0.2 }, rnd(6, 10), q.d);
-  }
+  if (diningOn() && !A.isReception) return thinkLunchTeacher(A);   // class teachers carry trays to Reception and Year 1, then supervise the canteen
   let s, arm = 0;
   const _ri = A.isReception ? Math.max(0, OWN.staff.filter(isRec).findIndex(t => t.actor === A)) : 0;   // 2nd receptionist stands beside the 1st
   if (A.isReception && (mode === 'dropoff' || mode === 'pickup')) { s = { r: 'REC', x: 4.6 - 0.9 * _ri, z: 18.9 + 0.4 * _ri, yaw: 0.3, d: mode === 'dropoff' ? 'Collecting the daily feeding fees at the Reception desk and clearing children for lunch' : 'Handing children to their parents' }; return visit(A, { x: s.x, z: s.z, yaw: s.yaw, region: s.r }, {}, rnd(6, 10), s.d); }
@@ -4656,7 +4719,7 @@ function syncPlots(){
 setInterval(() => { try { if (window.__mapOn) syncPlots(); } catch (e) {} }, 400);
 function fillClassrooms(){
   const cnt = {}; for (const n of OWN.kids){ const k = roomKeyOf(n); cnt[k] = (cnt[k] || 0) + 1; }
-  for (const b of BLOCKS){ const n = Math.min(ROOM_CAP, cnt[b.ord + '|' + b.st] || 0), P = b.g.userData.pupils; if (P) P.forEach((pu, i) => { pu.visible = false; }); }
+  for (const b of BLOCKS){ const n = Math.min(ROOM_CAP, cnt[b.ord + '|' + b.st] || 0), P = b.g.userData.pupils; if (P) P.forEach((pu, i) => { pu.visible = false; }); if (b.g.userData.deskPar){ const D = b.g.userData.deskRows; if (ROOM_CAP > 10 && !D[2]) classDeskRow(b.g, 2); if (D[2]) D[2].visible = ROOM_CAP > 10; } }
 }
 setInterval(() => { try { if (window.__mapOn) fillClassrooms(); } catch (e) {} }, 1500);
 function readiness(w){
@@ -5014,10 +5077,10 @@ function buildKitchen(S, F){
   for (let k = 0; k < 4; k++) cyl(g, 0.08, 0.08, 0.02, '#fff', 24.55 + 0.0, Y + 1.12, 13.35 + k * 0.28, 12);
   // dining tables and benches
   for (const tx of [25.6, 27.8]){
-    rbox(g, 0.85, 0.06, 2.3, '#F4E7C8', tx, Y + 0.7, 14.25, 0.02);
-    for (const [lx, lz] of [[-0.35, -1.0], [0.35, -1.0], [-0.35, 1.0], [0.35, 1.0]]) cyl(g, 0.04, 0.04, 0.7, C.woodDk, tx + lx, Y, 14.25 + lz, 6);
-    for (const bx of [-0.65, 0.65]){ rbox(g, 0.28, 0.07, 2.2, C.blue, tx + bx, Y + 0.38, 14.25, 0.02); for (const lz of [-0.9, 0.9]) cyl(g, 0.035, 0.035, 0.38, C.woodDk, tx + bx, Y, 14.25 + lz, 6); }
-    for (let k = 0; k < 4; k++){ cyl(g, 0.12, 0.1, 0.025, '#fff', tx - 0.22, Y + 0.76, 13.45 + k * 0.5, 14); cyl(g, 0.12, 0.1, 0.025, '#fff', tx + 0.22, Y + 0.76, 13.45 + k * 0.5, 14); cyl(g, 0.03, 0.03, 0.08, [C.red, C.yellow, C.green, C.blue][k], tx, Y + 0.76, 13.5 + k * 0.5, 8); }
+    rbox(g, 0.85, 0.06, 2.3, '#F4E7C8', tx, Y + 0.44, 14.25, 0.02);   // pupil-height dining tables and benches (hips level with the bench, feet near the floor)
+    for (const [lx, lz] of [[-0.35, -1.0], [0.35, -1.0], [-0.35, 1.0], [0.35, 1.0]]) cyl(g, 0.04, 0.04, 0.44, C.woodDk, tx + lx, Y, 14.25 + lz, 6);
+    for (const bx of [-0.65, 0.65]){ rbox(g, 0.28, 0.07, 2.2, C.blue, tx + bx, Y + 0.17, 14.25, 0.02); for (const lz of [-0.9, 0.9]) cyl(g, 0.035, 0.035, 0.17, C.woodDk, tx + bx, Y, 14.25 + lz, 6); }
+    for (let k = 0; k < 4; k++){ cyl(g, 0.12, 0.1, 0.025, '#fff', tx - 0.22, Y + 0.5, 13.45 + k * 0.5, 14); cyl(g, 0.12, 0.1, 0.025, '#fff', tx + 0.22, Y + 0.5, 13.45 + k * 0.5, 14); cyl(g, 0.03, 0.03, 0.08, [C.red, C.yellow, C.green, C.blue][k], tx, Y + 0.5, 13.5 + k * 0.5, 8); }
   }
   // low toddler-height tables and stools for the preschool lunch shift
   for (const tx of [25.7, 27.5]){
@@ -5727,7 +5790,7 @@ const COOK_STOPS = [
 ];
 let cookI = 0;
 function thinkCook(A){
-  if (diningOn() && shiftNow() === 0) return visit(A, { x:26.6, z:15.0, yaw:0, region:'KIT' }, { armFwd:0.7 }, rnd(6, 10), 'Serving plated hot meals to the toddlers at their low tables');
+  if (diningOn() && shiftNow() === 0) return visit(A, { x:24.05, z:15.3, yaw:Math.PI / 2, region:'KIT' }, { armFwd:0.7 }, rnd(6, 10), 'Plating hot trays at the hatch for the class teachers to carry to Reception and Year 1');
   if (mode === 'snack'){ return visit(A, { x:24.05, z:15.3, yaw:Math.PI / 2, region:'KIT' }, { armFwd:0.7 }, diningOn() ? rnd(6, 10) : 1e9, diningOn() ? 'Serving trays at the counter' : 'Serving lunch at the hatch'); }
   const s = COOK_STOPS[cookI++ % COOK_STOPS.length]; visit(A, { x:s.x, z:s.z, yaw:s.yaw, region:'KIT' }, { armFwd:0.55, armWave:0.25 }, rnd(8, 14), s.d);
 }
@@ -5739,19 +5802,25 @@ const kidShift = n => wingOf(n) === 'pre' ? 0 : 1 + Math.max(0, STREAM_IDS.index
 const shiftName = i => i === 0 ? 'Preschool' : streamBy(STREAM_IDS[i - 1]).n;
 function shiftNow(){ const b = lunchPeriod(); if (!b) return -1; return Math.min(3, Math.max(0, Math.floor((clockMin() - b.from) / b.dur * 4))); }
 const DINE_SEATS = [], TOD_SEATS = [];
-[[25.6, -0.65, 1.57], [25.6, 0.65, -1.57], [27.8, -0.65, 1.57], [27.8, 0.65, -1.57]].forEach(([tx, o, yaw]) => { for (let j = 0; j < 4; j++) DINE_SEATS.push({ x:tx + o, z:13.4 + j * 0.5, yaw, region:'KIT', seatY:FLOOR + 0.4 }); });
-[25.7, 27.5].forEach(tx => { for (let k = 0; k < 3; k++){ const sx = tx - 0.5 + k * 0.5; TOD_SEATS.push({ x:sx, z:15.45, yaw:0, region:'KIT', seatY:FLOOR + 0.26 }, { x:sx, z:16.4, yaw:Math.PI, region:'KIT', seatY:FLOOR + 0.26 }); } });
+[[25.6, -0.65, 1.57], [25.6, 0.65, -1.57], [27.8, -0.65, 1.57], [27.8, 0.65, -1.57]].forEach(([tx, o, yaw]) => { for (let j = 0; j < 4; j++) DINE_SEATS.push({ x:tx + o, z:13.4 + j * 0.5, yaw, region:'KIT', seatY:FLOOR + 0.24, deskY:FLOOR + 0.50 }); });
+[25.7, 27.5].forEach(tx => { for (let k = 0; k < 3; k++){ const sx = tx - 0.5 + k * 0.5; TOD_SEATS.push({ x:sx, z:15.45, yaw:0, region:'KIT', seatY:FLOOR + 0.28, deskY:FLOOR + 0.45 }, { x:sx, z:16.4, yaw:Math.PI, region:'KIT', seatY:FLOOR + 0.28, deskY:FLOOR + 0.45 }); } });
 function thinkDine(A){
-  const n = A.name, sh = kidShift(n), cur = shiftNow(), pre = sh === 0, key = dateKey() + SCHOOL.periodId, i = A.kidIdx || 0;
+  /* Reception and Year 1 stay in their own classroom at lunch: their class teachers carry the trays over and serve every child at their desk */
+  const n = A.name, cur = shiftNow(), key = dateKey() + SCHOOL.periodId, i = A.kidIdx || 0;
   if (A.dKey !== key){ A.dKey = key; A.dStep = 0; }
-  const cls = { ...seatOf(spots.chair, i) };
-  if (!feedCleared(n)) return visit(A, cls, { sit:1, knee:1, armFwd:0.3 }, 4, 'Waiting in class: the Daily Feeding Fee has not been paid yet');
-  if (cur < sh) return visit(A, cls, { sit:1, knee:1, armFwd:0.3 }, 3, 'Waiting in class for the ' + shiftName(sh) + ' lunch shift');
-  if (cur > sh) return visit(A, cls, { sit:1, knee:1, armFwd:0.3 }, 1e9, 'Back in class after lunch');
-  if (A.dStep === 0){ A.dStep = pre ? 2 : 1; return visit(A, pickOne(spots.sink), { armFwd:0.9, armWave:0.3 }, 4, pre ? 'Washing hands with the teacher before lunch' : 'Washing hands before lunch'); }
-  if (A.dStep === 1){ A.dStep = 2; return visit(A, { x:25.15, z:13.35 + (i % 4) * 0.28, yaw:-1.57, region:'KIT' }, { armFwd:0.8 }, 3.5, 'Collecting a tray at the counter'); }
-  const seat = { ...(pre ? TOD_SEATS[i % TOD_SEATS.length] : DINE_SEATS[i % DINE_SEATS.length]) };
-  return visit(A, seat, { sit:1, knee:1, armFwd:0.85, armWave:0.18 }, rnd(5, 8), pre ? 'Eating a plated hot meal served at the low table' : 'Eating lunch together in the dining hall');
+  const cls = { ...seatOf(spots.chair, i) }, still = (d, sec) => visit(A, cls, { sit:1, knee:1, armFwd:0.3 }, sec || 4, d);
+  const lm = feedLunchMode(n);   // 'school' (fee paid) | 'packed' (food from home) | 'remind' (polite reminder sent to the parents)
+  let room = ''; try { room = roomKeyOf(n); } catch (e) { /* optional */ }
+  if (lm === 'remind' || lm === 'wait') return still(lm === 'remind' ? 'Waiting at their desk: no school lunch until the Feeding Fee is paid (a polite reminder has gone to the parents)' : 'Waiting at their desk: the Daily Feeding Fee has not been paid yet');
+  if (lm === 'packed'){
+    if (cur > 0) return still('Back in class after lunch', 1e9);
+    return visit(A, cls, { sit:1, knee:1, armFwd:0.85, armWave:0.18 }, rnd(5, 8), 'Eating a packed lunch from home at their desk (Feeding Fee unpaid)');
+  }
+  if (cur > 0 && !feedLate(n)) return still('Back in class after lunch', 1e9);
+  if (A.dStep === 0){ A.dStep = 1; return visit(A, pickOne(spots.sink), { armFwd:0.9, armWave:0.3 }, 4, 'Washing hands with the teacher before lunch'); }
+  if (!lunchServed(room)) return still('Sitting at their desk, waiting for their class teacher to bring the lunch trays', 3);
+  { const C = CAN(); if (!C.day.served.includes(n)) C.day.served.push(n); }
+  return visit(A, cls, { sit:1, knee:1, armFwd:0.85, armWave:0.18 }, rnd(5, 8), 'Eating lunch at their desk, served by their class teacher');
 }
 const NURSE_STOPS = [
   { x:22.65, z:20.3, yaw:0.3, d:'Checking on the sick bay beds' }, { x:22.0, z:19.05, yaw:Math.PI, d:'Restocking the first-aid cabinet' },
@@ -7060,7 +7129,7 @@ function feedCredit(cash, label){ if (cash > 0){ OWN.cash += cash; OWN.extraRev 
 function feedAlert(k, via){
   const T = OWN.feed.today, f = pmFam(k), fee = T ? T.fee : OWN.feedFee;
   pmPush({ from:'Reception · Daily Feeding Ledger', kid:k, pers:f.pers, when:'billing', mood:'warn', time:fmtTime(clockMin()),
-    text:`${f.name} has not paid ${k}'s Daily Feeding Fee (${money(fee)}) ${via === 'bus' ? 'on the school bus this morning' : 'at Reception this morning'}, so ${k} is not cleared for Canteen lunch yet.`,
+    text:`${f.name} has not paid ${k}'s Daily Feeding Fee (${money(fee)}) ${via === 'bus' ? 'on the school bus this morning' : 'at Reception this morning'}, so ${k} is not cleared for Canteen lunch yet. At lunchtime ${k} will either eat a packed lunch from home or Reception will send the parents a polite reminder.`,
     q:[rpl('Chase the parent to pay', 1, 'messaged the parent to pay the feeding fee at Reception.', { feed:'chase' }), rpl('Lunch on credit today', 0, 'allowed lunch on credit; it is added to tomorrow\'s fee.', { feed:'credit' }), rpl('Hold lunch until paid', -1, 'held lunch until the fee is paid.', { feed:'hold' })] });
   pmBadge(true);
 }
@@ -7119,7 +7188,8 @@ function thinkEscort(A){
     _fd.apply(this, arguments);
     const T = OWN.feed.today; if (!T || T.key !== dateKey()) return;
     if (T.bus.pending) feedHandover();
-    const unfed = OWN.kids.filter(n => !feedCleared(n));
+    const F = FEEDS(); F.miss = F.miss || {}; OWN.kids.forEach(n => { if (!feedCleared(n)) F.miss[n] = (F.miss[n] || 0) + 1; });
+    const unfed = OWN.kids.filter(n => !feedCleared(n) && !(T.lunch && T.lunch[n] === 'packed'));
     if (unfed.length){ pmSat(-Math.min(3, unfed.length)); OWN.notes.push('Daily Feeding Fee not cleared today, so no Canteen lunch: ' + unfed.join(', ') + '. Parents were unhappy.'); }
   }; }
 function feedLedgerSection(){
@@ -7129,10 +7199,237 @@ function feedLedgerSection(){
   const owed = Object.keys(OWN.feed.owed);
   return `<section class="o-sec"><h3>Daily Feeding Ledger <small>Registro Diario de Comedor</small></h3>
     <div class="o-chips"><span class="o-chip">Daily Feeding Fee <b>${money(OWN.feedFee)}</b> / child / day</span><span class="o-chip">Receptionist <b>${hasRec ? 'collecting at the desk' : 'none hired'}</b></span><span class="o-chip">Bus Escort Teacher <b>${esc ? esc.short : (facOpen('bus') ? 'none hired' : 'no bus yet')}</b></span>${owed.length ? `<span class="o-chip">On credit <b>${owed.join(', ')}</b></span>` : ''}</div>
-    <p class="o-note">Parents pay the fee every morning at the Reception desk, which clears their child for the mandatory Canteen lunch. Bus riders pay the Bus Escort Teacher, who hands the pooled cash and roster to the Receptionist when the bus arrives. Parents who forgot are flagged in Messages. The fee is not on the termly invoice.</p>
+    <p class="o-note">Parents pay the fee every morning at the Reception desk, which clears their child for the mandatory Canteen lunch. Bus riders pay the Bus Escort Teacher, who hands the pooled cash and roster to the Receptionist when the bus arrives. Parents who forgot are flagged in Messages. Unpaid pupils eat a packed lunch from home or the parents get a polite reminder (see the Student Feeding Fee Register below). The fee is not on the termly invoice.</p>
     ${rows ? `<div class="o-scroll"><table><thead><tr><th>Day</th><th>Paid at Reception</th><th>Paid on the bus</th><th>Not paid</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="o-empty">No mornings recorded yet.</p>'}</section>`;
 }
-{ const _vf = viewFin; viewFin = function(){ return feedLedgerSection() + _vf.apply(this, arguments); }; }
+/* ---------- FEEDING FEE TRACKING & LUNCH ELIGIBILITY: only pupils whose fee is Paid are served school lunch ---------- */
+const FEEDS = () => { const F = OWN.feed; F.rem = F.rem || {}; F.late = F.late || {}; F.miss = F.miss || {}; F.f = F.f || 'all'; return F; };
+const feedLate = n => FEEDS().late[n] === dateKey();
+function feedReminder(k){   // one polite note a day to the parents of a pupil whose fee has not come in
+  const F = FEEDS(), T = F.today, f = pmFam(k), key = dateKey(), fee = (T && T.key === key ? T.fee : OWN.feedFee), owed = F.owed[k] || 0, r = F.rem[k] || (F.rem[k] = { n:0, last:null });
+  if (r.last === key || feedCleared(k)) return false;
+  r.n++; r.last = key;
+  const amt = fee + owed, firstN = String(k).split(' ')[0];
+  pmPush({ from:'Reception · Feeding Fee Reminder', kid:k, pers:f.pers, when:'billing', mood:'good', time:fmtTime(clockMin()),
+    text:`📨 Polite reminder sent to ${f.name}: "Dear ${f.name}, we hope ${firstN} is having a lovely day. ${firstN}'s Daily Feeding Fee (${money(amt)}) has not reached Reception yet, so ${firstN} has not joined the school lunch today. Whenever you are able, please settle it at Reception and ${firstN} will be very welcome at the next meal. Thank you for your kind support!"` });
+  const p = f.tier === 'poor' ? 0.45 : f.tier === 'sacrifice' ? 0.6 : f.tier === 'middle' ? 0.8 : 0.92, pays = Math.random() < p;
+  pmQueue({ from:f.name, kid:k, pers:f.pers, when:'billing', mood:pays ? 'good' : 'warn',
+    text: pays ? `Thank you for the kind reminder, and sorry for the oversight. I have paid ${firstN}'s feeding fee (${money(amt)}) at Reception just now.` : `Thank you for the gentle reminder. I am a little short today, but I will pay ${firstN}'s feeding fee as soon as I can. Please let ${firstN} eat the food from home until then.` },
+    8 + Math.floor(rnd(0, 25)),
+    () => { if (pays){ if (feedCleared(k)) return false; feedCredit(amt, 'Daily Feeding Fee paid after reminder: ' + k); delete F.owed[k]; F.cleared[k] = key; F.late[k] = key; if (T && T.key === key) T.desk.paid.push(k); } return true; });
+  return true;
+}
+function feedLunchMode(k){
+  if (feedCleared(k)) return 'school';
+  const F = FEEDS(), T = F.today; if (!T || T.key !== dateKey()) return 'wait';
+  T.lunch = T.lunch || {};
+  if (!T.lunch[k]){
+    const f = pmFam(k), pk = f.tier === 'poor' ? 0.7 : f.tier === 'sacrifice' ? 0.6 : f.tier === 'middle' ? 0.4 : 0.25;
+    T.lunch[k] = Math.random() < pk ? 'packed' : 'remind';
+    if (T.lunch[k] === 'remind') feedReminder(k);
+    else OWN.notes.push(String(k).split(' ')[0] + ' (feeding fee unpaid) is eating a packed lunch from home today.');
+    try { pmBadge(true); } catch (e) { /* optional */ }
+  }
+  return T.lunch[k];
+}
+function feedStatus(k){
+  const F = FEEDS(), T = F.today, key = dateKey(), owed = F.owed[k] || 0;
+  const hist = (F.rem[k] ? F.rem[k].n : 0), base = { owed, miss:F.miss[k] || 0, rem:hist };
+  if (!T || T.key !== key) return { ...base, st:'none', label:'Not due', how:'No feeding fee due today', lunch:'—' };
+  const deskPaid = T.desk.paid.includes(k), busPaid = T.bus.paid.includes(k);
+  if (feedCleared(k) && owed && !deskPaid && !busPaid) return { ...base, st:'credit', label:'On credit', how:'Lunch on credit (added to tomorrow)', lunch:'🍽️ School lunch' };
+  if (deskPaid || busPaid || feedCleared(k)) return { ...base, st:'paid', label:'Paid', how:busPaid ? 'On the school bus' : feedLate(k) ? 'At Reception, after reminder' : 'At Reception', lunch:'🍽️ School lunch' };
+  const m = T.lunch && T.lunch[k];
+  return { ...base, st:'unpaid', label:'Unpaid', how:'Not received', lunch:m === 'packed' ? '🥪 Packed lunch from home' : m === 'remind' ? '📨 Reminder sent · no school lunch' : 'Decided at lunchtime', lm:m || '' };
+}
+const feedBadge = st => { const c = { paid:['#15803d', '#dcfce7'], unpaid:['#b91c1c', '#fee2e2'], credit:['#92400e', '#fef3c7'], none:['#475569', '#e2e8f0'] }[st.st]; return `<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-weight:700;font-size:11px;color:${c[0]};background:${c[1]}">${st.st === 'paid' ? '✅ ' : st.st === 'unpaid' ? '⚠️ ' : st.st === 'credit' ? '🟡 ' : ''}${st.label}</span>`; };
+const feedClassOf = n => { try { const o = gradeLevelOf(n).ord; return gradeName(o) + ' ' + streamBy(streamOf(n)).n; } catch (e) { return '—'; } };
+ACT.feedf = v => { FEEDS().f = v; FEEDS().page = 0; };
+ACT.feedremindall = () => { let c = 0; OWN.kids.forEach(k => { if (feedStatus(k).st === 'unpaid' && feedReminder(k)) c++; }); toast(c ? '📨 Polite feeding-fee reminders sent to ' + c + ' parent' + (c === 1 ? '' : 's') + '.' : 'No new reminders needed (everyone is paid, or already reminded today).'); try { pmBadge(true); } catch (e) { /* optional */ } };
+modal.addEventListener('change', e => { const g = e.target && e.target.closest ? e.target.closest('[data-ffs]') : null; if (!g) return; FEEDS()[g.dataset.ffs] = g.value; FEEDS().page = 0; renderOwner(); });
+function feedRegisterSection(){
+  if (!OWN.kids.length) return '';
+  const F = FEEDS(), f = F.f, q = String(F.q || '').trim().toLowerCase(), cf = F.cls || '', PAGE = 60;
+  const all = OWN.kids.map(n => ({ n, s:feedStatus(n), cls:feedClassOf(n) }));
+  const cnt = fn => all.filter(fn).length, today = all.some(x => x.s.st !== 'none');
+  const match = x => (f === 'all' || (f === 'paid' && x.s.st === 'paid') || (f === 'unpaid' && x.s.st === 'unpaid') || (f === 'credit' && x.s.st === 'credit') || (f === 'packed' && x.s.lm === 'packed') || (f === 'remind' && x.s.lm === 'remind') || (f === 'arrears' && x.s.owed > 0)) && (!cf || x.cls === cf) && (!q || x.n.toLowerCase().includes(q));
+  const rows = all.filter(match), pages = Math.max(1, Math.ceil(rows.length / PAGE)); F.page = clampN(F.page || 0, 0, pages - 1);
+  const fb = (v, nm, c) => `<button type="button" class="o-b ${f === v ? 'g' : ''}" data-act="feedf" data-v="${v}">${nm}${c == null ? '' : ' <small>' + c + '</small>'}</button>`;
+  const classes = [...new Set(all.map(x => x.cls))].sort();
+  const body = rows.slice(F.page * PAGE, (F.page + 1) * PAGE).map(x => `<tr><td><b>${escH(x.n)}</b></td><td>${escH(x.cls)}</td><td>${feedBadge(x.s)}</td><td>${escH(x.s.how)}</td><td>${x.s.lunch}</td><td>${x.s.owed ? money(x.s.owed) : '—'}</td><td>${x.s.miss || '—'}</td><td>${x.s.rem || '—'}</td></tr>`).join('');
+  const css = 'padding:6px;border-radius:8px;border:1px solid #DCE5DD;font:inherit';
+  return `<section class="o-sec"><h3>Student Feeding Fee Register <small>Paid / Unpaid · Lunch eligibility</small></h3>
+    <div class="o-chips"><span class="o-chip">✅ Paid <b>${cnt(x => x.s.st === 'paid')}</b></span><span class="o-chip">⚠️ Unpaid <b>${cnt(x => x.s.st === 'unpaid')}</b></span><span class="o-chip">🟡 On credit <b>${cnt(x => x.s.st === 'credit')}</b></span><span class="o-chip">🥪 Packed lunch today <b>${cnt(x => x.s.lm === 'packed')}</b></span><span class="o-chip">📨 Reminded today <b>${cnt(x => x.s.lm === 'remind')}</b></span></div>
+    <p class="o-note"><b>Lunch rule:</b> only pupils whose Daily Feeding Fee is <b>Paid</b> (or on credit, allowed by you) are served the Canteen lunch. An unpaid pupil either eats a packed lunch from home or Reception sends the parents a polite reminder at lunchtime. ${today ? '' : 'Statuses appear each school morning once the fees are collected at Reception.'}</p>
+    <div class="o-btns" style="justify-content:flex-start;flex-wrap:wrap;gap:6px">${fb('all', 'All', all.length)}${fb('paid', 'Paid')}${fb('unpaid', 'Unpaid')}${fb('credit', 'On credit')}${fb('packed', '🥪 Packed lunch')}${fb('remind', '📨 Reminded')}${fb('arrears', 'Owing')}<button type="button" class="o-b p" data-act="feedremindall">📨 Send polite reminders to all unpaid</button></div>
+    <div class="o-btns" style="justify-content:flex-start;margin-top:6px;gap:6px;flex-wrap:wrap"><input type="search" data-ffs="q" value="${escH(F.q || '').replace(/"/g, '&quot;')}" placeholder="Search pupil" style="min-width:160px;${css}" aria-label="Search pupil"><select data-ffs="cls" style="${css}" aria-label="Filter by class"><option value="">All classes</option>${classes.map(c => `<option ${c === cf ? 'selected' : ''}>${escH(c)}</option>`).join('')}</select></div>
+    ${body ? oTbl(['Pupil', 'Class', 'Feeding Fee', 'How paid', 'Lunch today', 'Owed', 'Days unpaid', 'Reminders'], body) + (pages > 1 ? `<div class="o-btns" style="justify-content:flex-start;align-items:center"><button type="button" class="o-b" data-act="feedpg" data-v="-1" ${F.page <= 0 ? 'disabled' : ''}>◀ Prev</button><span class="o-note">Page ${F.page + 1} of ${pages}</span><button type="button" class="o-b" data-act="feedpg" data-v="1" ${F.page >= pages - 1 ? 'disabled' : ''}>Next ▶</button></div>` : '') : '<p class="o-empty">No pupils match this filter.</p>'}</section>`;
+}
+ACT.feedpg = v => { const F = FEEDS(); F.page = Math.max(0, (F.page || 0) + (+v || 0)); };
+{ const _vf = viewFin; viewFin = function(){ return feedLedgerSection() + feedRegisterSection() + _vf.apply(this, arguments); }; }
+{ const _va2 = viewAdm; viewAdm = function(){ let h = _va2.apply(this, arguments); try { if (OWN.kids.length) h = h.replace(/(<b>Enrolled:<\/b> )([^<]*)(<\/p>)/, (m, a, names, c) => a + names.split(', ').map(n => { const st = feedStatus(n).st; return n + (st === 'paid' ? ' 🟢' : st === 'unpaid' ? ' 🔴' : st === 'credit' ? ' 🟡' : ''); }).join(', ') + ' <small>(🟢 feeding fee paid · 🔴 unpaid · 🟡 on credit)</small>' + c); } catch (e) { /* optional */ } return h; }; }
+
+
+/* ======================================================================
+   YEAR-BASED LUNCH SERVING: Year 2 and upwards walk to the School Canteen (queue, tray, eat at the tables);
+   Reception and Year 1 stay in their own classroom while their class teachers carry the trays over and serve them at their desks.
+   Canteen queue / no-littering rules sit in the School Rules section (Ops tab). Canteen lunches lift morale and idle earnings.
+   ====================================================================== */
+const lunchOrd = n => { try { return gradeLevelOf(n).ord; } catch (e) { return 0; } };
+const dinesInCanteen = n => lunchOrd(n) >= 2;
+const CAN = () => {
+  const C = OWN.canteen || (OWN.canteen = {});
+  C.rules = C.rules || { queue:true, litter:true }; C.warn = C.warn || {}; C.log = C.log || []; C.days = C.days || []; C.tot = C.tot || { diners:0, served:0, queue:0, litter:0, tidy:0, det:0 }; C.bonus = C.bonus || 0;
+  const k = dateKey(); if (!C.day || C.day.key !== k) C.day = { key:k, diners:[], served:[], jump:[], litter:[], tidy:[], done:false };
+  return C;
+};
+function canteenInc(){ try { return 1 + ((OWN.canteen && OWN.canteen.bonus) || 0); } catch (e) { return 1; } }
+const LSV = { key:'', served:{} };
+function lunchServed(room){
+  const key = dateKey() + SCHOOL.periodId; if (LSV.key !== key){ LSV.key = key; LSV.served = {}; }
+  const lp = lunchPeriod(); return !!LSV.served[room] || (lp && clockMin() - lp.from >= 3);   // a cook's helper steps in if a class has no teacher
+}
+function carryTray(A, on, kind){
+  try {
+    const root = A.av && A.av.root; if (!root) return;
+    const old = root.getObjectByName('lunchtray'); if (old) root.remove(old);
+    if (!on) return;
+    const ys = A.av.ys || 0.8, g = new THREE.Group(); g.name = 'lunchtray';
+    box(g, 0.36, 0.025, 0.26, '#8C9BB5', 0, ys * 0.6, 0.36); box(g, 0.13, 0.03, 0.13, '#F4F1EA', -0.08, ys * 0.6 + 0.025, 0.36);
+    box(g, 0.1, 0.035, 0.1, '#D9482B', -0.08, ys * 0.6 + 0.04, 0.36); box(g, 0.07, 0.05, 0.07, '#4A90D9', 0.11, ys * 0.6 + 0.04, 0.34);
+    root.add(g);
+  } catch (e) { /* prop only */ }
+}
+const afterArrive = (A, fn) => { const cb = A.arriveCb; A.arriveCb = () => { try { if (cb) cb(); } catch (e) { /* optional */ } try { fn(); } catch (e) { /* optional */ } }; };
+const canteenCook = () => { const c = OWN.staff.find(x => x.type === 'cook'); return c ? c.short : 'The canteen supervisor'; };
+
+/* ---------- Reception & Year 1: class teachers fetch the trays, carry them to the classroom and serve each desk ---------- */
+let LT_N = 0;
+const LT_POS = [{ x:12.8, z:14.3, yaw:-1.57 }, { x:12.8, z:16.2, yaw:-1.57 }, { x:10.9, z:15.05, yaw:1.2 }];
+function thinkLunchTeacher(A){
+  const key = dateKey() + SCHOOL.periodId, cur = shiftNow(), st = OWN.staff.find(x => x.actor === A), room = st && st.room ? String(st.room) : '';
+  if (A.lKey !== key){ A.lKey = key; A.lStep = 0; if (A.lIdx == null) A.lIdx = LT_N++; carryTray(A, false); }
+  const pos = LT_POS[A.lIdx % LT_POS.length];
+  if (A.lStep === 0){ A.lStep = 1; return visit(A, { x:24.05, z:15.3 - (A.lIdx % 3) * 0.4, yaw:Math.PI / 2, region:'KIT' }, { armFwd:0.7 }, rnd(5, 8), 'Collecting the lunch trays from the canteen counter'); }
+  if (A.lStep === 1){
+    A.lStep = 2; carryTray(A, true);
+    const r = visit(A, { x:pos.x, z:pos.z, yaw:pos.yaw, region:'EAT' }, { armFwd:0.9 }, rnd(12, 18), 'Serving the lunch trays to each child at their desk (Reception and Year 1 eat in their classroom)');
+    afterArrive(A, () => { const k = dateKey() + SCHOOL.periodId; if (LSV.key !== k){ LSV.key = k; LSV.served = {}; } LSV.served[room] = true; LSV.served['*'] = true; carryTray(A, false); });
+    return r;
+  }
+  if (A.lStep === 2){
+    if (cur === 0) return visit(A, pos.x ? { x:pos.x, z:pos.z, yaw:pos.yaw, region:'EAT' } : pos, { armFwd:0.2 }, rnd(8, 12), 'Supervising the little ones as they eat at their desks, reminding them of table manners');
+    A.lStep = 3;
+  }
+  if (A.lStep === 3){ A.lStep = 4; carryTray(A, true); return visit(A, { x:pos.x, z:pos.z, yaw:pos.yaw, region:'EAT' }, { armFwd:0.9 }, rnd(6, 9), 'Collecting the empty trays from the desks and wiping them down'); }
+  if (A.lStep === 4){
+    A.lStep = 5; carryTray(A, true);
+    const r = visit(A, { x:24.05, z:14.6 + (A.lIdx % 3) * 0.4, yaw:Math.PI / 2, region:'KIT' }, { armFwd:0.8 }, rnd(5, 8), 'Returning the empty trays to the canteen counter');
+    afterArrive(A, () => carryTray(A, false)); return r;
+  }
+  const q = [{ x:25.0, z:12.95, yaw:1.57, d:'Overseeing the canteen queue: single file, no pushing in' }, { x:26.7, z:12.9, yaw:0, d:'Supervising lunch in the dining hall: no littering, trays back to the counter' }][(stopI++) % 2];
+  return visit(A, { x:q.x, z:q.z, yaw:q.yaw, region:'KIT' }, { armFwd:0.2 }, rnd(6, 10), q.d);
+}
+
+/* ---------- Year 2 and upwards: walk to the canteen, queue, collect a tray, eat at the tables, return the tray ---------- */
+const CAN_QX = 24.6, CAN_QZ = 12.95;
+const kidSY = A => { const g = A.look && A.look.gscale; return g ? g[1] : ((A.av && A.av.root.scale.y) || 1); };
+const classSeat = (A, x, z) => ({ x, z, yaw:Math.PI, region:'PRI', gy:BLK_FLOOR, seatY:BLK_FLOOR + seatRelOf(kidSY(A)), deskY:BLK_FLOOR + deskRelOf(kidSY(A)) });   // chair and desk the pupil sits at
+const classStand = (A, x, z) => { const g = A.look && A.look.gscale; return { x, z:z + 0.22 * (g ? g[0] : 1), yaw:Math.PI, region:'PRI', gy:BLK_FLOOR }; };   // standing: a step behind the chair
+function priDesk(A){
+  try {
+    const b = priBlock(A), room = clsKeyOf(A.name); if (!b) return null;
+    const idx = Math.max(0, OWN.kids.filter(n => !satOff(n) && clsKeyOf(n) === room).indexOf(A.name)), bd = b.d - 0.5, cs = 5, col = idx % cs, row = Math.floor(idx / cs) % 3;
+    return classSeat(A, b.g.position.x + (col - (cs - 1) / 2) * (2.1 / cs), b.g.position.z - bd / 2 + 1.0 + row * 0.45);
+  } catch (e) { return null; }
+}
+function canteenRoll(A, kind){
+  const C = CAN(), R = C.rules, c = chrOf(A.name), tr = c.traits || [];
+  let p = (kind === 'queue' ? 0.015 : 0.03) + (tr.includes('Bully') ? 0.07 : 0) + (tr.includes('Selfish') ? 0.05 : 0) + (100 - c.disc) / 100 * 0.05;
+  if (!(kind === 'queue' ? R.queue : R.litter)) p *= 2.5;   // nobody is enforcing it
+  return Math.random() < p;
+}
+function canteenIncident(A, kind){
+  const C = CAN(), R = C.rules, n = A.name, first = String(n).split(' ')[0], on = kind === 'queue' ? R.queue : R.litter, sup = canteenCook();
+  const rule = kind === 'queue' ? 'Queue in single file and wait your turn' : 'No littering: bin your wrapper and return your tray';
+  let act = 'Rule switched off, so nobody stepped in.';
+  if (on){
+    C.warn[n] = (C.warn[n] || 0) + 1; act = sup + ' gave ' + first + ' a polite reminder (warning ' + C.warn[n] + ' of 3).';
+    if (C.warn[n] >= 3){ C.warn[n] = 0; const c = chrOf(n); c.dem = Math.min(3, c.dem + 1); c.disc = clampN(c.disc - 2, 0, 100); C.tot.det++; act = sup + ' gave ' + first + ' a Disciplinary Demerit after three canteen warnings (Level 2: detention).'; }
+  }
+  C.log.unshift({ day:dateKey(), t:fmtTime(clockMin()), who:n, kind, rule, act }); if (C.log.length > 80) C.log.length = 80;
+  (kind === 'queue' ? C.day.jump : C.day.litter).push(n); C.tot[kind]++;
+  if (kind === 'litter'){ try { dropLitter(A); } catch (e) { /* optional */ } }
+}
+function thinkPriLunch(A){
+  const n = A.name, cur = shiftNow(), key = dateKey() + SCHOOL.periodId, P = priPlot(A), C = CAN();
+  if (!P || A.leaving || A.absent) return false;
+  if (A.dKey !== key){ A.dKey = key; A.dStep = 0; }
+  const lm = feedLunchMode(n), i = A.kidIdx || 0, inCan = A.region === 'KIT'; let sh = kidShift(n);
+  if (cur > sh && lm === 'school' && feedLate(n)) sh = cur;
+  const spot = () => { const d = priDesk(A); if (d) return d; const w = priWander(P, wingOf(n)); return { x:w.x, z:w.z, yaw:rnd(-3, 3), region:'PRI' }; };
+  const home = (desc, dur, tp) => { const sp = spot(); tp = { ...(sp.seatY !== undefined ? { sit:1, knee:1 } : {}), ...(tp || { armFwd:0.1 }) }; if (inCan){ sp.via = [{ x:25.1, z:12.1 }, { x:sp.x, z:11.7 }]; carryTray(A, false); } return visit(A, sp, tp, dur, desc); };
+  if (lm === 'remind' || lm === 'wait') return home(lm === 'remind' ? 'Waiting at their desk: no canteen lunch until the Feeding Fee is paid (a polite reminder has gone to the parents)' : 'Waiting at their desk: the Daily Feeding Fee has not been paid yet', rnd(5, 9));
+  if (lm === 'packed'){
+    if (cur === sh) return home('Eating a packed lunch from home at their desk (Feeding Fee unpaid)', rnd(5, 8), { armFwd:0.85, armWave:0.18 });
+    return home(cur < sh ? 'Waiting at their desk for lunch time (packed lunch from home)' : 'Back in class after lunch', rnd(5, 9));
+  }
+  if (cur < sh) return home('Waiting in class for the ' + shiftName(sh) + ' canteen shift', rnd(4, 8));
+  if (cur > sh){
+    if (inCan){
+      if (A.dStep < 4){
+        A.dStep = 4; carryTray(A, false);
+        let tidy = true; if (A.dStep && canteenRoll(A, 'litter')){ canteenIncident(A, 'litter'); tidy = false; } else if (Math.random() < 0.3){ if (!C.day.tidy.includes(n)){ C.day.tidy.push(n); C.tot.tidy++; try { chrOf(n).civic = clampN(chrOf(n).civic + 0.4, 0, 100); } catch (e) { /* optional */ } } }
+        return visit(A, { x:24.05, z:14.6, yaw:Math.PI / 2, region:'KIT' }, { armFwd:0.6 }, 3, tidy ? 'Returning the tray and binning the wrapper: tidy table, no littering' : 'Reminded to pick up their litter and return the tray');
+      }
+      A.dStep = 5; return home('Walking back to class after lunch', rnd(5, 9));
+    }
+    return home('Back in class after lunch', rnd(5, 11));
+  }
+  /* it is this pupil's shift: walk to the canteen */
+  if (A.dStep === 0){
+    A.dStep = 1; let qi = i % 16; if (canteenRoll(A, 'queue')){ qi = Math.max(0, qi - 4); canteenIncident(A, 'queue'); A.cut = true; } else A.cut = false;
+    const sp = { x:CAN_QX - (qi % 8) * 0.34, z:CAN_QZ - Math.floor(qi / 8) * 0.34, yaw:Math.PI / 2, region:'KIT', via:[{ x:A.x, z:11.7 }, { x:25.0, z:12.1 }] };
+    return visit(A, sp, { armFwd:0.1 }, 4, A.cut ? 'Pushed in at the front of the canteen queue: reminded to wait their turn' : 'Walking to the School Canteen and joining the orderly single-file queue');
+  }
+  if (A.dStep === 1){
+    A.dStep = 2; carryTray(A, true); if (!C.day.diners.includes(n)){ C.day.diners.push(n); C.tot.diners++; }
+    return visit(A, { x:25.15, z:13.35 + (i % 4) * 0.28, yaw:-1.57, region:'KIT' }, { armFwd:0.8 }, 3.5, 'Collecting a tray at the counter');
+  }
+  const seat = { ...DINE_SEATS[i % DINE_SEATS.length] };
+  if (A.dStep === 2){ A.dStep = 3; const r = visit(A, seat, { sit:1, knee:1, armFwd:0.85, armWave:0.18 }, rnd(5, 8), 'Eating lunch with classmates at the canteen tables'); afterArrive(A, () => carryTray(A, false)); return r; }
+  return visit(A, seat, { sit:1, knee:1, armFwd:0.85, armWave:0.18 }, rnd(5, 8), 'Eating lunch with classmates at the canteen tables');
+}
+
+/* ---------- end of day: morale, parent satisfaction, idle earnings and the WhatsApp talk ---------- */
+function canteenEndDay(){
+  const C = CAN(), D = C.day; if (D.done || (!D.diners.length && !D.served.length)) return; D.done = true;
+  const q = (() => { try { return mealScore(); } catch (e) { return 60; } })(), dish = (() => { try { return menuFor().dish; } catch (e) { return 'lunch'; } })();
+  D.diners.concat(D.served).forEach(n => { try { if (OWN.kids.includes(n)){ const c = chrOf(n); c.morale = clampN(c.morale + 1, 0, 100); } } catch (e) { /* optional */ } });
+  const yr2 = OWN.kids.filter(dinesInCanteen).length; C.tot.served += D.served.length;
+  C.bonus = yr2 ? Math.min(0.12, 0.12 * D.diners.length / yr2) : 0;
+  if (D.diners.length + D.served.length >= 0.6 * OWN.kids.length && q >= 55) pmSat(1);
+  const T = OWN.feed && OWN.feed.today, packed = T && T.key === D.key ? Object.keys(T.lunch || {}).filter(k => T.lunch[k] === 'packed') : [], remind = T && T.key === D.key ? Object.keys(T.lunch || {}).filter(k => T.lunch[k] === 'remind') : [];
+  C.days.unshift({ key:D.key, diners:D.diners.length, served:D.served.length, jump:D.jump.length, litter:D.litter.length, tidy:D.tidy.length, bonus:C.bonus }); if (C.days.length > 14) C.days.length = 14;
+  OWN.notes.push('Lunch: ' + D.diners.length + ' Year 2+ pupil' + (D.diners.length === 1 ? '' : 's') + ' ate in the School Canteen (idle earnings +' + Math.round(C.bonus * 100) + '%), and ' + D.served.length + ' Reception/Year 1 pupil' + (D.served.length === 1 ? ' was' : 's were') + ' served at their desks by their class teachers. Canteen rules: ' + D.jump.length + ' queue-jump and ' + D.litter.length + ' littering reminder' + (D.litter.length === 1 ? '' : 's') + '.');
+  try { scEvent('canteen', { dish, q, jump:D.jump.slice(0, 3), litter:D.litter.slice(0, 3), tidy:D.tidy.slice(0, 3), packed:packed.slice(0, 6), remind:remind.slice(0, 6) }); } catch (e) { /* chat optional */ }
+}
+{ const _fdC = facEndDayPre; facEndDayPre = function(){ _fdC.apply(this, arguments); try { canteenEndDay(); } catch (e) { console.warn('canteen day', e); } }; }
+ACT.canrule = v => { const R = CAN().rules; if (!(v in R)) return; R[v] = !R[v]; toast((v === 'queue' ? 'Canteen queue rule ' : 'No-littering rule ') + (R[v] ? 'enforced: staff will remind and warn offenders.' : 'switched off: nobody will enforce it, so expect more mess.')); };
+function canteenRulesSection(){
+  const C = CAN(), R = C.rules, D = C.day, kids = OWN.kids.length; if (!kids) return '';
+  const yr2 = OWN.kids.filter(dinesInCanteen).length, small = kids - yr2, cook = cookOn();
+  const tg = (k, nm) => `<button type="button" class="o-b ${R[k] ? 'g' : ''}" data-act="canrule" data-v="${k}">${R[k] ? '✅ Enforced' : '⛔ Off'} · ${nm}</button>`;
+  const rows = C.log.slice(0, 10).map(x => `<tr><td>${labelOf(x.day)} ${x.t}</td><td>${escH(x.who)}</td><td>${x.kind === 'queue' ? '🚶 Queue-jumping' : '🗑️ Littering'}</td><td>${escH(x.act)}</td></tr>`).join('');
+  return `<section class="o-sec"><h3>School Rules · Canteen &amp; Lunch <small>Reglas del Comedor</small></h3>
+    <div class="o-chips"><span class="o-chip">🍽️ Year 2+ in the Canteen today <b>${D.diners.length}</b> of ${yr2}</span><span class="o-chip">🧑‍🏫 Reception &amp; Year 1 served at their desks <b>${D.served.length}</b> of ${small}</span><span class="o-chip">🚶 Queue reminders <b>${D.jump.length}</b></span><span class="o-chip">🗑️ Litter reminders <b>${D.litter.length}</b></span><span class="o-chip">✨ Tidy tables <b>${D.tidy.length}</b></span><span class="o-chip">Idle earnings from canteen lunches <b>+${Math.round((C.bonus || 0) * 100)}%</b></span></div>
+    <div class="o-item"><div class="o-main"><b>Rule 1 · Where lunch is eaten</b><span>Year 2 and upwards walk to the School Canteen, queue and eat at the tables. Reception and Year 1 stay in their own classroom while their class teachers carry the trays over and serve each desk. Only pupils whose Feeding Fee is paid (or on credit) are served; others eat a packed lunch from home or the parents get a polite reminder.${cook ? '' : ' <span class="o-warn">No Cook hired, so lunch is not served.</span>'}</span></div></div>
+    <div class="o-item"><div class="o-main"><b>Rule 2 · Queue in single file, wait your turn</b><span>Pushing in earns a polite reminder from the supervising staff. Three canteen warnings become a Disciplinary Demerit (Level 2: detention).</span></div><div class="o-btns">${tg('queue', 'Queue rule')}</div></div>
+    <div class="o-item"><div class="o-main"><b>Rule 3 · No littering: bin wrappers, return your tray</b><span>Litter left in the dining hall earns a reminder and the caretakers charge cleaning costs. Tidy pupils gain a little Civic standing.</span></div><div class="o-btns">${tg('litter', 'Litter rule')}</div></div>
+    <p class="o-note">Canteen lunches lift pupil morale each day, add a little to parent satisfaction when the meals are good, and boost your idle campus earnings (up to +12% when every Year 2+ pupil dines).</p>
+    ${rows ? oTbl(['When', 'Pupil', 'Rule broken', 'What happened'], rows) : '<p class="o-empty">No canteen rule breaches recorded yet.</p>'}</section>`;
+}
+{ const _voC = viewOps; viewOps = function(){ let r = ''; try { r = canteenRulesSection(); } catch (e) { console.warn('canteen rules', e); } return r + _voC.apply(this, arguments); }; }
 
 await __step(0,'Setting up the school (16/28)');
 /* ======================================================================
@@ -8009,14 +8306,15 @@ function priWander(P, wing){
 function thinkPri(A){
   if (A.leaving || A.absent){ A.nextThink = gameNow + 2; return; }
   const P = priPlot(A), wing = wingOf(A.name); if (!P){ A.nextThink = gameNow + 3; return; }
+  if (diningOn() && dinesInCanteen(A.name) && thinkPriLunch(A) !== false) return;   // Year 2 and upwards walk to the School Canteen for lunch
   if (A.region !== 'PRI'){ A.abort(); A.pwalk = false; A.region = 'PRI'; A.x = P.x + P.w / 2; A.z = P.z + P.d + 0.4; A.gy = 0.045; }
   const b = priBlock(A), room = clsKeyOf(A.name);
   if ((mode === 'circle' || mode === 'dropoff' || (mode === 'pickup' && A.detain)) && b){
-    const idx = Math.max(0, OWN.kids.filter(n => !satOff(n) && clsKeyOf(n) === room).indexOf(A.name)), bd = b.d - 0.5, cs = satToday() ? 10 : 5, col = idx % cs, row = Math.floor(idx / cs) % 3;
+    const idx = Math.max(0, OWN.kids.filter(n => !satOff(n) && clsKeyOf(n) === room).indexOf(A.name)), bd = b.d - 0.5, cs = 5, col = idx % cs, row = Math.floor(idx / cs) % 3;
     const x = b.g.position.x + (col - (cs - 1) / 2) * (2.1 / cs), z = b.g.position.z - bd / 2 + 1.0 + row * 0.45;
-    if (mode === 'circle' && lmNow(room)){ visit(A, { x, z, yaw:Math.PI, region:'PRI' }, { armFwd:0.2 }, 1e9, 'Settling into the lesson'); A.lrn = { room, x, z, b, spot:A.spot, ic:'' }; return; }
+    if (mode === 'circle' && lmNow(room)){ visit(A, classSeat(A, x, z), { sit:1, knee:1, armFwd:0.2 }, 1e9, 'Settling into the lesson'); A.lrn = { room, x, z, b, spot:A.spot, ic:'' }; return; }
     const ls = mode === 'circle' ? roomLessonNow(room) : '', wc = mode === 'circle' && !!ls && ls !== 'Homeroom & Morning Prep' && !/Physical Education|Music & Drama/.test(ls);   // pupils write classwork in their exercise books in every written subject, British and Spanish
-    return visit(A, { x, z, yaw:Math.PI, region:'PRI' }, wc ? { armFwd:0.9, armWave:0.25 } : { armFwd:0.1 }, 1e9, mode === 'pickup' ? 'Detention (Level 2 infraction): working silently at their desk' : mode === 'dropoff' ? 'Morning registration at their desk' : wc ? (/^Exam Paper/.test(ls) ? 'Sitting an exam paper (' + ls.replace('Exam Paper: ', '') + ')' : /Written Classwork/.test(ls) ? 'Written Classwork: writing in their exercise book at their desk' : 'Writing classwork in ' + ls + (roomPlaceNow(room) ? ' (' + roomPlaceNow(room) + ' lesson)' : '') + ': exercise book at their desk') : 'In class: ' + ls);
+    return visit(A, classSeat(A, x, z), wc ? { sit:1, knee:1, armFwd:0.9, armWave:0.25 } : { sit:1, knee:1, armFwd:0.1 }, 1e9, mode === 'pickup' ? 'Detention (Level 2 infraction): working silently at their desk' : mode === 'dropoff' ? 'Morning registration at their desk' : wc ? (/^Exam Paper/.test(ls) ? 'Sitting an exam paper (' + ls.replace('Exam Paper: ', '') + ')' : /Written Classwork/.test(ls) ? 'Written Classwork: writing in their exercise book at their desk' : 'Writing classwork in ' + ls + (roomPlaceNow(room) ? ' (' + roomPlaceNow(room) + ' lesson)' : '') + ': exercise book at their desk') : 'In class: ' + ls);
   }
   if (window.__satWk && mode === 'snack' && clockMin() < SAT_BRK + 5){ const w0 = priWander(P, wing); return visit(A, { x:w0.x, z:w0.z, yaw:rnd(-3, 3), region:'PRI' }, { armFwd:2.7, armWave:0.5, freq:2.5, lean:-0.05 }, 5, 'Saturday break: stretching their arms'); }
   const w = priWander(P, wing), d = mode === 'snack' ? (lunchPeriod() ? 'Canteen lunch: eating in their shift' : 'Morning Break: at the Cafeteria and Campus Mart') : mode === 'play' ? 'Morning Assembly: lining up with their class' : mode === 'pickup' ? 'Waiting to be collected' : mode === 'dropoff' ? 'Settling in' : 'Moving between classes';
@@ -8054,8 +8352,8 @@ function thinkPreKid(A){
   let own = ''; try { if (mode === 'circle') own = roomLessonNow(room); } catch (e) { /* optional */ }
   const d = mode === 'dropoff' ? 'Morning registration at their desk in ' + l : own && !/^(Period \d|Homeroom|School closed)/.test(own) ? own + ' in ' + l : preMode === 'play' ? 'Play-based learning in ' + l : preMode === 'snack' ? 'Snack time in ' + l : preMode === 'nap' ? 'Quiet rest time in ' + l : 'Circle time in ' + l + ': listening to the story';
   if (A.region !== 'PRI') A.snapIn = true;   // lesson already under way: in their seat at once
-  if (mode === 'circle' && lmNow(room)){ visit(A, { x, z, yaw:Math.PI, region:'PRI' }, { armFwd:0.2 }, 1e9, 'Settling into the lesson'); A.lrn = { room, x, z, b, spot:A.spot, ic:'' }; return true; }
-  visit(A, { x, z, yaw:Math.PI, region:'PRI' }, { armFwd: preMode === 'circle' || mode === 'dropoff' ? 0.1 : 0.5 }, rnd(8, 12), d);
+  if (mode === 'circle' && lmNow(room)){ visit(A, classSeat(A, x, z), { sit:1, knee:1, armFwd:0.2 }, 1e9, 'Settling into the lesson'); A.lrn = { room, x, z, b, spot:A.spot, ic:'' }; return true; }
+  { const seated = preMode === 'circle' || mode === 'dropoff'; visit(A, seated ? classSeat(A, x, z) : classStand(A, x, z), seated ? { sit:1, knee:1, armFwd:0.1 } : { armFwd:0.5 }, rnd(8, 12), d); }
   return true;
 }
 function prePost(A){
@@ -10246,6 +10544,7 @@ function lmSetProp(A, kind){
   if (kind){ A.lmObj = lmProp(kind, A.kidIdx || lmHash(A.name) % 12); A.h.add(A.lmObj); }
 }
 function lmStool(A, on){
+  if (A.lmSt) A.lmSt.visible = false; return;   // the classroom now has real chairs at every desk
   if (on && !A.lmSt){ A.lmSt = new THREE.Group(); lmBox(A.lmSt, 0.17, 0.035, 0.15, '#B9824F', 0, 0.25, -0.03); lmBox(A.lmSt, 0.05, 0.2, 0.05, '#8E5B33', 0, 0.14, -0.03); A.h.add(A.lmSt); }
   if (A.lmSt) A.lmSt.visible = on;
 }
@@ -10255,8 +10554,11 @@ function lmDetach(A){ if (!A.lrn && !A.lmKind && !A.lmSt) return; if (A.lrn && !
 function lmPose(A, x, z, yaw, tp, seated){
   const moving = Math.hypot(A.x - x, A.z - z) > 0.07;
   if (moving){ const last = A.path[A.path.length - 1]; if (!last || Math.hypot(last.x - x, last.z - z) > 0.05) A.path = [{ x, z }]; }
-  A.yawT = yaw; A.tp = { ...STAND, ...tp, sit:seated && !moving ? 1 : 0, knee:1 }; A.seatY = seated ? 0.3 : undefined;
-  lmStool(A, !!seated && !moving); if (A.lmObj) A.lmObj.visible = !moving;
+  const sy = kidSY(A), fl = A.gyO != null ? A.gyO : BLK_FLOOR;
+  A.yawT = yaw; A.tp = { ...STAND, ...tp, sit:seated && !moving ? 1 : 0, knee:1 }; A.seatY = seated ? fl + seatRelOf(sy) : undefined;
+  A.deskTopY = fl + deskRelOf(sy); A.deskFwd = 0.205 * (A.look && A.look.gscale ? A.look.gscale[0] : 1) + (seated ? 0 : 0.22 * (A.look && A.look.gscale ? A.look.gscale[0] : 1));
+  if (A.spot) A.spot.deskY = A.deskTopY;
+  if (A.lmObj) A.lmObj.visible = !moving;
 }
 function lmPupil(A, L, i, N, b){
   A.crowdK = clampN((N / ROOM_CAP - 0.7) / 0.3, 0, 1);
@@ -10311,6 +10613,7 @@ function lmPupil(A, L, i, N, b){
   } else if (L.m === 'active'){
     seat = false; const jack = (beat + (col % 2)) % 2 === 0; tp = jack ? { upL:2.6, upR:2.6, hop:0.09 } : { armFwd:0.4, hop:0.09 }; yaw = Math.PI + Math.sin(gameNow * 0.7 + i) * 0.8;
   } else if (L.m === 'rest'){ tp = { armFwd:0.7, lean:0.45 }; }
+  if (!seat && x === H.x && z === H.z) z += 0.22 * (A.look && A.look.gscale ? A.look.gscale[0] : 1);   // standing activities: a step behind the chair
   lmSetProp(A, prop); lmPose(A, x, z, yaw, tp, seat); A.desc = d; A.lrn.ic = ic; setIcon(A, ic);
 }
 function lmTeacher(A, L, b){
@@ -12220,7 +12523,7 @@ function empMult(){
   if (L.school && L.done) E.boost = 1 + 0.6 * (L.done / L.planned) + 0.4 * (L.avg / PT_MAX);
   return clampN(Math.max(E.boost, E.carry), 1, 2);
 }
-const empRate = () => empBaseRate() * empMult() * (0.6 + OWN.rep / 150) * tierInc();
+const empRate = () => empBaseRate() * empMult() * (0.6 + OWN.rep / 150) * tierInc() * canteenInc();
 
 function empTick(){
   if (!saveReady) return;
@@ -13521,7 +13824,7 @@ window.__fest = FEST;
    assembly or while still on the grounds. Boarders live on campus in term time, so they can only chat
    in the vacation. Phones go quiet at lights-out (21:30 to 06:00).
    ====================================================================== */
-const SC_LIGHTS_OUT = 21 * 60 + 30, SC_WAKE = 6 * 60;
+const SC_LIGHTS_OUT = 21 * 60 + 30, SC_WAKE = 6 * 60, SC_SAT_OPEN = 13 * 60;   // Saturday chat opens at the 13:00 dismissal, never during the 9:40 to 13:00 classes
 const SC_EMO = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 if (!OWN.schat || !OWN.schat.groups) OWN.schat = { groups:{}, open:'school', as:'', seq:1, seeded:false, react:null };
 const SC = () => OWN.schat;
@@ -13531,10 +13834,19 @@ const scFirst = n => String(n).split(' ')[0];
 const scOrd = n => { try { return gradeLevelOf(n).ord; } catch (e) { return 0; } };
 const scStream = n => { try { return streamOf(n); } catch (e) { return 'vibe'; } };
 const scYearShort = o => o === 0 ? 'Rec' : o >= 8 ? 'F' + (o - 7) : 'Y' + o;
+const scPrefects = () => { const set = new Set(); try { Object.values(OWN.pref.rooms).forEach(R => { if (R && R.prefect && OWN.kids.includes(R.prefect)) set.add(R.prefect); if (R && R.deputy && OWN.kids.includes(R.deputy)) set.add(R.deputy); }); } catch (e) { /* no prefects yet */ } return [...set]; };
+const scDmName = g => g.dm.map(scFirst).join(' ↔ ');
 const scGroupDefs = () => {
-  const ords = [...new Set(OWN.kids.map(scOrd))].sort((a, b) => a - b);
-  return [{ id:'school', n:'Whole School Students', icon:'🏫', members:OWN.kids.slice() }]
-    .concat(ords.map(o => ({ id:'y' + o, n:gradeName(o) + ' Students', icon:o >= 8 ? '🎒' : o >= 2 ? '📚' : '🧸', members:OWN.kids.filter(n => scOrd(n) === o) })));
+  /* channels: Whole School Lounge, Prefect Council, each Year (all streams together), each class (one stream of a Year), and occasional private DMs */
+  const defs = [{ id:'school', n:'Whole School Lounge', icon:'🏫', members:OWN.kids.slice() }], ords = [...new Set(OWN.kids.map(scOrd))].sort((a, b) => a - b), pf = scPrefects();
+  if (pf.length >= 2) defs.push({ id:'prefect', n:'Prefect Council', icon:'🎖️', members:pf });
+  ords.forEach(o => {
+    const all = OWN.kids.filter(n => scOrd(n) === o), sts = [...new Set(all.map(scStream))];
+    defs.push({ id:'y' + o, n:gradeName(o) + ' Students', icon:o >= 8 ? '🎒' : o >= 2 ? '📚' : '🧸', members:all });
+    if (sts.length > 1) sts.forEach(st => { const m = all.filter(n => scStream(n) === st); if (m.length >= 2){ let sb = { n:st, icon:'' }; try { sb = streamBy(st); } catch (e) { /* default */ } defs.push({ id:'c' + o + '_' + st, n:gradeName(o) + ' ' + sb.n, icon:sb.icon || '📘', members:m, cls:true }); } });
+  });
+  const G = SC().groups; Object.keys(G).forEach(k => { const g = G[k]; if (g && g.dm && g.dm.every(n => OWN.kids.includes(n))) defs.push({ id:k, n:scDmName(g), icon:'💬', members:g.dm.slice(), dm:true }); });
+  return defs;
 };
 const scGroup = id => { const G = SC().groups; return G[id] || (G[id] = { msgs:[], unread:0 }); };
 
@@ -13555,8 +13867,11 @@ function scStatus(n, d = clockDate(), m = clockMin()){
   let inTerm = true; try { inTerm = !!termOn(d); } catch (e) { /* assume term */ }
   if (boarder && inTerm){ let onSite = true; try { onSite = boardersHomeAt(d, m); } catch (e) {}
     if (onSite) return { ok:false, icon:'🛏️', why:name + ' is a boarder and lives on campus during term. Boarders can chat once the vacation starts.' }; }
+  if (scMuted(n)) return { ok:false, icon:'🔇', why:name + ' is muted by the School Account for unkind messages.' };
   if (lockedNight) return { ok:false, icon:'🌙', why:'Lights-out: the chat sleeps from ' + fmtTime(SC_LIGHTS_OUT) + ' to ' + fmtTime(SC_WAKE) + '.' };
+  if (d.getDay() === 6 && m < SC_SAT_OPEN) return { ok:false, icon:'📒', why:'Saturday mornings are locked for everyone (Saturday classes run ' + fmtTime(600) + ' to ' + fmtTime(SC_SAT_OPEN) + '). Chat opens on Saturday afternoon after the ' + fmtTime(SC_SAT_OPEN) + ' dismissal.', opens:SC_SAT_OPEN };
   let school = false; try { school = schoolDayNow(); } catch (e) { school = !isWeekendDay(d); }
+  try { if (school && satOff(n)) school = false; } catch (e) { /* optional */ }   // no Saturday class for their Year
   if (scOnCampusActor(n)) return { ok:false, icon:'🏫', why:name + ' is still on the school grounds. Messaging opens once ' + name + ' is home.' };
   if (!school) return { ok:true, icon:'🏠', why:name + ' is at home (' + (isWeekendDay(d) ? 'weekend' : inTerm ? 'holiday' : 'vacation') + ').' };
   const home = scHomeMin(n);
@@ -13572,6 +13887,8 @@ function scSchoolLock(){   // headline for the whole chat
   if (m >= SC_LIGHTS_OUT || m < SC_WAKE) return { ok:false, t:'🌙 Lights-out · opens ' + fmtTime(SC_WAKE) };
   const open = defs.filter(n => scStatus(n, d, m).ok).length;
   let school = false; try { school = schoolDayNow(); } catch (e) {}
+  if (d.getDay() === 6 && m < SC_SAT_OPEN) return { ok:false, t:'🔒 Saturday morning · chat opens after ' + fmtTime(SC_SAT_OPEN) + ' dismissal' };
+  if (d.getDay() === 6 && school && m < CLOSE_MIN) return { ok:false, t:'🔒 Saturday classes · opens after dismissal' };
   if (!school) return { ok:open > 0, t:open ? '🏠 No school today · chat open' : '🛏️ Boarders on campus · chat closed' };
   if (m < CLOSE_MIN) return { ok:false, t:'🔒 School hours · opens after pick-up (' + fmtTime(CLOSE_MIN) + '+)' };
   return { ok:open > 0, t:open ? '🌇 After school · ' + open + ' of ' + defs.length + ' home' : '🚌 Pupils still heading home' };
@@ -13743,6 +14060,7 @@ function scGeneric(intent, who){
 }
 /* clown / bully chatter with a bit of inside-joke memory */
 function scChatter(who, gid){
+  if (gid === 'prefect') return scPick(SC_PF);
   const P = scPersona(who), d = clockDate(), g = scGroup(gid);
   if (P.arch === 'little') return scPick(SCP.little.idle);
   if (g.ij && g.ij.length && scChance(0.14)){ const j = scPick(g.ij.filter(x => (x.uses || 0) < 3)); if (j){ j.uses = (j.uses || 0) + 1; return scPick(j.lines); } }
@@ -13772,13 +14090,15 @@ function scReplyItems(gid, msg, free, o = {}){
     const who = pool[i], bank = plan[i % plan.length], other = free.filter(x => x !== msg.from && x !== who);
     let line = scGeneric(bank, who); for (let k = 0; k < 4 && !scFresh(gid, line); k++) line = scGeneric(bank, who);
     if ((bank === 'hype' || bank === 'console') && scChance(0.3)) line = '@' + scFirst(msg.from) + ' ' + line;
-    B.say(who, line, { gap:i ? scRand(2, 6) : scRand(2.5, 8), hype:bank === 'hype', ctx:bank === 'help' && other.length ? { name:scFirst(scPick(other)) } : null });
+    B.say(who, line, { gap:i ? scRand(2, 6) : scRand(2.5, 8), hype:bank === 'hype', ctx:bank === 'help' && other.length ? { name:scFirst(scPick(other)) } : null, ex:scChance(i ? 0.2 : 0.4) ? { q:scQuote(msg) } : null });   // some replies quote the message they answer
   }
   if (scPersona(msg.from).arch === 'quiet' && pool.length > n && scChance(0.5)) B.say(pool[n], scPick(SCP.quiet.surprise), { gap:scRand(2, 5), hype:true });
   return B.L;
 }
-function scPush(gid, from, text, ts){
+const scQuote = m => ({ id:m.id, from:m.from, text:String(m.v ? '🎙️ Voice note' : m.text || (m.img ? '📷 Photo' : '')).slice(0, 90) });
+function scPush(gid, from, text, ts, ex){
   const S = SC(), g = scGroup(gid), msg = { id:S.seq++, from, text:String(text).slice(0, 400), ts:ts || clockDate().getTime(), r:{} };
+  if (ex) Object.keys(ex).forEach(k => { if (ex[k] != null) msg[k] = ex[k]; });
   g.msgs.push(msg); if (g.msgs.length > 150) g.msgs.splice(0, g.msgs.length - 150);
   if (!(window.__ownerUIOpen && OWN.tab === 'schat' && S.open === gid)) g.unread = (g.unread || 0) + 1;
   return msg;
@@ -13787,7 +14107,7 @@ function scPush(gid, from, text, ts){
 const SCQ = [];   // { due, gid, from, text, rx } or { due, react:{ msg, who, e } }
 function scEnqueue(items, start){
   let t = Date.now() + (start || 0) * 1000;
-  for (const it of items){ t += (it.gap == null ? scRand(2.5, 7) : it.gap) * 1000; SCQ.push({ due:t, gid:it.gid, from:it.from, text:it.text, rx:it.rx }); }
+  for (const it of items){ t += (it.gap == null ? scRand(2.5, 7) : it.gap) * 1000; SCQ.push({ due:t, gid:it.gid, from:it.from, text:it.text, rx:it.rx, ex:it.ex, cb:it.cb }); }
   if (SCQ.length > 90) SCQ.splice(0, SCQ.length - 90);
 }
 function scApplyReact(msg, who, e){
@@ -13802,7 +14122,7 @@ function scPump(){
       SCQ.splice(i, 1);
       if (q.react){ if (scStatus(q.react.who).ok){ scApplyReact(q.react.msg, q.react.who, q.react.e); moved = true; } continue; }
       if (!scStatus(q.from).ok) continue;   // phones go quiet: a pupil can only speak while at home
-      const m = scPush(q.gid, q.from, q.text); moved = true; try { sfxChat(q.gid); } catch (e) { /* sound only */ }
+      const m = scPush(q.gid, q.from, q.text, undefined, q.ex); moved = true; if (q.cb) try { q.cb(m); } catch (e) { /* chat only */ } try { sfxChat(q.gid); } catch (e) { /* sound only */ }
       (q.rx || []).forEach(([who, e]) => SCQ.push({ due:now + scRand(1500, 7000), react:{ msg:m, who, e } }));
     }
     if (moved){ scLive(); saveSoon(); }
@@ -13824,7 +14144,7 @@ function scBuilder(gid, ctx){
   const say = (who, raw, o = {}) => {
     if (!who || !raw) return;
     const v = scVoice(who, scFill(raw, Object.assign({}, ctx, o.ctx)).replace(/\s*\{\w+\}/g, ''), o);
-    L.push({ gid, from:who, text:v.text, gap:o.gap, rx:o.rx });
+    L.push({ gid, from:who, text:v.text, gap:o.gap, rx:o.rx, ex:o.ex });
     if (v.fix) L.push({ gid, from:who, text:v.fix, gap:1.2 });
   };
   const sayG = (who, bank, o = {}) => say(who, scGeneric(bank, who), Object.assign({ hype:bank === 'hype' }, o));
@@ -13844,7 +14164,7 @@ const scTeacherLabel = t => { const g = t && (t.g || (t.actor && t.actor.look &&
 const SCS = {};
 const SCEU = new Set();   // lines already used in the event being written, so two groups never get the same line
 const scPickU = a => { const f = a.filter(x => !SCEU.has(x)), x = scPick(f.length ? f : a); SCEU.add(x); return x; };
-const SC_TTL = { lesson:20, examtmrw:20, examday:20, hic:20 };   // hours before a queued event is stale
+const SC_TTL = { lesson:20, examtmrw:20, examday:20, hic:20, satnotes:20, drop:20, satdread:20 };   // hours before a queued event is stale
 function scEvent(kind, data){
   const S = SC(); S.q = S.q || [];
   if (kind === 'lesson' && S.q.filter(e => e.k === 'lesson' && e.d.ord === data.ord && e.d.day === data.day).length >= 3) return;
@@ -14056,6 +14376,231 @@ SCS.hic = d => {
   }[d.type] || (() => { say(any(), scPickU(['something is going on at school today 👀', 'wetin happen? everyone is running around the office 😳']), { gap:1 }); say(any(), scPickU(['i heard something but not sure 🤫', 'ask the prefect 😂']), { gap:scRand(3, 7) }); }))();
   return B.L;
 };
+
+/* ======================================================================
+   CHAT EXTRAS: Prefect Council chatter, private DMs and leaked screenshots, voice notes, photos
+   ====================================================================== */
+const SC_PF = ['reminder: gate duty rota is on the board, no excuses 😤', 'who is on lunch queue duty tmrw?', 'juniors keep running in the corridor 😩 i have said walk like 100 times', 'someone left the library lights on again 🙄', 'staff said we must be at assembly 10 mins early tmrw', 'i saw three people without proper socks today. not naming names 👀', "let's be fair when we write names, no favourites 🙏", 'the compound was so dirty after break, litter patrol tmrw?', "please don't gossip about detention names outside this group 🤐", 'badge on, shirt tucked, we are the example 🎖️', 'being a prefect is stressful, nobody listens 😭', 'did anyone collect the late-comers book?', 'good job today everyone, calm line-up 👏', 'who has the key for the stationery cupboard?', 'the canteen queue was crazy, we need two of us at the door tmrw'];
+const SC_NOTES = {
+  'Mathematics':['Fractions: numerator over denominator', '1/2 + 1/4 = 3/4', 'Always simplify at the end ✔', 'Example 3: 2/3 of 12 = 8'],
+  'English':['Nouns name people, places, things', 'A verb is an action word', 'Adjectives describe nouns', 'Write 5 sentences using adjectives'],
+  'Science':['Plants need water, light and air', 'Photosynthesis = how plants make food', 'Parts: root, stem, leaf', 'Draw and label the plant'],
+  'Social Studies':['Ghana: independence 6th March 1957', 'National symbols: flag, coat of arms', 'Citizens have rights and duties', 'Write 3 duties of a good citizen'],
+  'ICT':['Parts of a computer: monitor, keyboard, mouse', 'Input vs output devices', 'Save your work often 💾', 'Practise typing your own name'],
+};
+const SC_EXAM_SUBJ = ['Mathematics', 'English Language', 'Science', 'Social Studies & RME', 'Computing & Creative Arts'];
+const SC_DMS = [   // [who speaks: 0 = first pupil, 1 = second, text]; 'bully' only when the first pupil is a bully
+  { k:'crush', lines:[[0, 'hey are u going to the carol service?'], [1, 'maybe 😅 why'], [0, 'just asking 🙈'], [1, 'ok see u there then 🙂']], leak:['wait 😳 who is this??', 'ohhh so that is why 👀', 'this is too cute 😂'] },
+  { k:'secret', lines:[[0, 'pls dont tell anyone but i copied the homework 🙏'], [1, '😂 your secret is safe'], [0, 'promise?? 🥺'], [1, 'promise']], leak:['EI 😂 so you copied??', 'the teacher needs to see this 💀', 'copying is a crime oo 😂'] },
+  { k:'rant', lines:[[0, 'the teacher gave us extra work again 😩'], [1, 'i know!! i cant even 😭'], [0, 'honestly i dont like that class lol'], [1, 'dont say it loud 😂']], leak:['you said what about the teacher?? 😳', 'this is going straight to the prefects 👀', 'hmm hmm hmm 😶'] },
+  { k:'fight', lines:[[0, 'you told them my test score??'], [1, 'no i didnt!!'], [0, 'then who else knew 😡'], [1, 'i swear it was not me 😭']], leak:['drama alert 🚨', 'who is lying here 👀', 'popcorn time 🍿'] },
+  { k:'bully', bully:true, lines:[[0, 'u better give me ur snack tmrw 😏'], [1, 'abeg no'], [0, 'we will see 😂'], [1, 'i will tell the prefect']], leak:["that's not even funny, leave them alone", 'bullying is bad oo 😡', 'so this is what you do in DMs? 😳'] },
+];
+const SC_LEAK_CAP = ['guys look what {a} sent {b} 😳', 'someone just sent me this 😭 not me posting it', 'ok i was not supposed to share this but 👀', 'this DM is going around the whole school 💀', 'i got this from someone, no comment 🤐'];
+function scDmCreate(a, b){
+  const S = SC(), id = 'dm_' + S.seq++; const g = scGroup(id); g.dm = [a, b]; S.dms = S.dms || []; S.dms.push(id);
+  while (S.dms.length > 6){ const old = S.dms.shift(); delete S.groups[old]; if (S.open === old) S.open = 'school'; }
+  return id;
+}
+function scDramaMaybe(free){   // about once a day at most: two pupils DM, then someone leaks the screenshot into a group
+  try {
+    const S = SC(), dk = dateKey(); if (S.dmDay === dk || Math.random() > 0.05) return false;
+    const big = free.filter(n => scPersona(n).arch !== 'little'), byO = {}; big.forEach(n => { (byO[scOrd(n)] = byO[scOrd(n)] || []).push(n); });
+    const ords = Object.keys(byO).filter(o => byO[o].length >= 3); if (!ords.length) return false;
+    const pool = scShuffle(byO[scPick(ords)]), bully = pool.find(n => scPersona(n).arch === 'bully');
+    const A = bully || pool[0], rest = pool.filter(n => n !== A), qu = rest.find(n => scPersona(n).arch === 'quiet'), B = bully && qu ? qu : rest[0], L = rest.find(n => n !== B);
+    if (!A || !B || !L) return false;
+    const tpl = bully && scChance(0.7) ? SC_DMS.find(t => t.bully) : scPick(SC_DMS.filter(t => !t.bully)), id = scDmCreate(A, B), P = [A, B], lines = [], items = [];
+    tpl.lines.forEach(([w, t]) => { const v = scVoice(P[w], t, {}).text; lines.push([w, v]); items.push({ gid:id, from:P[w], text:v, gap:scRand(3, 6) }); });
+    const o = scOrd(A), gid = scChance(0.4) ? 'school' : 'y' + o, def = scGroupDefs().find(G => G.id === gid);
+    S.dmDay = dk;
+    items.push({ gid, from:L, gap:scRand(22, 40), text:scFill(scPick(SC_LEAK_CAP), { a:scFirst(A), b:scFirst(B) }), ex:{ img:{ t:'dm', a:A, b:B, lines }, fwd:1 }, cb:m => {
+      const mem = (def ? def.members : []).filter(n => n !== L && n !== A && n !== B && scStatus(n).ok), r = [];
+      scShuffle(mem).slice(0, 2).forEach((n, i) => r.push({ gid, from:n, text:scVoice(n, scPick(tpl.leak), { hype:true }).text, gap:i ? scRand(2, 5) : scRand(2, 4), ex:{ q:scQuote(m) } }));
+      if (scStatus(B).ok) r.push({ gid, from:B, text:scPick(['who leaked this?? 😡', 'that was private!!', 'delete this NOW 😭', 'this is so not funny 😩']), gap:scRand(3, 6) });
+      if (scStatus(L).ok) r.push({ gid, from:L, text:scPick(['i did not leak it, someone sent it to me 😭', "i'm only the messenger 😅", 'ok sorry sorry 🙏']), gap:scRand(3, 6) });
+      scEnqueue(r, 1);
+    } });
+    scEnqueue(items, 0.5); return true;
+  } catch (e) { console.warn('chat drama', e); return false; }
+}
+/* ---------- typing indicators and voice-note playback ---------- */
+
+/* ======================================================================
+   OWNER MODES AND MODERATION: observe silently, or step in as the School Account
+   ====================================================================== */
+const SC_ADM = 'School Account';
+const SC_TOX = ['only a fool would not know that 😂', 'you are so slow, even a snail beats you 🐌', 'nobody asked you 🙄', 'your answer was soooo wrong, everyone saw 😂', 'shut up and send the homework', 'you always get it wrong 😒', 'even my little sister knows that 😂'];
+const scMode = () => SC().mode || 'spy';
+const scMod = n => { const S = SC(); S.mod = S.mod || {}; return S.mod[n] || (S.mod[n] = { w:0, mute:0 }); };
+const scMuted = n => { const M = SC().mod && SC().mod[n]; return !!(M && M.mute > clockDate().getTime()); };
+function scAdminPost(gid, text, kind){
+  const m = scPush(gid, SC_ADM, text, undefined, { adm:1 }); try { sfxChat(gid); } catch (e) { /* sound only */ }
+  const S = SC(); S.calm = S.calm || {}; S.calm[gid] = Date.now() + 20 * 60000;   // pupils behave while the School Account is around
+  return m;
+}
+const SC_AR = {
+  sat:{ top:['noted ✅ i will be there 📒', 'noted 🙏 see you on saturday'], low:['saturday AGAIN?? 😭', 'my hand will fall off from copying notes 😩', 'copying notes from morning till the 12:00 break, is that even legal 😭'], clown:['i am bringing 3 pens and my bed 😂', 'saturday school is giving prison vibes 😂'], pf:['everyone please be on time, no late-coming 🙏', 'prefects will be at the gate 🎖️'], quiet:['ok thank you 🙂'] },
+  mon:{ top:['will do 📚', 'my books are ready ✅'], low:['monday classwork already?? 😭', 'abeg who will explain 🙏'], clown:['monday: the villain of the week 😂'], pf:['please bring your exercise books 🙏'], quiet:['ok thank you 🙂'] },
+  boost:{ top:['thank you 🙏 i will study even harder'], low:['YESSS 🎉 i needed this', 'thank you!!! 🥳'], clown:['party at school 😂🎉', 'best school ever 😭🎉'], pf:['well done everyone 👏 keep it up'], quiet:['thank you 🙂'] },
+  gen:{ top:['noted 🙏'], low:['ok 😩', 'noted oo 🙏'], clown:['yes boss 🫡😂'], pf:['please everyone take note 🙏'], quiet:['ok 👍'] },
+};
+function scAdmReact(gid, m, kind){
+  const c = scCast(gid); if (!c.free.length) return; const bank = SC_AR[kind] || SC_AR.gen, B = scBuilder(gid, {}), say = B.say;
+  const tp = c.take('topper'); if (tp) say(tp, scPick(bank.top), { gap:scRand(2, 5) });
+  const st = c.take('struggler'); if (st) say(st, scPick(bank.low), { gap:scRand(3, 7) });
+  const cl = c.take('clown'); if (cl) say(cl, scPick(bank.clown), { gap:scRand(3, 7), hype:true });
+  const pf = c.take('prefect'); if (pf) say(pf, scPick(bank.pf), { gap:scRand(3, 7) });
+  const q = c.take('quiet'); if (q) say(q, scPick(bank.quiet), { gap:scRand(4, 8) });
+  if (scChance(0.5)){ const a = c.any(); if (a) say(a, scPick(['omo admin is in here 😳 behave', 'the school account is watching 👀', 'noted noted 🙏']), { gap:scRand(2, 6) }); }
+  c.rx(4, ['👍', '🙏', '❤️']).forEach(([who, e]) => SCQ.push({ due:Date.now() + scRand(1500, 7000), react:{ msg:m, who, e } }));
+  scEnqueue(B.L, scRand(1, 2));
+}
+function scAnnText(kind){
+  if (kind === 'sat') return `📢 Saturday classes reminder: gates open ${fmtTime(SAT_D.start)}, lessons start ${fmtTime(SAT_D.start + 5)}, break at ${fmtTime(SAT_BRK)} and dismissal at ${fmtTime(780)}. Classes run Year by Year (Year 3 and up): your teacher takes one Year class, so check your Year's room. It is note-copying only. Preschool, Reception, Year 1 and Year 2 do not attend. Please be on time.`;
+  return '📢 Monday classwork reminder: classwork starts on Monday morning, marked out of 10. Please bring your exercise books, pencils and a good attitude, and finish any homework tonight.';
+}
+function scWarn(gid, id){
+  const g = scGroup(gid), m = g.msgs.find(x => x.id === +id); if (!m || m.adm) return;
+  const n = m.from, M = scMod(n); M.w++; const first = scFirst(n);
+  const auto = M.w >= 3; if (auto) M.mute = clockDate().getTime() + 24 * 36e5;
+  const am = scPush(gid, SC_ADM, `⚠️ Official warning to ${first}: unkind or bullying messages are not allowed in the school chats. This is warning ${Math.min(M.w, 3)} of 3.` + (auto ? ` ${first} is now muted for 24 hours.` : ''), undefined, { adm:1, q:scQuote(m) });
+  const c = scCast(gid), B = scBuilder(gid, {}), arch = scPersona(n).arch;
+  if (!auto && c.has(n)) B.say(n, arch === 'bully' ? scPick(['ok ok sorry 🙄', 'it was a joke chale 😒', 'noted 🙏']) : scPick(['sorry 🙏', 'sorry, noted 🙏']), { gap:scRand(2, 5) });
+  c.mark(n); const o = c.any(); if (o) B.say(o, scPick(['finally 😮‍💨', 'ei the school account is serious 😳', 'it was getting out of hand tbh']), { gap:scRand(3, 7) });
+  scEnqueue(B.L, 1); toast('⚠️ Warning sent to ' + first + (auto ? ' (3rd warning: muted for 24 hours)' : '')); saveSoon();
+}
+function scMute(gid, id){
+  const m = scGroup(gid).msgs.find(x => x.id === +id); if (!m || m.adm) return;
+  const n = m.from, M = scMod(n); M.mute = clockDate().getTime() + 24 * 36e5; const first = scFirst(n);
+  scPush(gid, SC_ADM, `🔇 ${first} has been muted for 24 hours for unkind messages. Please keep the chat kind and respectful.`, undefined, { adm:1, q:scQuote(m) });
+  const c = scCast(gid); c.mark(n); const B = scBuilder(gid, {}), a = c.any(), b = c.any();
+  if (a) B.say(a, scPick(['ei 😳 they muted ' + first, 'chale ' + first + ' got muted 😂', 'wow the school account does not play 😮']), { gap:scRand(2, 5) });
+  if (b) B.say(b, scPick(['peace and quiet at last 😌', 'we move 🙏', 'behave yourselves oo']), { gap:scRand(3, 7) });
+  scEnqueue(B.L, 1); toast('🔇 ' + first + ' muted for 24 hours'); saveSoon();
+}
+function scBoost(){
+  const S = SC(), dk = dateKey(); if (S.boostDay === dk) return toast('🎉 You already sent a morale boost today. Try again tomorrow.');
+  S.boostDay = dk; OWN.mor.b = Math.min(6, OWN.mor.b + 0.5); OWN.mor.e = Math.min(6, OWN.mor.e + 0.5);
+  const m = scAdminPost('school', scPick(['🎉 Morale boost! Well done, everyone, for your hard work. Keep it up, the school is proud of you!', '🎉 Morale boost! A big thank you to all pupils and teachers. Friday will be a little more fun for those who have been working hard 🥳', '🎉 Morale boost! The School Account says: you are all doing great this term. Keep smiling, keep learning!']));
+  scAdmReact('school', m, 'boost'); toast('🎉 Morale boost sent: exam morale +0.5'); saveSoon();
+}
+/* ---------- social arcs: friend groups, study alliances and rivalries ---------- */
+function scSocial(){
+  const S = SC(), K = OWN.kids, alive = n => K.includes(n), ex = S.soc || { f:[], a:[], r:[] };
+  if (S.soc && S.socN === K.length) return S.soc;
+  const A = { f:ex.f.map(g => g.filter(alive)).filter(g => g.length >= 2), a:ex.a.map(x => ({ n:x.n, m:x.m.filter(alive) })).filter(x => x.m.length >= 2), r:ex.r.filter(r => alive(r[0]) && alive(r[1])) };
+  const byO = {}; K.forEach(n => { if (scPersona(n).arch !== 'little') (byO[scOrd(n)] = byO[scOrd(n)] || []).push(n); });
+  Object.keys(byO).forEach(o => {
+    const all = byO[o], inF = new Set(A.f.flat()), free = scShuffle(all.filter(n => !inF.has(n))).sort((a, b) => (scStream(a) > scStream(b) ? 1 : -1) * (Math.random() < 0.3 ? -1 : 1));
+    for (let i = 0; i + 1 < free.length; i += (free.length - i === 3 ? 3 : 2)) A.f.push(free.slice(i, i + (free.length - i === 3 ? 3 : 2)));
+    if (all.length >= 4 && !A.a.some(x => scOrd(x.m[0]) === +o)){ const tp = all.find(n => scPersona(n).arch === 'topper') || scPick(all), pal = scPick(all.filter(n => n !== tp && scPersona(n).arch !== 'bully')); if (pal) A.a.push({ n:scPick(['Maths squad', 'Science club', 'Reading circle', 'Homework crew']), m:[tp, pal] }); }
+    if (!A.r.some(r => scOrd(r[0]) === +o) && new Set(all.map(scStream)).size > 1){
+      const tops = all.filter(n => ['topper', 'clown', 'bully'].includes(scPersona(n).arch)), a1 = scPick(tops.length ? tops : all), b1 = scPick(all.filter(n => scStream(n) !== scStream(a1)));
+      if (a1 && b1) A.r.push([a1, b1]);
+    }
+  });
+  S.soc = A; S.socN = K.length; return A;
+}
+const scRivalOf = n => { const r = scSocial().r.find(x => x.includes(n)); return r ? r.find(x => x !== n) : null; };
+const scFriendsOf = n => { const g = scSocial().f.find(x => x.includes(n)); return g ? g.filter(x => x !== n) : []; };
+const scAllyOf = n => { const a = scSocial().a.find(x => x.m.includes(n)); return a ? a.m.filter(x => x !== n) : []; };
+const SC_ARC = {
+  ally:['{sq} tonight: who is joining the {s} revision at 7? 📚', 'study squad meeting later, bring your {s} notes 🙏'],
+  allyR:['me!! bring the snacks 😂', 'i will join, but no phones 🙏', 'count me in 📚'],
+  rival:['i bet i beat {rv} in the next {s} test 😤', '{rv} thinks they are smarter than me but 👀', '{rv} keeps bragging, watch me in the next exam 😒'],
+  rivalR:['in your dreams {nm} 😂', 'we will see who is on top ✌️', 'keep dreaming 😴', 'lol ok {nm} 😏'],
+  friend:['who is coming to my house after church? 🏠', 'lunch table tmrw as usual? 🍛', 'did you see that video?? 😂', 'bestie i have so much to tell you 😭'],
+  friendR:['always 😂', 'yes!! 🙌', 'tell me everything 👀', 'omg send it 😂'],
+  strict:['{lb} is so strict 😩 we cannot even breathe in class', 'did you see how {lb} looked at me today 😭', '{lb} gave extra work again, they hate us 😭', 'rumour: {lb} is checking exercise books tomorrow 😳'],
+  strictR:['strict but we learn a lot 🙄', 'i swear {lb} sees everything 👀', 'my hands are shaking just hearing the name 😂', 'ei do not say it too loud 🤫'],
+};
+function scArcChat(free){
+  const A = scSocial(), kind = scPick(['ally', 'rival', 'friend', 'strict']), F = n => free.includes(n);
+  const send = (gid, who, lines, ctx, o2) => { const B = scBuilder(gid, ctx); lines.forEach(([w, bank, gap]) => B.say(w, scFill(scPick(bank), ctx), { gap })); scEnqueue(B.L, 0.5); };
+  if (kind === 'ally'){
+    const al = A.a.filter(x => x.m.filter(F).length >= 2); if (!al.length) return false; const a = scPick(al), m = a.m.filter(F), gid = 'y' + scOrd(m[0]);
+    send(gid, m, [[m[0], SC_ARC.ally, 1], [m[1], SC_ARC.allyR, scRand(3, 7)]].concat(m[2] ? [[m[2], SC_ARC.allyR, scRand(3, 7)]] : []), { sq:a.n, s:scPick(SC_SUBJ) }); return true;
+  }
+  if (kind === 'rival'){
+    const rs = A.r.filter(r => F(r[0]) && F(r[1])); if (!rs.length) return false; const r = scPick(rs), gid = 'y' + scOrd(r[0]);
+    const B = scBuilder(gid, { rv:scFirst(r[1]), nm:scFirst(r[0]), s:scPick(SC_SUBJ) }); B.say(r[0], scFill(scPick(SC_ARC.rival), { rv:scFirst(r[1]), s:scPick(SC_SUBJ) }), { gap:1 }); B.say(r[1], scFill(scPick(SC_ARC.rivalR), { nm:scFirst(r[0]) }), { gap:scRand(3, 7) });
+    const fr = scFriendsOf(r[0]).find(F); if (fr) B.say(fr, '@' + scFirst(r[0]) + ' ' + scPick(['you can do it 💪', 'show them 🔥']), { gap:scRand(3, 6) }); scEnqueue(B.L, 0.5); return true;
+  }
+  if (kind === 'friend'){
+    const fs = A.f.filter(g => g.filter(F).length >= 2); if (!fs.length) return false; const g = scPick(fs).filter(F);
+    send('y' + scOrd(g[0]), g, [[g[0], SC_ARC.friend, 1], [g[1], SC_ARC.friendR, scRand(3, 7)]], {}); return true;
+  }
+  const st = teachers().filter(t => traitsOf(t).includes('strict')); if (!st.length) return false;
+  const t = scPick(st), o = t.room ? +String(t.room).split('|')[0] : null, gid = o != null && scGroupDefs().some(G => G.id === 'y' + o) ? 'y' + o : 'school', c = scCast(gid); if (c.free.length < 2) return false;
+  const B = scBuilder(gid, { lb:scTeacherLabel(t) }); B.say(c.any(), scFill(scPick(SC_ARC.strict), { lb:scTeacherLabel(t) }), { gap:1 }); B.say(c.any(), scFill(scPick(SC_ARC.strictR), { lb:scTeacherLabel(t) }), { gap:scRand(3, 7) });
+  scEnqueue(B.L, 0.5); return true;
+}
+function scToxic(who, free){
+  const S = SC(), o = scOrd(who), gid = 'y' + o, def = scGroupDefs().find(G => G.id === gid); if (!def) return false;
+  if ((S.calm && S.calm[gid] > Date.now())) return false;
+  const pool = def.members.filter(n => n !== who && scStatus(n).ok), tg = pool.find(n => ['quiet', 'struggler'].includes(scPersona(n).arch)) || scPick(pool); if (!tg) return false;
+  const text = scVoice(who, '@' + scFirst(tg) + ' ' + scPick(SC_TOX), {}).text;
+  SCQ.push({ due:Date.now() + scRand(3000, 5000), gid, from:who, text, ex:{ tox:{ v:tg } }, cb:m => {
+    const r = [], c = scCast(gid); c.mark(who); c.mark(tg);
+    if (scStatus(tg).ok && scChance(0.6)) r.push({ gid, from:tg, text:scVoice(tg, scPick(['please stop 😭', 'what did i do to you?? 😢', 'that is not nice 😔']), {}).text, gap:scRand(3, 6), ex:{ q:scQuote(m) } });
+    const pf = c.take('prefect') || c.take('topper'); if (pf) r.push({ gid, from:pf, text:scVoice(pf, scPick(['this is bullying. i will report it to the school account 😤', 'not cool. leave them alone 😡']), {}).text, gap:scRand(3, 7) });
+    const cl = c.take('clown'); if (cl) r.push({ gid, from:cl, text:scVoice(cl, scPick(['ei the drama 🍿😂', 'chale calm down 😬']), { hype:true }).text, gap:scRand(3, 7) });
+    scEnqueue(r, 1);
+  } });
+  return true;
+}
+function scModHtml(){
+  const S = SC(), M = S.mod || {}, now = clockDate().getTime(), rows = Object.keys(M).filter(n => OWN.kids.includes(n) && (M[n].w > 0 || M[n].mute > now)).map(n => `<tr><td>${scEsc(n)}</td><td>${M[n].w} warning${M[n].w === 1 ? '' : 's'}</td><td>${M[n].mute > now ? '🔇 muted until ' + new Date(M[n].mute).toLocaleString('en-GB', { weekday:'short', hour:'2-digit', minute:'2-digit' }) : 'chat open'}</td><td>${M[n].mute > now ? `<button type="button" class="o-btn" data-act="scunmute" data-v="${scEsc(n)}">Unmute</button>` : ''}<button type="button" class="o-btn" data-act="scclear" data-v="${scEsc(n)}">Clear</button></td></tr>`).join('');
+  let A = { f:[], a:[], r:[] }; try { A = scSocial(); } catch (e) { /* optional */ }
+  const nm = a => a.map(scFirst).join(' & '), li = (arr, f) => arr.length ? arr.slice(0, 14).map(f).join('') : '<li>none yet</li>';
+  return `<section class="o-sec"><h3>Moderation <small>${scMode() === 'admin' ? 'Admin mode: tap a pupil message to warn or mute' : 'switch to Admin mode to warn or mute'}</small></h3>
+    ${rows ? `<div style="overflow-x:auto"><table class="sc-modt"><thead><tr><th>Pupil</th><th>Warnings</th><th>Chat</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="o-note">No warnings or mutes yet. Unkind messages are flagged 🚩 in the chat. Three warnings mute a pupil for 24 hours.</p>'}
+    <h4 style="margin:10px 0 4px">Friend groups, study alliances and rivalries</h4>
+    <div class="sc-soc"><div><b>👯 Friend groups</b><ul>${li(A.f, g => `<li>${scEsc(nm(g))}</li>`)}</ul></div><div><b>📚 Study alliances</b><ul>${li(A.a, x => `<li>${scEsc(x.n)}: ${scEsc(nm(x.m))}</li>`)}</ul></div><div><b>⚔️ Rivalries</b><ul>${li(A.r, r => `<li>${scEsc(nm(r))}</li>`)}</ul></div></div></section>`;
+}
+function scTypingRefresh(){
+  const el = document.getElementById('sc-typing'); if (!el) return;
+  const now = Date.now(), seen = new Map(); SCQ.forEach(q => { if (!q.react && q.gid === SC().open && q.due - now <= 3800 && !seen.has(q.from)) seen.set(q.from, !!(q.ex && q.ex.v)); });
+  if (!seen.size){ el.style.display = 'none'; el.innerHTML = ''; return; }
+  const names = [...seen.keys()].map(scFirst), rec = [...seen.values()].every(Boolean), who = names.length === 1 ? names[0] : names.length === 2 ? names.join(' and ') : names[0] + ', ' + names[1] + ' and ' + (names.length - 2) + ' more';
+  el.innerHTML = `<span class="sc-dots"><i></i><i></i><i></i></span> ${scEsc(who)} ${names.length > 1 ? 'are' : 'is'} ${rec ? 'recording a voice note…' : 'typing…'}`; el.style.display = 'flex';
+}
+const scDur = n => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
+function scPlayTick(){
+  const P = window.__scPlay; if (!P) return;
+  const el = Math.min(P.d, (Date.now() - P.t0) / 1000), row = document.querySelector('[data-vk="' + P.k + '"]');
+  if (row){ const on = row.querySelector('.sc-wv.on'), dd = row.querySelector('.sc-vd'); if (on) on.style.width = (el / P.d * 100) + '%'; if (dd) dd.textContent = scDur(Math.ceil(el)); }
+  if (el >= P.d){ const [gid, id] = P.k.split(':'), m = scGroup(gid).msgs.find(x => x.id === +id); if (m) m.played = true; window.__scPlay = null; scLive(); saveSoon(); }
+}
+setInterval(() => { try { if (window.__ownerUIOpen && OWN.tab === 'schat') scTypingRefresh(); scPlayTick(); } catch (e) { /* chat only */ } }, 250);
+function scWave(seed){ let h = scHash(seed), o = ''; for (let i = 0; i < 26; i++){ h = (h * 1103515245 + 12345) >>> 0; o += '<i style="height:' + (5 + (h >>> 8) % 17) + 'px"></i>'; } return o; }
+/* ---------- photo cards (drawn in HTML, like phone screenshots and snapshots) ---------- */
+function scImgHtml(im){
+  if (!im) return '';
+  if (im.t === 'leader'){
+    const medals = ['🥇', '🥈', '🥉'];
+    return `<div class="sc-ph sc-leader"><div class="sc-phh">🏆 ${scEsc(gradeName(im.ord))} · ${scEsc(im.ex || 'Exam')} positions</div>${(im.top || []).map((x, i) => `<div class="sc-lrow"><span>${medals[i] || i + 1}</span><b>${scEsc(x.n)}</b><small>${scEsc((SCSTAT(x.st) || {}).n || '')}</small><em>${Math.round(x.m)}%</em></div>`).join('')}<div class="sc-shot">📸 screenshot</div></div>`;
+  }
+  if (im.t === 'notes'){
+    const L = SC_NOTES[im.subj] || [];
+    return `<div class="sc-ph sc-notes"><b>Saturday Notes</b><small>${scEsc(gradeName(im.ord))} · ${scEsc(im.subj)} · ${scEsc(im.date || '')}</small>${L.map(x => `<p>${scEsc(x)}</p>`).join('')}</div>`;
+  }
+  if (im.t === 'tree') return `<div class="sc-ph sc-tree"><span class="sc-star">✨</span><span class="sc-xt">🎄</span><span class="sc-gifts">🎁🎁🎁</span><small>School courtyard · December</small></div>`;
+  if (im.t === 'tt'){
+    return `<div class="sc-ph sc-tt"><div class="sc-phh">📋 ${scEsc(im.name)} timetable</div>${(im.rows || []).map(r => `<div class="sc-lrow"><b>${scEsc(r[0])}</b><span>${scEsc(r[1])}</span></div>`).join('')}<small>Pupils to bring pencils, erasers and water. No phones.</small></div>`;
+  }
+  if (im.t === 'dm'){
+    return `<div class="sc-ph sc-dmshot"><div class="sc-phh">💬 ${scEsc(scFirst(im.b))}</div>${(im.lines || []).map(([w, t]) => `<div class="sc-dmb ${w ? 'r' : 'l'}">${scEsc(t)}</div>`).join('')}<div class="sc-shot">📸 screenshot</div></div>`;
+  }
+  return '';
+}
+function scMsgPreview(m){ return m.v ? '🎙️ Voice note' : m.text || (m.img ? '📷 Photo' : ''); }
+function scExamRows(){
+  const d = clockDate(), rows = []; let name = 'Exam week';
+  for (let i = 0; i <= 10; i++){ const x = addDays(d, i), info = calInfo(keyOf(x)); if (info.exam){ name = info.exam.name || name; rows.push([x.toLocaleDateString('en-GB', { weekday:'short', day:'numeric', month:'short' }), SC_EXAM_SUBJ[rows.length % SC_EXAM_SUBJ.length]]); } else if (rows.length) break; }
+  return { name, rows };
+}
 /* ---------- watchers: exam week, new teachers, December decorations ---------- */
 function scWatch(){
   try {
@@ -14082,17 +14627,124 @@ function scWatch(){
       }
       S.tm = cur;
     }
+    try { if (d.getDay() === 5 && m >= 17 * 60 && !seen['sd' + dk] && isSatSchool(addDays(d, 1)) && Object.keys(satPlanFor(addDays(d, 1)).years).length){ seen['sd' + dk] = 1; scEvent('satdread', {}); } } catch (e) { /* optional */ }
+    try { if (satToday() && m >= 14 * 60 && !seen['sn' + dk] && Object.keys(satPlan().years).length){ seen['sn' + dk] = 1; scEvent('satnotes', {}); } } catch (e) { /* optional */ }
     if (typeof FEST !== 'undefined' && FEST.on && !seen['dc' + d.getFullYear()]){ seen['dc' + d.getFullYear()] = 1; scEvent('decor', {}); }
   } catch (e) { console.warn('chat watch', e); }
 }
+
+SCS.satnotes = d => {
+  let out = []; const dl = clockDate().toLocaleDateString('en-GB', { day:'numeric', month:'short' });
+  Object.keys(satPlan().years).map(Number).sort((a, b) => a - b).slice(0, 2).forEach((o, gi) => {
+    const gid = 'y' + o, c = scCast(gid); if (!c.free.length) return; const B = scBuilder(gid, {}), say = B.say, subj = scPick(Object.keys(SC_NOTES));
+    say(c.take('topper') || c.any(), scPickU(['saturday notes for anyone who missed a page 📸', 'here is the note we copied today ✍️ my hand is dead 😩', 'for those who asked 😂 the full page', 'copied everything. you are welcome 🙏']), { gap:1, ex:{ img:{ t:'notes', ord:o, subj, date:dl } } });
+    const st = c.take('struggler'); if (st) say(st, scPickU(['thank you!! i was lost 🙏', 'abeg send the second page too 😭', 'my handwriting is not like this 😂']), { gap:scRand(3, 7) });
+    const cl = c.take('clown'); if (cl) say(cl, scPickU(['saturday school is real 😭 my bed misses me', 'who copies notes on a saturday? me apparently 😂', 'i only came for the break time snacks 😂']), { gap:scRand(3, 7), hype:true });
+    out = gi ? scJoin(out, B.L) : B.L;
+  });
+  return out;
+};
+SC_TTL.canteen = 20;
+SCS.canteen = d => {   // canteen food, queue manners and the feeding fee, talked about once everyone is home
+  let out = []; const dish = d.dish || 'lunch', good = d.q >= 70, bad = d.q < 45, F = scFirst;
+  const gids = ['school'].concat(scGroupDefs().filter(G => /^y\d+$/.test(G.id) && +G.id.slice(1) >= 2).slice(0, 2).map(G => G.id));
+  gids.forEach((gid, gi) => {
+    const c = scCast(gid); if (!c.free.length) return; const B = scBuilder(gid, {}), say = B.say;
+    say(c.any(), scPickU(good ? [`today's ${dish} in the canteen was fire 🔥😋`, `chef did that today 😍 ${dish} was sooo good`, `canteen ${dish} hit different today 🍛`] : bad ? [`today's ${dish} was not it 😭`, `the ${dish} was kinda cold 😩`, `abeg canteen, we need better food 🙏😂`] : [`${dish} today was ok 🍽️`, `canteen ${dish}... not bad, not bad 😌`, `i liked the ${dish} today ngl 😋`]), { gap:1, rx:c.rx(2, SC_EMO) });
+    const cl = c.take('clown'); if (cl) say(cl, scPickU(['i walked to the canteen like a model 🚶😂', 'the canteen queue is longer than the bank queue 😭', 'i came for the food, the learning is a side quest 😂', 'my tray was heavier than my school bag 😂']), { gap:scRand(3, 7), hype:true });
+    if (d.jump && d.jump.length){ const j = d.jump[0], jc = c.has(j) ? j : null; say(c.take('topper') || c.any(), scPickU([`reminder: we queue in single file at the canteen 🙏 no pushing in`, `someone pushed in the queue today 😤 wait your turn people`]), { gap:scRand(3, 7) }); if (jc) say(jc, scPickU(['ok ok it was me 😭 sorry', 'i was just very hungry 😂🙏', 'the teacher already warned me 😩']), { gap:scRand(3, 6) }); }
+    if (d.litter && d.litter.length) say(c.take('prefect') || c.any(), scPickU(['please bin your wrappers and return your tray, the canteen is not a dustbin 🗑️', 'whoever left rubbish on the table, we saw you 👀 no littering abeg']), { gap:scRand(3, 7) });
+    const pk = (d.packed || []).find(n => c.has(n)); if (pk) say(pk, scPickU(['my feeding fee is not paid yet so i ate the food from home today 🥪😩', 'no feeding fee = packed lunch from home 😭 i smelt the jollof from afar', 'mum forgot my feeding fee 😭 gari and shito from my lunchbox']), { gap:scRand(3, 7) });
+    const rm = (d.remind || []).find(n => c.has(n) && n !== pk); if (rm) say(rm, scPickU(['reception sent a reminder about my feeding fee 😭 mum will pay tomorrow', 'i did not get lunch because the feeding fee was not paid 😩 hungry till home', 'feeding fee reminder reached my mum already 😂 fast work reception']), { gap:scRand(3, 7) });
+    const pd = c.any(); if (gi === 0 && pd) say(pd, scPickU(['feeding fee is paid ✅ so i get my tray every day 🍛', 'pay your feeding fee people so you can eat in the canteen 😂', 'the feeding fee is worth it for this jollof 😋']), { gap:scRand(3, 7) });
+    out = gi ? scJoin(out, B.L) : B.L;
+  });
+  scGroupDefs().filter(G => /^y[01]$/.test(G.id)).slice(0, 1).forEach(G => {   // the little ones: lunch is brought to their desks
+    const c = scCast(G.id); if (!c.free.length) return; const B = scBuilder(G.id, {}), say = B.say;
+    say(c.any(), scPickU(['teacher brought our food to the classroom 😋', 'we ate at our desks today and teacher served us 🍛', 'i finished all my food 🙌']), { gap:scRand(8, 20) });
+    out = out.length ? scJoin(out, B.L) : B.L;
+  });
+  return out;
+};
+{ const _rk = SCS.rank; SCS.rank = d => {   // a screenshot of the Year's positions, sometimes forwarded to the Whole School Lounge
+  const out = _rk(d);
+  try { if (out && out.length){ const i0 = out[0], im = { t:'leader', ord:d.ord, ex:d.ex, top:d.top };
+    out.splice(1, 0, { gid:i0.gid, from:i0.from, text:scPick(['here is the board, i took a screenshot 📸', 'screenshotted the positions before they delete it 😂📸', 'the leaderboard for ours 📸']), gap:scRand(2, 5), ex:{ img:im } });
+    const c = scCast('school'), w = c.any(); if (w && scChance(0.5)) out.push({ gid:'school', from:w, text:gradeName(d.ord) + ' positions are out 👀', gap:scRand(6, 14), ex:{ img:im, fwd:1 } }); } } catch (e) { /* optional */ }
+  return out;
+}; }
+{ const _dc = SCS.decor; SCS.decor = d => {
+  const out = _dc(d);
+  try { if (out && out.length){ const i0 = out[0], c = scCast(i0.gid), w = c.any() || i0.from; out.splice(1, 0, { gid:i0.gid, from:w, text:scPick(['look at the tree 🎄✨', 'took this at the courtyard 😍', 'the Christmas tree is giving 🎄']), gap:scRand(2, 5), ex:{ img:{ t:'tree' } } }); } } catch (e) { /* optional */ }
+  return out;
+}; }
+{ const _et = SCS.examtmrw; SCS.examtmrw = d => {   // someone forwards the exam timetable
+  const out = _et(d);
+  try { const tt = scExamRows(); if (out && out.length && tt.rows.length){ const i0 = out[0]; out.splice(1, 0, { gid:i0.gid, from:i0.from, text:'timetable 👇 forwarded as received', gap:scRand(2, 5), ex:{ img:{ t:'tt', name:tt.name, rows:tt.rows }, fwd:1 } }); } } catch (e) { /* optional */ }
+  return out;
+}; }
 /* ---------- hooks: the game tells the chat when something happens ---------- */
+
+SCS.drop = d => {
+  const gid = 'y' + d.ord, c = scCast(gid); if (!c.free.length) return null; const n = d.n, first = scFirst(n), B = scBuilder(gid, { name:first, from:d.from, to:d.to, s:scSubjWord(d.subj) }), say = B.say;
+  if (c.has(n)){ c.mark(n); say(n, scPickU(['{from}/10 to {to}/10?? what happened to me 😭', 'i dropped from {from} to {to} 😩 abeg no one talk to me', 'how did i go from {from}/10 to {to}/10 in one day 😭']), { gap:1 }); }
+  const fr = scFriendsOf(n).filter(x => c.has(x)); if (fr.length){ c.mark(fr[0]); say(fr[0], '@' + first + ' ' + scPickU(["it's ok, we go again 🙏", 'one bad day does not define you 💪', 'i can help you revise {s} later ok? 🤝']), { gap:scRand(3, 7) }); }
+  const rv = scRivalOf(n); if (rv && c.has(rv)){ c.mark(rv); say(rv, scPickU(['{name} {from}/10 to {to}/10?? 😂 the throne is shaking 👀', 'careful {name}, the topper crown is slipping 😏']), { gap:scRand(3, 7), hype:true }); if (fr.length && scChance(0.6)) say(fr[0], scPickU(['leave them alone {rv}, you also drop sometimes 😒', 'not cool {rv} 😤']), { gap:scRand(3, 6), ctx:{ rv:scFirst(rv) } }); }
+  const al = scAllyOf(n).find(x => c.has(x)); if (al){ c.mark(al); say(al, scPickU(['squad meeting tonight, we fix {s} together 📚', 'we will fix this before the next test 💪']), { gap:scRand(3, 7) }); }
+  return B.L;
+};
+SCS.satdread = d => {
+  const sat = satNextSat(); if (!sat) return null; const P = satPlanFor(sat); let out = [];
+  Object.keys(P.years).map(Number).sort((a, b) => a - b).slice(0, 2).forEach((o, gi) => {
+    const gid = 'y' + o, c = scCast(gid); if (!c.free.length) return; const B = scBuilder(gid, { t:fmtTime(SAT_D.start + 5), b:fmtTime(SAT_BRK) }), say = B.say;
+    say(c.any(), scPickU(['saturday classes tmrw 😭 copying notes from {t} till the {b} break?? my hand 😩', 'tomorrow is saturday and we have to copy notes before break 💀', 'who is waking up early for saturday class? 🙋 not me 😭']), { gap:1 });
+    const cl = c.take('clown'); if (cl) say(cl, scPickU(['3 hours of copying notes. i am bringing a pillow 😂', 'saturday class? i will just show up for the {b} break snacks 😂']), { gap:scRand(3, 7), hype:true });
+    const tp = c.take('topper'); if (tp) say(tp, scPickU(['it is just notes. easy marks 📒', 'saturday notes are actually useful, wait and see 🙄']), { gap:scRand(3, 7) });
+    const pf = c.take('prefect'); if (pf) say(pf, scPickU(['prefects: please be at the gate on time tmrw 🙏', 'no late-coming tmrw, the gates close 🎖️']), { gap:scRand(3, 7) });
+    out = gi ? scJoin(out, B.L) : B.L;
+  });
+  return out;
+};
+{ const _rk2 = SCS.rank; SCS.rank = d => {   // bragging and banter between the streams
+  const out = _rk2(d) || [];
+  try {
+    const av = d.avg || {}, sts = Object.keys(av).sort((a, b) => av[b] - av[a]);
+    if (sts.length >= 2){
+      const w = sts[0], W = SCSTAT(w).n, gid = 'y' + d.ord, c = scCast(gid), L1 = SCSTAT(sts[1]).n, L2 = sts[2] ? SCSTAT(sts[2]).n : '', B = scBuilder(gid, { W, L1, L2 });
+      const mine = c.free.filter(n => scStream(n) === w), lose = c.free.filter(n => scStream(n) !== w);
+      scShuffle(mine).slice(0, 2).forEach((n, i) => B.say(n, scFill(scPickU([L2 ? '{W} gang!!! 🥇 we beat {L1} and {L2} 😎' : '{W} gang!!! 🥇 we beat {L1} 😎', '{W} on top!! hope y\'all studied 😂', 'who said {W} cannot win? 🔥🏆']), { W, L1, L2 }), { gap:i ? scRand(3, 6) : scRand(4, 9), hype:true }));
+      scShuffle(lose).slice(0, 2).forEach((n, i) => B.say(n, scPickU(['we go again next exam, ' + SCSTAT(scStream(n)).n + ' will rise 💪', 'enjoy it while it lasts, ' + W + ' 😒', 'this is just luck, wait for the next exam 😤']), { gap:scRand(3, 7) }));
+      if (B.L.length) out.push(...scJoin([], B.L));
+      const cw = 'c' + d.ord + '_' + w, cdef = scGroupDefs().find(G => G.id === cw);
+      if (cdef){ const cc = scCast(cw), B2 = scBuilder(cw, { W }), a = cc.any(), b = cc.any(); if (a) B2.say(a, scPickU(['we are number 1 🥇🥇 ' + W + ' gang!', 'proud of this class 😭🏆']), { gap:scRand(8, 14), hype:true }); if (b) B2.say(b, scPickU(['let us keep it up, revision squad tonight 📚', 'no relaxing now 😂 next exam we defend the title 💪']), { gap:scRand(3, 6) }); out.push(...B2.L); }
+    }
+  } catch (e) { /* optional */ }
+  return out;
+}; }
+{ const _el = SCS.election; SCS.election = d => {   // gossip about the new prefects
+  const out = _el(d) || [];
+  try {
+    const rooms = (d.rooms || []).filter(r => r.prefect && OWN.kids.includes(r.prefect)), sc = scCast('school');
+    if (rooms.length && sc.free.length > 2){
+      const r = scPick(rooms), pf = scFirst(r.prefect), rv = scRivalOf(r.prefect), B = scBuilder('school', { pf }), bu = sc.take('bully'), cl = sc.take('clown'), qu = sc.take('quiet');
+      if (rv && sc.has(rv)){ sc.mark(rv); B.say(rv, scPickU(['{pf} won because of friends, not marks 😒', 'the election was not fair, i am just saying 🤷']), { gap:scRand(10, 18) }); }
+      else if (bu) B.say(bu, scPickU(['i did not vote for {pf}. the election was rigged 😤', '{pf} as prefect?? 🙄 ok']), { gap:scRand(10, 18) });
+      if (cl) B.say(cl, scPickU(['campaign promise: free jollof every friday 😂', 'prefect {pf} will now arrest us for running 😂']), { gap:scRand(3, 7), hype:true });
+      if (qu) B.say(qu, scPickU(['i voted for {pf}, congrats 🙂', 'hope the prefects are fair 🙂']), { gap:scRand(4, 8) });
+      out.push(...B.L);
+    }
+  } catch (e) { /* optional */ }
+  return out;
+}; }
 { const _pr = ptsRecord; ptsRecord = function(k, kids, spec, day){   // a lesson's classwork / project / assignment has been marked
   const ok = _pr.apply(this, arguments);
   try {
     if (ok && kids && kids.length && spec){
       const S = SC(), ord = +String(k).split('|')[0], sc = [];
-      kids.forEach(n => { const r = OWN.pts.pupils[n], l = r && r.ls[r.ls.length - 1]; if (l && l[0] === day && l[1] === spec.subj) sc.push({ n, v:l[3] }); });
+      kids.forEach(n => { const r = OWN.pts.pupils[n], l = r && r.ls[r.ls.length - 1], pv = r && r.ls[r.ls.length - 2]; if (l && l[0] === day && l[1] === spec.subj) sc.push({ n, v:l[3], p:pv ? pv[3] : null }); });
       S.lc = S.lc && S.lc.d === day ? S.lc : { d:day, n:0 };
+      const dr = sc.find(x => x.p != null && x.p >= 9 && x.v <= 5);   // a pupil falls from 9 or 10 to 5 or below
+      if (dr && (S.lc.dn || 0) < 2){ S.lc.dn = (S.lc.dn || 0) + 1; scEvent('drop', { ord, subj:spec.subj, n:dr.n, from:dr.p, to:dr.v }); }
       if (sc.length && S.lc.n < 8){
         sc.sort((a, b) => b.v - a.v || Math.random() - 0.5); const hi = sc[0], lo = sc[sc.length - 1];
         if (hi.v >= 9 || lo.v <= 4 || scChance(0.25)){ S.lc.n++; scEvent('lesson', { ord, day, subj:spec.subj, kind:spec.kind, top:{ n:hi.n, v:hi.v }, low:lo.v <= 5 && lo.n !== hi.n ? { n:lo.n, v:lo.v } : null }); }
@@ -14133,15 +14785,16 @@ function scElectionEvent(interim){
 
 /* ---------- seeding, idle chatter and typed messages ---------- */
 function scSeed(){
-  const S = SC(); if (S.seeded || OWN.kids.length < 2) return;
+  const S = SC(); if (OWN.kids.length < 2) return; S.sg = S.sg || {};
   const y = clockDate(); y.setDate(y.getDate() - 1); y.setHours(19, 2, 0, 0);
   scGroupDefs().forEach((G, gi) => {
-    const pool = G.members.filter(n => !(OWN.boarders && OWN.boarders[n])); if (!pool.length) return;
+    if (G.dm || S.sg[G.id] || (S.seeded && /^(school|y\d+)$/.test(G.id))) return;   // groups from before the new channels keep their history
+    const pool = G.members.filter(n => !(OWN.boarders && OWN.boarders[n])); if (!pool.length) return; S.sg[G.id] = 1;
     let ts = y.getTime() + gi * 7 * 60000;
     for (let r = 0; r < (G.id === 'school' ? 2 : 1); r++){
       const first = scPick(pool), v = scVoice(first, scFill(scChatter(first, G.id), {}), {}), m0 = scPush(G.id, first, v.text, ts);
       const others = pool.filter(n => n !== first); if (others.length && scChance(0.5)) scApplyReact(m0, scPick(others), scPick(SC_EMO));
-      scReplyItems(G.id, m0, pool).forEach(it => { ts += Math.round((it.gap == null ? 4 : it.gap) * 1000) + 15000; scPush(it.gid, it.from, it.text, ts); });
+      scReplyItems(G.id, m0, pool).forEach(it => { ts += Math.round((it.gap == null ? 4 : it.gap) * 1000) + 15000; scPush(it.gid, it.from, it.text, ts, it.ex); });
       ts += 25 * 60000;
     }
   });
@@ -14153,18 +14806,23 @@ function scTick(){   // pupils who are at home chat on their own
     if (SCQ.length) return;   // a conversation is already unfolding
     const d = clockDate(), m = clockMin(), free = OWN.kids.filter(n => scStatus(n, d, m).ok);
     if (!free.length || Math.random() > 0.35) return;
-    const wt = n => ({ clown:1.7, quiet:0.25, bully:1.1, little:0.8 }[scPersona(n).arch] || 1);
+    if (scDramaMaybe(free)) return;
+    if (scChance(0.2) && scArcChat(free)){ scLive(); return; }
+    const wt = n => ({ clown:1.7, quiet:0.25, bully:1.1, little:0.8 }[scPersona(n).arch] * (scPersona(n).arch === 'bully' && scMod(n).w ? 0.4 : 1) || 1);
     let r = Math.random() * free.reduce((a, n) => a + wt(n), 0), who = free[0];
     for (const n of free){ r -= wt(n); if (r <= 0){ who = n; break; } }
-    const gid = Math.random() < 0.4 ? 'school' : 'y' + scOrd(who), g = scGroup(gid), last = g.msgs[g.msgs.length - 1];
-    const pool = scGroupDefs().find(G => G.id === gid).members.filter(n => scStatus(n, d, m).ok), recent = last && d.getTime() - last.ts < 25 * 60000 && last.from !== who;
+    if (scPersona(who).arch === 'bully' && scChance(0.3 / (1 + scMod(who).w)) && scToxic(who, free)){ scLive(); return; }
+    const defs = scGroupDefs(), o = scOrd(who), cid = 'c' + o + '_' + scStream(who), r2 = Math.random();
+    const gid = scPrefects().includes(who) && defs.some(G => G.id === 'prefect') && r2 < 0.3 ? 'prefect' : r2 < 0.3 ? 'school' : r2 < 0.58 && defs.some(G => G.id === cid) ? cid : 'y' + o;
+    const g = scGroup(gid), last = g.msgs[g.msgs.length - 1];
+    const pool = defs.find(G => G.id === gid).members.filter(n => scStatus(n, d, m).ok), recent = last && d.getTime() - last.ts < 25 * 60000 && last.from !== who;
     if (recent && scChance(0.25)){ const e = scPick(SC_EMO); (last.r[e] = last.r[e] || []).includes(who) || last.r[e].push(who); }
     else if (recent && scChance(0.6)){ scEnqueue(scReplyItems(gid, last, pool)); }
     else {
       let raw = scChatter(who, gid); for (let i = 0; i < 5 && !scFresh(gid, raw); i++) raw = scChatter(who, gid);
-      const v = scVoice(who, scFill(raw, {}), {}), m0 = scPush(gid, who, v.text); try { sfxChat(gid); } catch (e) { /* sound only */ }
-      if (v.fix) SCQ.push({ due:Date.now() + 1500, gid, from:who, text:v.fix });
-      if (scChance(0.55)) scEnqueue(scReplyItems(gid, m0, pool), 1);
+      const v = scVoice(who, scFill(raw, {}), {}), arch = scPersona(who).arch, vn = arch !== 'little' && scChance(arch === 'clown' ? 0.22 : 0.1);
+      const ex = vn ? { v:{ d:Math.max(3, Math.min(58, Math.round(v.text.length / 12 + scRand(2, 7)))) } } : null;
+      SCQ.push({ due:Date.now() + scRand(3000, 5500), gid, from:who, text:v.text, ex, cb:m0 => { if (v.fix && !ex) SCQ.push({ due:Date.now() + 1500, gid, from:who, text:v.fix }); if (scChance(0.55)) scEnqueue(scReplyItems(gid, m0, pool), 1); } });
     }
     scLive();
   } catch (e) { console.warn('student chat', e); }
@@ -14176,27 +14834,40 @@ const scAvatar = n => { const s = streamBy(scStream(n)); return `<span class="sc
 const scDay = ts => { const d = new Date(ts), t = clockDate(), k = x => x.getFullYear() * 400 + x.getMonth() * 32 + x.getDate(); const diff = Math.round((noon(t.getFullYear(), t.getMonth(), t.getDate()) - noon(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5); return diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : d.toLocaleDateString('en-GB', { weekday:'short', day:'numeric', month:'short' }); };
 const scTime = ts => { const d = new Date(ts); return fmtTime(d.getHours() * 60 + d.getMinutes()); };
 function scMsgsHtml(gid){
-  const S = SC(), g = scGroup(gid), me = S.as; let day = '', prev = null;
-  if (!g.msgs.length) return '<div class="sc-sys">No messages yet. Pupils will start chatting once they are home from school.</div>';
+  const S = SC(), g = scGroup(gid), me = S.as, md0 = scMode(); let day = '', prev = null;
+  if (!g.msgs.length) return '<div class="sc-sys">No messages yet. Pupils chat only from home: after-school evenings, Saturday afternoons and Sundays.</div>';
   return g.msgs.map(x => {
     let h = ''; const dd = scDay(x.ts); if (dd !== day){ day = dd; h += `<div class="sc-sys">${dd}</div>`; prev = null; }
-    const mine = x.from === me, st = streamBy(scStream(x.from)), o = scOrd(x.from), cont = prev === x.from; prev = x.from;
-    const rx = Object.entries(x.r || {}).filter(([, a]) => a.length);
-    const pick = S.react === gid + ':' + x.id ? `<div class="sc-pick" role="group" aria-label="React">${SC_EMO.map(e => `<button type="button" data-act="screact" data-v="${gid}:${x.id}:${e}">${e}</button>`).join('')}</div>` : '';
-    return h + `<div class="sc-row ${mine ? 'me' : ''} ${cont ? 'cont' : ''}">${mine || cont ? '<span class="sc-sp"></span>' : scAvatar(x.from)}
-      <div class="sc-bub" data-act="scpick" data-v="${gid}:${x.id}" title="Tap to react">
-        ${mine || cont ? '' : `<div class="sc-who"><b style="color:${st.col}">${scEsc(x.from)}</b><span class="sc-tag" style="background:${st.bg};color:${st.col}">${scYearShort(o)} · ${st.icon} ${st.n}</span></div>`}
-        <div class="sc-txt">${scEsc(x.text)}</div><div class="sc-meta">${scTime(x.ts)}${mine ? ' <span class="sc-tick">✓✓</span>' : ''}</div>
+    const mine = md0 === 'pupil' && x.from === me, st = x.adm ? { col:'#075E54', bg:'#D9F1E8', n:'', icon:'' } : streamBy(scStream(x.from)), o = x.adm ? 0 : scOrd(x.from), cont = prev === x.from && !x.fwd && !x.adm; prev = x.from;
+    const rx = Object.entries(x.r || {}).filter(([, a]) => a.length), vk = gid + ':' + x.id, P = window.__scPlay, playing = P && P.k === vk;
+    const md = scMode(), pick = S.react === vk && md !== 'spy' ? `<div class="sc-pick" role="group" aria-label="React">${md === 'pupil' ? SC_EMO.map(e => `<button type="button" data-act="screact" data-v="${gid}:${x.id}:${e}">${e}</button>`).join('') : ''}<button type="button" class="sc-rep" data-act="screply" data-v="${vk}">↩ Reply</button>${md === 'admin' && !x.adm ? `<button type="button" class="sc-rep warn" data-act="scwarn" data-v="${vk}">⚠️ Warn</button><button type="button" class="sc-rep warn" data-act="scmute" data-v="${vk}">🔇 Mute</button>` : ''}</div>` : '';
+    const quote = x.q ? `<div class="sc-quote"><b>${scEsc(scFirst(x.q.from))}</b><span>${scEsc(x.q.text)}</span></div>` : '';
+    const voice = x.v ? `<div class="sc-voice" data-vk="${vk}"><button type="button" class="sc-vp" data-act="scplay" data-v="${vk}" aria-label="${playing ? 'Stop' : 'Play'} voice note">${playing ? '⏸' : '▶'}</button><div class="sc-vbar"><div class="sc-wv">${scWave(vk)}</div><div class="sc-wv on" style="width:${playing ? Math.min(100, (Date.now() - P.t0) / 10 / P.d) : 0}%">${scWave(vk)}</div></div><small class="sc-vd">${scDur(x.v.d)}</small></div>${x.played ? `<div class="sc-trn">🎙️ “${scEsc(x.text)}”</div>` : ''}` : '';
+    const body = x.v ? '' : `<div class="sc-txt">${scEsc(x.text)}</div>`;
+    return h + `<div class="sc-row ${mine ? 'me' : ''} ${cont ? 'cont' : ''}">${mine || cont ? '<span class="sc-sp"></span>' : x.adm ? '<span class="sc-av sc-admav">🏫</span>' : scAvatar(x.from)}
+      <div class="sc-bub ${x.img || x.v ? 'wide' : ''} ${x.adm ? 'adm' : ''}" data-act="scpick" data-v="${vk}" title="Tap to react or reply">
+        ${mine || cont ? '' : x.adm ? `<div class="sc-who"><b style="color:#075E54">🏫 ${SC_ADM}</b><span class="sc-tag" style="background:#D9F1E8;color:#075E54">✔ Official</span></div>` : `<div class="sc-who"><b style="color:${st.col}">${scEsc(x.from)}</b><span class="sc-tag" style="background:${st.bg};color:${st.col}">${scYearShort(o)} · ${st.icon} ${st.n}</span></div>`}
+        ${x.fwd ? `<div class="sc-fwd">↪ ${x.img && x.img.t === 'dm' ? 'Forwarded many times' : 'Forwarded'}</div>` : ''}${quote}${scImgHtml(x.img)}${voice}${x.img && !x.text ? '' : body}<div class="sc-meta">${x.tox ? '<span class="sc-tox">🚩 unkind</span> ' : ''}${scTime(x.ts)}${mine ? ' <span class="sc-tick">✓✓</span>' : ''}</div>
         ${rx.length ? `<div class="sc-rx">${rx.map(([e, a]) => `<button type="button" data-act="screact" data-v="${gid}:${x.id}:${e}" title="${scEsc(a.join(', '))}">${e}${a.length > 1 ? ' ' + a.length : ''}</button>`).join('')}</div>` : ''}
       </div></div>${pick}`;
   }).join('');
 }
 function scComposer(gid, def){
-  const S = SC(); if (!def.members.includes(S.as)) S.as = def.members.find(n => scStatus(n).ok) || def.members[0] || '';
+  const S = SC(), mode = scMode();
+  const modeBar = `<div class="sc-mode" role="group" aria-label="Chat mode">${[['spy', '👁️ Observe'], ['admin', '🛡️ Admin'], ['pupil', '🧒 Pupil']].map(([k, l]) => `<button type="button" class="${mode === k ? 'on' : ''}" data-act="scmode" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const rp = S.replyTo && S.replyTo.gid === gid ? scGroup(gid).msgs.find(x => x.id === S.replyTo.id) : null;
+  const bar = rp ? `<div class="sc-rpb"><div><b>${scEsc(rp.from)}</b><span>${scEsc(scMsgPreview(rp))}</span></div><button type="button" data-act="screplyx" aria-label="Cancel reply">✕</button></div>` : '';
+  if (mode === 'spy') return modeBar + `<div class="sc-spy"><i>👁️</i><span><b>Observer mode</b>You are reading silently and pupils cannot see you. Switch to Admin to post as the School Account.</span></div>`;
+  if (mode === 'admin'){
+    if (def.dm) return modeBar + `<div class="sc-spy"><i>🔒</i><span><b>Private DM</b>The School Account cannot post in a private DM. You can only read it.</span></div>`;
+    const boosted = S.boostDay === dateKey();
+    return modeBar + `<div class="sc-tools"><button type="button" data-act="scann" data-v="mon">📢 Monday classwork</button><button type="button" data-act="scann" data-v="sat">📢 Saturday classes</button><button type="button" data-act="scboost" ${boosted ? 'disabled' : ''}>🎉 Morale boost${boosted ? ' (sent today)' : ''}</button></div><div class="sc-hint">Tap a pupil's message to ⚠️ warn or 🔇 mute.</div>${bar}<div class="sc-comp"><input id="sc-in" type="text" maxlength="400" autocomplete="off" placeholder="Official announcement as the School Account" value="${scEsc(S.draft || '')}" aria-label="Announcement"><button type="button" class="sc-send" data-act="scsend" aria-label="Send">➤</button></div>`;
+  }
+  if (!def.members.includes(S.as)) S.as = def.members.find(n => scStatus(n).ok) || def.members[0] || '';
   const opts = def.members.map(n => { const s = scStatus(n); return `<option value="${scEsc(n)}" ${n === S.as ? 'selected' : ''}>${s.ok ? '🟢' : '🔒'} ${scEsc(n)}</option>`; }).join('');
   const st = S.as ? scStatus(S.as) : { ok:false, icon:'👥', why:'No pupils in this group yet.' };
-  return `<div class="sc-as"><label for="sc-as">Typing as</label><select id="sc-as">${opts}</select></div>
-    ${st.ok ? `<div class="sc-comp"><input id="sc-in" type="text" maxlength="300" autocomplete="off" placeholder="Message" value="${scEsc(S.draft || '')}" aria-label="Message"><button type="button" class="sc-send" data-act="scsend" aria-label="Send">➤</button></div>`
+  return modeBar + `<div class="sc-as"><label for="sc-as">Typing as</label><select id="sc-as">${opts}</select></div>
+    ${st.ok ? `${bar}<div class="sc-comp"><input id="sc-in" type="text" maxlength="300" autocomplete="off" placeholder="Message" value="${scEsc(S.draft || '')}" aria-label="Message"><button type="button" class="sc-send" data-act="scsend" aria-label="Send">➤</button></div>`
       : `<div class="sc-lock"><i>${st.icon}</i><span><b>Chat locked for ${scEsc(scFirst(S.as) || 'this pupil')}</b>${scEsc(st.why)}</span></div>`}`;
 }
 function viewSchat(){
@@ -14206,14 +14877,15 @@ function viewSchat(){
   if (!OWN.kids.length) return `<section class="o-sec"><h3>Student Group Chat</h3><p class="o-empty">No pupils enrolled yet. Admit children and their groups appear here.</p></section>`;
   const def = defs.find(G => G.id === S.open); scGroup(def.id).unread = 0;
   const list = defs.map(G => { const g = scGroup(G.id), last = g.msgs[g.msgs.length - 1];
-    return `<button type="button" class="sc-li ${G.id === S.open ? 'on' : ''}" data-act="scopen" data-v="${G.id}"><span class="sc-gi">${G.icon}</span><span class="sc-lm"><b>${scEsc(G.n)}</b><small>${last ? scEsc(scFirst(last.from)) + ': ' + scEsc(last.text) : G.members.length + ' members'}</small></span><span class="sc-lr"><small class="${g.unread ? 'new' : ''}">${last ? scTime(last.ts) : ''}</small>${g.unread ? `<em>${g.unread > 99 ? '99+' : g.unread}</em>` : ''}</span></button>`; }).join('');
+    return `<button type="button" class="sc-li ${G.id === S.open ? 'on' : ''}" data-act="scopen" data-v="${G.id}"><span class="sc-gi">${G.icon}</span><span class="sc-lm"><b>${scEsc(G.n)}${G.dm ? ' <i class="sc-priv">private</i>' : ''}</b><small>${last ? scEsc(scFirst(last.from)) + ': ' + scEsc(scMsgPreview(last)) : G.members.length + ' members'}</small></span><span class="sc-lr"><small class="${g.unread ? 'new' : ''}">${last ? scTime(last.ts) : ''}</small>${g.unread ? `<em>${g.unread > 99 ? '99+' : g.unread}</em>` : ''}</span></button>`; }).join('');
   const online = def.members.filter(n => scStatus(n).ok).length;
   return `<section class="o-sec sc-wrap"><div class="sc-phone ${S.mobileChat ? 'chat' : ''}">
     <div class="sc-side"><div class="sc-top"><b>Chats</b><span class="sc-state ${head.ok ? 'ok' : ''}">${head.t}</span></div><div class="sc-list">${list}</div></div>
     <div class="sc-main"><div class="sc-hd"><button type="button" class="sc-back" data-act="scback" aria-label="Back to chats">‹</button><span class="sc-gi">${def.icon}</span><span class="sc-lm"><b>${scEsc(def.n)}</b><small id="sc-sub">${online} of ${def.members.length} at home · ${def.members.length - online} away or at school</small></span></div>
-      <div class="sc-msgs" id="sc-msgs">${scMsgsHtml(def.id)}</div><div id="sc-foot">${scComposer(def.id, def)}</div></div>
+      <div class="sc-msgs" id="sc-msgs">${scMsgsHtml(def.id)}</div><div class="sc-typing" id="sc-typing" style="display:none"></div><div id="sc-foot">${scComposer(def.id, def)}</div></div>
   </div></section>
-  <section class="o-sec"><h3>After-school only <small>${head.t}</small></h3><p class="o-note">Pupils can send messages and reactions only once they are home: on school days after dismissal, pick-up and the trip home (later on rainy days, for bus riders and after detention), and all day at weekends, public holidays, mid-term breaks and vacations. Never during lessons, assembly or while still on the school grounds. Boarders live on campus in term, so they join in during the vacation. Lights-out ${fmtTime(SC_LIGHTS_OUT)} to ${fmtTime(SC_WAKE)}. Tap any bubble to react.</p></section>`;
+  ${scModHtml()}
+  <section class="o-sec"><h3>After-school only <small>${head.t}</small></h3><p class="o-note">Pupils can send messages and reactions only once they are home: on school days after dismissal, pick-up and the trip home (later on rainy days, for bus riders and after detention), on Saturday afternoons after the ${fmtTime(SC_SAT_OPEN)} dismissal, all day Sunday, and on public holidays, mid-term breaks and vacations. Never during weekday lessons, never during Saturday classes or any Saturday morning (before ${fmtTime(SC_SAT_OPEN)}), and never while still on the school grounds. Boarders live on campus in term, so they join in during the vacation. Lights-out ${fmtTime(SC_LIGHTS_OUT)} to ${fmtTime(SC_WAKE)}. You start in Observer mode (read silently). Switch to Admin to post as the School Account, or to Pupil to chat as a pupil, where tapping a bubble reacts.</p></section>`;
 }
 function scScrollEnd(){ const el = document.getElementById('sc-msgs'); if (el) el.scrollTop = el.scrollHeight; }
 function scLive(){   // refresh only the conversation so a half-typed message is not lost
@@ -14234,22 +14906,39 @@ function scBadge(){
 function scSend(){
   const S = SC(), inp = document.getElementById('sc-in'), txt = (inp ? inp.value : S.draft || '').trim();
   if (!txt) return;
+  if (scMode() === 'admin'){
+    const def = scGroupDefs().find(G => G.id === S.open); if (!def || def.dm) return; const rq = S.replyTo && S.replyTo.gid === S.open ? scGroup(S.open).msgs.find(x => x.id === S.replyTo.id) : null;
+    const am = scPush(S.open, SC_ADM, txt, undefined, rq ? { adm:1, q:scQuote(rq) } : { adm:1 }); S.draft = ''; S.react = null; S.replyTo = null; S.calm = S.calm || {}; S.calm[S.open] = Date.now() + 20 * 60000;
+    try { sfxSend(); } catch (e) { /* sound only */ } scAdmReact(S.open, am, 'gen'); return;
+  }
+  if (scMode() !== 'pupil') return;
   const st = scStatus(S.as); if (!st.ok){ toast('🔒 ' + st.why); return; }
-  const mine = scPush(S.open, S.as, txt); S.draft = ''; S.react = null;
+  const rp = S.replyTo && S.replyTo.gid === S.open ? scGroup(S.open).msgs.find(x => x.id === S.replyTo.id) : null;
+  const mine = scPush(S.open, S.as, txt, undefined, rp ? { q:scQuote(rp) } : null); S.draft = ''; S.react = null; S.replyTo = null;
   try { sfxSend(); } catch (e) { /* sound only */ }
   if (Math.random() < 0.85){ const pool = scGroupDefs().find(G => G.id === S.open).members.filter(n => n !== S.as && scStatus(n).ok); if (pool.length) scEnqueue(scReplyItems(S.open, mine, pool), scRand(1, 3)); }
 }
 Object.assign(ACT, {
-  scopen(v){ const S = SC(); S.open = v; S.react = null; S.mobileChat = true; scGroup(v).unread = 0; },
+  scopen(v){ const S = SC(); S.open = v; S.react = null; S.replyTo = null; window.__scPlay = null; S.mobileChat = true; scGroup(v).unread = 0; },
   scback(){ SC().mobileChat = false; },
-  scpick(v){ const S = SC(); S.react = S.react === v ? null : v; },
+  scpick(v){ const S = SC(); if (scMode() === 'spy') return; S.react = S.react === v ? null : v; },
   screact(v){
-    const S = SC(), [gid, id, e] = String(v).split(':'), m = scGroup(gid).msgs.find(x => x.id === +id); if (!m) return;
+    const S = SC(), [gid, id, e] = String(v).split(':'), m = scGroup(gid).msgs.find(x => x.id === +id); if (!m || scMode() !== 'pupil') return;
     const st = scStatus(S.as); if (!st.ok){ S.react = null; return toast('🔒 ' + st.why); }
     const a = m.r[e] = m.r[e] || [], i = a.indexOf(S.as); if (i >= 0) a.splice(i, 1); else { for (const k of Object.keys(m.r)){ const j = m.r[k].indexOf(S.as); if (j >= 0) m.r[k].splice(j, 1); } a.push(S.as); }
     S.react = null;
   },
   scsend(){ scSend(); },
+  screply(v){ const S = SC(), [gid, id] = String(v).split(':'); S.replyTo = { gid, id:+id }; S.react = null; },
+  screplyx(){ SC().replyTo = null; },
+  scmode(v){ const S = SC(); S.mode = v; S.react = null; S.replyTo = null; },
+  scann(v){ const S = SC(), def = scGroupDefs().find(G => G.id === S.open); if (!def || def.dm) return; const m = scAdminPost(S.open, scAnnText(v)); scAdmReact(S.open, m, v); saveSoon(); },
+  scboost(){ scBoost(); },
+  scwarn(v){ const [gid, id] = String(v).split(':'); SC().react = null; scWarn(gid, id); },
+  scmute(v){ const [gid, id] = String(v).split(':'); SC().react = null; scMute(gid, id); },
+  scunmute(v){ scMod(v).mute = 0; toast('🔊 ' + scFirst(v) + ' can chat again'); saveSoon(); },
+  scclear(v){ const M = scMod(v); M.w = 0; M.mute = 0; toast('Warnings cleared for ' + scFirst(v)); saveSoon(); },
+  scplay(v){ const [gid, id] = String(v).split(':'), m = scGroup(gid).msgs.find(x => x.id === +id); if (!m || !m.v) return; window.__scPlay = window.__scPlay && window.__scPlay.k === v ? null : { k:v, t0:Date.now(), d:m.v.d }; },
 });
 bodyEl.addEventListener('input', e => { if (e.target.id === 'sc-in') SC().draft = e.target.value; });
 bodyEl.addEventListener('change', e => { if (e.target.id === 'sc-as'){ SC().as = e.target.value; renderOwner(); } });
@@ -14301,6 +14990,45 @@ document.head.appendChild(Object.assign(document.createElement('style'), { textC
 .sc-comp input{flex:1;min-width:0;height:42px;border:0;border-radius:21px;padding:0 16px;font:15px var(--font-body);background:#fff;color:#111B21;outline:none}
 .sc-send{flex:none;width:42px;height:42px;border-radius:50%;border:0;background:#008069;color:#fff;font-size:17px;cursor:pointer}
 .sc-lock{display:flex;gap:10px;align-items:center;margin:8px 10px;padding:9px 12px;border-radius:12px;background:#FFF5D6;color:#5B4A12;font-size:12.5px;line-height:1.35}
+.sc-typing{display:none;align-items:center;gap:6px;padding:3px 12px;font-size:12px;color:#54656F;background:#EFEAE2;font-style:italic}
+.sc-dots{display:inline-flex;gap:3px}.sc-dots i{width:5px;height:5px;border-radius:50%;background:#8696A0;animation:scdot 1s infinite}.sc-dots i:nth-child(2){animation-delay:.15s}.sc-dots i:nth-child(3){animation-delay:.3s}
+@keyframes scdot{0%,60%,100%{opacity:.35;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+.sc-bub.wide{min-width:200px}
+.sc-quote{display:grid;gap:1px;margin:0 0 4px;padding:4px 8px;border-left:4px solid #06CF9C;border-radius:6px;background:#F0F2F5;font-size:12px;line-height:1.3}
+.sc-row.me .sc-quote{background:#CFF0C9}.sc-quote b{color:#06A67C;font-size:12px}.sc-quote span{color:#54656F;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}
+.sc-fwd{font-size:11px;color:#667781;font-style:italic;margin-bottom:2px}
+.sc-voice{display:flex;align-items:center;gap:8px;min-width:210px}
+.sc-vp{flex:none;width:34px;height:34px;border-radius:50%;border:0;background:#25D366;color:#fff;font-size:15px;cursor:pointer}
+.sc-vbar{position:relative;width:150px;height:24px;flex:none}
+.sc-wv{display:flex;align-items:center;gap:2px;height:24px;width:150px;overflow:hidden}.sc-wv i{flex:none;width:3px;border-radius:2px;background:#B8C2C8}
+.sc-wv.on{position:absolute;left:0;top:0;width:0}.sc-wv.on i{background:#06A67C}
+.sc-vd{font-size:11px;color:#667781;min-width:30px}
+.sc-trn{margin-top:4px;padding:4px 8px;border-radius:6px;background:#F0F2F5;font-size:12.5px;color:#3B4A54;font-style:italic}
+.sc-pick .sc-rep{width:auto;border-radius:18px;padding:0 10px;font:700 13px var(--font-body);color:#008069}
+.sc-rpb{display:flex;align-items:center;gap:8px;margin:6px 10px 0;padding:6px 10px;border-left:4px solid #06CF9C;border-radius:8px;background:#fff;color:#111B21;font-size:12.5px}
+.sc-rpb div{flex:1;min-width:0;display:grid}.sc-rpb b{color:#06A67C}.sc-rpb span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#54656F}.sc-rpb button{border:0;background:none;font-size:16px;cursor:pointer;color:#54656F}
+.sc-priv{font-style:normal;font-size:10px;font-weight:800;padding:1px 6px;border-radius:6px;background:#FDE2E2;color:#B3261E;vertical-align:middle}
+.sc-ph{position:relative;display:grid;gap:4px;margin:2px 0 4px;padding:10px;border-radius:8px;font-size:13px;color:#111B21;min-width:220px;overflow:hidden}
+.sc-phh{font-weight:800;font-size:13px}
+.sc-shot{position:absolute;right:6px;bottom:4px;font-size:10px;opacity:.55}
+.sc-lrow{display:flex;align-items:center;gap:8px;padding:3px 0;border-top:1px dashed rgba(0,0,0,.12)}.sc-lrow b{flex:1}.sc-lrow small{color:#667781}.sc-lrow em{font-style:normal;font-weight:800;color:#008069}
+.sc-leader{background:linear-gradient(135deg,#FFF6D6,#FFE8A3)}
+.sc-tt{background:#E8F1FF}.sc-tt small{color:#54656F}
+.sc-notes{background:repeating-linear-gradient(#FFFEF4 0 21px,#C9DDF5 21px 22px);font-family:'Segoe Script','Comic Sans MS','Bradley Hand',cursive;padding:10px 12px;gap:0}
+.sc-notes b{font-size:15px;color:#1B3A8C}.sc-notes small{color:#5B6B8C;margin-bottom:4px}.sc-notes p{margin:0;line-height:22px;font-size:13px;color:#233}
+.sc-tree{background:linear-gradient(#0B1E4B,#1C3D7A);min-height:150px;justify-items:center;align-content:center;color:#fff}
+.sc-xt{font-size:68px;line-height:1;filter:drop-shadow(0 0 10px #FFE066)}.sc-star{font-size:22px;animation:scdot 1.6s infinite}.sc-gifts{font-size:20px}.sc-tree small{opacity:.8}
+.sc-dmshot{background:#0B141A;color:#E9EDEF}.sc-dmshot .sc-phh{color:#E9EDEF;border-bottom:1px solid #26343D;padding-bottom:4px}
+.sc-dmb{max-width:80%;padding:5px 9px;border-radius:8px;font-size:13px;line-height:1.3}.sc-dmb.l{background:#202C33;justify-self:start}.sc-dmb.r{background:#005C4B;justify-self:end}
+.sc-mode{display:flex;gap:4px;padding:6px 10px 0;background:#F0F2F5}.sc-mode button{flex:1;border:1px solid #D1D7DB;background:#fff;color:#54656F;border-radius:16px;padding:5px 6px;font:700 12px var(--font-body);cursor:pointer}.sc-mode button.on{background:#008069;border-color:#008069;color:#fff}
+.sc-spy{display:flex;gap:10px;align-items:center;margin:8px 10px;padding:9px 12px;border-radius:12px;background:#E7F3FF;color:#1B3A5C;font-size:12.5px;line-height:1.35}.sc-spy i{font-style:normal;font-size:20px}.sc-spy span{display:grid;gap:1px}
+.sc-tools{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px 0;background:#F0F2F5}.sc-tools button{border:1px solid #BFD8CF;background:#fff;color:#075E54;border-radius:14px;padding:5px 10px;font:700 12px var(--font-body);cursor:pointer}.sc-tools button:disabled{opacity:.5;cursor:default}
+.sc-hint{padding:4px 12px 0;background:#F0F2F5;font-size:11.5px;color:#667781}
+.sc-bub.adm{background:#E6F6EF;border:1px solid #B7E1D0;max-width:min(86%,460px)}.sc-admav{background:#075E54;color:#fff;font-size:15px}
+.sc-pick .sc-rep.warn{color:#B3261E}
+.sc-tox{font-size:10px;font-weight:800;color:#B3261E;background:#FDE2E2;border-radius:6px;padding:0 5px}
+.sc-modt{width:100%;border-collapse:collapse;font-size:12.5px}.sc-modt th,.sc-modt td{border:1px solid rgba(128,128,128,.3);padding:4px 6px;text-align:left}
+.sc-soc{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;font-size:12.5px}.sc-soc ul{margin:4px 0 0;padding-left:18px}
 .sc-lock i{font-style:normal;font-size:20px}.sc-lock span{display:grid;gap:1px}
 @media (max-width:620px){
   .sc-phone{grid-template-columns:1fr}
