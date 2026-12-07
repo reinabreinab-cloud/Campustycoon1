@@ -5831,7 +5831,7 @@ function thinkDine(A){
   if (lm === 'remind' || lm === 'wait') return still(lm === 'remind' ? 'Waiting at their desk: no school lunch until the Feeding Fee is paid (a polite reminder has gone to the parents)' : 'Waiting at their desk: the Daily Feeding Fee has not been paid yet');
   if (lm === 'packed'){
     if (cur > 0) return still('Back in class after lunch', 1e9);
-    return visit(A, cls, { sit:1, knee:1, armFwd:0.85, armWave:0.18 }, rnd(5, 8), 'Eating a packed lunch from home at their desk (Feeding Fee unpaid)');
+    return visit(A, cls, { sit:1, knee:1, armFwd:0.85, armWave:0.18 }, rnd(5, 8), feedSharedFrom(n) ? 'Eating food shared by classmate ' + String(feedSharedFrom(n)).split(' ')[0] + ' at their desk (Feeding Fee unpaid)' : 'Eating a packed lunch from home at their desk (Feeding Fee unpaid)');
   }
   if (cur > 0 && !feedLate(n)) return still('Back in class after lunch', 1e9);
   if (A.dStep === 0){ A.dStep = 1; return visit(A, pickOne(spots.sink), { armFwd:0.9, armWave:0.3 }, 4, 'Washing hands with the teacher before lunch'); }
@@ -6251,7 +6251,7 @@ function thinkBoarder(A, snap){
   }
   if (pteBrd(A.name) && m >= CLOSE_MIN && m < CLOSE_MIN + 50){   // post-exam celebration: Loaded Fries, Tiramisu & Matcha
     const kit = facOpen('kitchen') && cookOn();
-    return kit ? v({ ...DINE_SEATS[(bi + (d === 'girls' ? 6 : 0)) % DINE_SEATS.length] }, { sit:1, knee:1, armFwd:0.85, armWave:0.18 }, rnd(25, 40), 'Post-exam treat: Loaded Fries, Tiramisu & Matcha in the Canteen dining hall') : v({ x:bx, z:15.4, yaw:Math.PI, region:reg }, { armFwd:0.3, armWave:0.18 }, rnd(20, 30), 'Post-exam treat: Loaded Fries, Tiramisu & Matcha in the ' + nm + ' common area');
+    return kit ? v({ ...DINE_SEATS[(bi + (d === 'girls' ? 6 : 0)) % DINE_SEATS.length] }, { sit:1, knee:1, armFwd:0.85, armWave:0.18 }, rnd(25, 40), 'Post-exam treat: sharing Loaded Fries, Tiramisu & Matcha' + ptePalTxt(A.name) + ' in the Canteen dining hall') : v({ x:bx, z:15.4, yaw:Math.PI, region:reg }, { armFwd:0.3, armWave:0.18 }, rnd(20, 30), 'Post-exam treat: sharing Loaded Fries, Tiramisu & Matcha' + ptePalTxt(A.name) + ' in the ' + nm + ' common area');
   }
   if (m < 990 && !fed) return v(aisle, { armFwd:0.3 }, rnd(20, 30), 'No supper served: boarding and feeding fees unpaid');
   if (m < 990 && facOpen('kitchen') && cookOn()) return v({ ...DINE_SEATS[(bi + (d === 'girls' ? 6 : 0)) % DINE_SEATS.length] }, { sit:1, knee:1, armFwd:0.85, armWave:0.18 }, rnd(25, 40), 'Evening supper in the Canteen dining hall');
@@ -7273,8 +7273,26 @@ function feedLunchMode(k){
     else OWN.notes.push(String(k).split(' ')[0] + ' (feeding fee unpaid) is eating a packed lunch from home today.');
     try { pmBadge(true); } catch (e) { /* optional */ }
   }
+  /* FOOD SHARING: an unpaid pupil with no lunch is offered food by a classmate who brought a packed lunch (same class, fixed order, no dice) */
+  T.share = T.share || {}; T.shareChk = T.shareChk || {};
+  if (T.lunch[k] === 'remind' && !T.share[k]){
+    const sn = shiftNow();
+    if (sn >= 0 && T.shareChk[k] !== sn){
+      T.shareChk[k] = sn;
+      try {
+        const taken = Object.values(T.share), giver = classmatesOf(k).filter(c => c !== k && T.lunch[c] === 'packed' && !taken.includes(c)).sort()[0];
+        if (giver){
+          T.share[k] = giver; F.shared = (F.shared || 0) + 1;
+          OWN.notes.push('🤝 ' + String(giver).split(' ')[0] + ' shared part of a packed lunch with ' + String(k).split(' ')[0] + ', whose Feeding Fee is unpaid.');
+          try { pmBadge(true); } catch (e) { /* optional */ }
+        }
+      } catch (e) { /* optional */ }
+    }
+  }
+  if (T.lunch[k] === 'remind' && T.share[k]) return 'packed';
   return T.lunch[k];
 }
+const feedSharedFrom = k => { try { const T = OWN.feed && OWN.feed.today; return T && T.key === dateKey() && T.share ? (T.share[k] || '') : ''; } catch (e) { return ''; } };
 function feedStatus(k){
   const F = FEEDS(), T = F.today, key = dateKey(), owed = F.owed[k] || 0;
   const hist = (F.rem[k] ? F.rem[k].n : 0), base = { owed, miss:F.miss[k] || 0, rem:hist };
@@ -7284,7 +7302,7 @@ function feedStatus(k){
   if (feedCleared(k) && owed && !deskPaid && !busPaid) return { ...base, st:'credit', label:'On credit', how:'Lunch on credit (added to tomorrow)', lunch:'🍽️ School lunch' };
   if (deskPaid || busPaid || feedCleared(k)) return { ...base, st:'paid', label:'Paid', how:busPaid ? 'On the school bus' : feedLate(k) ? 'At Reception, after reminder' : 'At Reception', lunch:'🍽️ School lunch' };
   const m = T.lunch && T.lunch[k];
-  return { ...base, st:'unpaid', label:'Unpaid', how:'Not received', lunch:m === 'packed' ? '🥪 Packed lunch from home' : m === 'remind' ? '📨 Reminder sent · no school lunch' : 'Decided at lunchtime', lm:m || '' };
+  return { ...base, st:'unpaid', label:'Unpaid', how:'Not received', lunch:m === 'packed' ? '🥪 Packed lunch from home' : (m === 'remind' && feedSharedFrom(k)) ? '🤝 Shared lunch from ' + String(feedSharedFrom(k)).split(' ')[0] : m === 'remind' ? '📨 Reminder sent · no school lunch' : 'Decided at lunchtime', lm:m || '' };
 }
 const feedBadge = st => { const c = { paid:['#15803d', '#dcfce7'], unpaid:['#b91c1c', '#fee2e2'], credit:['#92400e', '#fef3c7'], none:['#475569', '#e2e8f0'] }[st.st]; return `<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-weight:700;font-size:11px;color:${c[0]};background:${c[1]}">${st.st === 'paid' ? '✅ ' : st.st === 'unpaid' ? '⚠️ ' : st.st === 'credit' ? '🟡 ' : ''}${st.label}</span>`; };
 const feedClassOf = n => { try { const o = gradeLevelOf(n).ord; return gradeName(o) + ' ' + streamBy(streamOf(n)).n; } catch (e) { return '—'; } };
@@ -7421,7 +7439,7 @@ function thinkPriLunch(A){
   const home = (desc, dur, tp) => { const sp = spot(); tp = { ...(sp.seatY !== undefined ? { sit:1, knee:1 } : {}), ...(tp || { armFwd:0.1 }) }; if (inCan){ sp.via = [{ x:25.1, z:12.1 }, { x:sp.x, z:11.7 }]; carryTray(A, false); } return visit(A, sp, tp, dur, desc); };
   if (lm === 'remind' || lm === 'wait') return home(lm === 'remind' ? 'Waiting at their desk: no canteen lunch until the Feeding Fee is paid (a polite reminder has gone to the parents)' : 'Waiting at their desk: the Daily Feeding Fee has not been paid yet', rnd(5, 9));
   if (lm === 'packed'){
-    if (cur === sh) return home('Eating a packed lunch from home at their desk (Feeding Fee unpaid)', rnd(5, 8), { armFwd:0.85, armWave:0.18 });
+    if (cur === sh) return home(feedSharedFrom(n) ? 'Eating food shared by classmate ' + String(feedSharedFrom(n)).split(' ')[0] + ' at their desk (Feeding Fee unpaid)' : 'Eating a packed lunch from home at their desk (Feeding Fee unpaid)', rnd(5, 8), { armFwd:0.85, armWave:0.18 });
     return home(cur < sh ? 'Waiting at their desk for lunch time (packed lunch from home)' : 'Back in class after lunch', rnd(5, 9));
   }
   if (cur < sh) return home('Waiting in class for the ' + shiftName(sh) + ' canteen shift', rnd(4, 8));
@@ -14120,7 +14138,7 @@ function applyCue(A){
     else if (A.lrn && A.lrn.ic) ic = A.lrn.ic;
     else if (mode === 'circle' && !/^Play-based/.test(A.desc || '')){ const p = curPeriod(), c = p && CUES[p.name]; if (c){ A.desc = c[1]; ic = c[0]; } }
     else if (mode === 'dropoff' && A.mw) ic = A.mw[0];
-    else if (mode === 'pickup' && ptePack(A.name)){ A.desc = 'Carrying home the post-exam takeaway pack: Loaded Fries, Tiramisu & Matcha'; ic = '🍟'; }
+    else if (mode === 'pickup' && ptePack(A.name)){ A.desc = ptePal(A.name) ? 'Sharing the post-exam pack (Loaded Fries, Tiramisu & Matcha)' + ptePalTxt(A.name) + ', then carrying the rest home' : 'Carrying home the post-exam takeaway pack: Loaded Fries, Tiramisu & Matcha'; ic = '🍟'; }
   }
   setIcon(A, ic);
 }
@@ -14616,6 +14634,9 @@ const PTE_COST = PTE_UNIT;
 const PTE_OT = 45, PTE_UTIL = 15, PTE_OUTSRC = 1.3;   // canteen overtime per exam day, gas & electricity, outside-caterer markup when no cook is on staff
 const PTE = () => { const P = OWN.pte || (OWN.pte = { day:'', dayList:[], brd:[], tot:0, spent:0, days:0 }); if (!P.items) P.items = {}; if (P.labour == null) P.labour = 0; if (P.vibe == null) P.vibe = 0; return P; };
 const ptePack = n => { try { const P = PTE(); return P.day === dateKey() && P.dayList.includes(n); } catch (e) { return false; } };
+/* SHARING: every pupil served a pack shares the Loaded Fries, Tiramisu & Matcha with a classmate (fixed pairing: next name in the same class, no dice) */
+const ptePal = n => { try { const P = PTE(); return P.day === dateKey() && P.pal ? (P.pal[n] || '') : ''; } catch (e) { return ''; } };
+const ptePalTxt = n => { const q = ptePal(n); return q ? ' with ' + String(q).split(' ')[0] : ''; };
 const pteBrd = n => { try { const P = PTE(); return P.day === dateKey() && P.brd.includes(n); } catch (e) { return false; } };
 function pteTick(){
   try {
@@ -14632,7 +14653,11 @@ function pteTick(){
     OWN.cash -= PTE_UTIL; OWN.spend.supplies += PTE_UTIL; logTx('Canteen gas & electricity for the post-exam packs', -PTE_UTIL);
     if (cook){ OWN.cash -= PTE_OT; OWN.spend.staff += PTE_OT; logTx('Canteen staff overtime: ' + cook.short + ' prepared the post-exam packs', -PTE_OT); P.labour += PTE_OT; }
     const total = Math.round((cost + fixed) * 10) / 10;
-    P.dayList = served.filter(k => !boardOf(k)); P.brd = served.filter(k => boardOf(k)); P.tot += n; P.spent += total; P.days++;
+    P.dayList = served.filter(k => !boardOf(k)); P.brd = served.filter(k => boardOf(k));
+    P.pal = {}; { const g = {}; served.forEach(k => { let r = ''; try { r = roomKeyOf(k); } catch (e) { /* optional */ } (g[r] = g[r] || []).push(k); });
+      const rest = []; Object.values(g).forEach(a => { a.sort(); if (a.length > 1) a.forEach((k, i) => { P.pal[k] = a[(i + 1) % a.length]; }); else rest.push(a[0]); });
+      rest.sort().forEach((k, i) => { if (rest.length > 1) P.pal[k] = rest[(i + 1) % rest.length]; }); }
+    P.shared = (P.shared || 0) + Object.keys(P.pal).length; P.tot += n; P.spent += total; P.days++;
     const full = n === sit.length, share = n / sit.length;
     served.forEach(k => { try { const c = chrOf(k); c.morale = clampN(c.morale + 12, 0, 100); c.vibe = clampN((c.vibe == null ? 60 : c.vibe) + 10, 0, 100); c.aura = clampN((c.aura == null ? 60 : c.aura) + 8, 0, 100); c.sr = clampN(c.sr - 6, 0, 100); c.pop = clampN(c.pop + 2, 0, 100); } catch (e) { /* optional */ } });
     P.vibe += n;
@@ -14667,7 +14692,7 @@ Object.assign(ACT, {
 function pteSection(){
   const P = PTE(), rows = PTE_ITEMS.map(it => `<tr><td>${escH(it[0])}</td><td>${money(it[1])}</td><td>${money(P.items[it[0]] || 0)}</td></tr>`).join('');
   return `<section class="o-sec"><h3>Post-Exam Refreshment Packs <small>Loaded Fries · Tiramisu · Matcha</small></h3>
-    <div class="o-chips"><span class="o-chip">Packs handed out <b>${P.tot}</b></span><span class="o-chip">Exam days <b>${P.days}</b></span><span class="o-chip">Total spent <b>${money(P.spent)}</b></span><span class="o-chip">Staff overtime <b>${money(P.labour)}</b></span></div>
+    <div class="o-chips"><span class="o-chip">Packs handed out <b>${P.tot}</b></span><span class="o-chip">Exam days <b>${P.days}</b></span><span class="o-chip">Total spent <b>${money(P.spent)}</b></span><span class="o-chip">Staff overtime <b>${money(P.labour)}</b></span><span class="o-chip">🤝 Treats shared <b>${P.shared || 0}</b></span></div>
     ${oTbl(['Ingredient / supply', 'Cost per pack', 'Spent so far'], rows)}
     <p class="o-note">At dismissal on every exam day the canteen staff prepare a pack for each pupil who sat the papers. Day pupils carry theirs home, boarders eat in the dining hall. Costs come from school funds (${money(PTE_UNIT)} per pack, ${money(PTE_OT)} canteen overtime, ${money(PTE_UTIL)} utilities, 10% off from 60 packs; an outside caterer costs ${Math.round((PTE_OUTSRC - 1) * 100)}% more if there is no cook). Each pack gives a big boost to pupil morale and Vibe/Aura, and to parent satisfaction.</p></section>`;
 }
