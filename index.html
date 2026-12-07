@@ -6249,6 +6249,10 @@ function thinkBoarder(A, snap){
     if (Math.random() < 0.5) return v({ x:bx, z:14.55, yaw:0, region:reg, seatY:FLOOR + 0.48 + up }, { sit:1, knee:1, armFwd:0.1 }, rnd(20, 40), 'Relaxing on the bed at the weekend');
     return v(aisle, { armFwd:0.3 }, rnd(15, 30), 'Weekend free time in the dormitory');
   }
+  if (pteBrd(A.name) && m >= CLOSE_MIN && m < CLOSE_MIN + 50){   // post-exam celebration: Loaded Fries, Tiramisu & Matcha
+    const kit = facOpen('kitchen') && cookOn();
+    return kit ? v({ ...DINE_SEATS[(bi + (d === 'girls' ? 6 : 0)) % DINE_SEATS.length] }, { sit:1, knee:1, armFwd:0.85, armWave:0.18 }, rnd(25, 40), 'Post-exam treat: Loaded Fries, Tiramisu & Matcha in the Canteen dining hall') : v({ x:bx, z:15.4, yaw:Math.PI, region:reg }, { armFwd:0.3, armWave:0.18 }, rnd(20, 30), 'Post-exam treat: Loaded Fries, Tiramisu & Matcha in the ' + nm + ' common area');
+  }
   if (m < 990 && !fed) return v(aisle, { armFwd:0.3 }, rnd(20, 30), 'No supper served: boarding and feeding fees unpaid');
   if (m < 990 && facOpen('kitchen') && cookOn()) return v({ ...DINE_SEATS[(bi + (d === 'girls' ? 6 : 0)) % DINE_SEATS.length] }, { sit:1, knee:1, armFwd:0.85, armWave:0.18 }, rnd(25, 40), 'Evening supper in the Canteen dining hall');
   if (m < 990) return facOpen('prep') ? v(seat, { sit:1, knee:1, armFwd:0.85, armWave:0.18 }, rnd(25, 40), 'Evening supper') : v({ x:bx, z:15.4, yaw:Math.PI, region:reg }, { armFwd:0.3 }, rnd(20, 30), 'Having supper in the dormitory');
@@ -14116,6 +14120,7 @@ function applyCue(A){
     else if (A.lrn && A.lrn.ic) ic = A.lrn.ic;
     else if (mode === 'circle' && !/^Play-based/.test(A.desc || '')){ const p = curPeriod(), c = p && CUES[p.name]; if (c){ A.desc = c[1]; ic = c[0]; } }
     else if (mode === 'dropoff' && A.mw) ic = A.mw[0];
+    else if (mode === 'pickup' && ptePack(A.name)){ A.desc = 'Carrying home the post-exam takeaway pack: Loaded Fries, Tiramisu & Matcha'; ic = '🍟'; }
   }
   setIcon(A, ic);
 }
@@ -14281,7 +14286,7 @@ function limitCrowd(){
    toward them, little nods) until the meal ends. The hand poses were calibrated on the pupil rig so the
    spoon / cup really arrives at the mouth.
    ====================================================================== */
-const MEAL_DESC = /^(Eating|Weekend (breakfast|lunch)|Evening supper|Having supper)/;
+const MEAL_DESC = /^(Eating|Weekend (breakfast|lunch)|Evening supper|Having supper|Post-exam treat)/;
 const MEAL_POSE = { spoon:{ th:1.7, E:2.5, inn:0.08 }, drink:{ th:1.6, E:2.2, inn:0.17 } };   // shoulder swing, elbow flexion and forearm-inward shear with the hand at the mouth
 const M_CUP = ['#E0562E', '#3A8FD6', '#3FB57A', '#F2B01E'], M_BOX = ['#E0762E', '#2E9E6B', '#4A90D9', '#B85CC8'], M_BTL = ['#4FB6E8', '#FF8A3D', '#7BCB5A'];
 const _mG = {}, _mM = {}, _mv = new THREE.Vector3(), _mv2 = new THREE.Vector3();
@@ -14598,6 +14603,95 @@ function examDay(){
   }
 }
 { const _exd = endDay; endDay = function(){ try { examDay(); } catch (e) { console.warn('examDay', e); } return _exd.apply(this, arguments); }; }
+
+/* ======================================================================
+   POST-EXAM TAKEAWAY REFRESHMENT PACKS: Loaded Fries, Tiramisu & Matcha
+   After every exam day, as the pupils finish writing and are dismissed, each pupil who sat the papers gets a pack automatically:
+   day pupils carry it home at dismissal, boarders are served it as a celebratory treat in the dining hall / common area.
+   ====================================================================== */
+/* itemised catering cost per pack: ingredients bought for the day, plus canteen overtime and gas/electricity, with a bulk discount from 60 packs */
+const PTE_ITEMS = [['🍟 Loaded Fries (potatoes, cheese, bacon bits, sauce)', 9.0], ['🍮 Tiramisu cup (mascarpone, sponge fingers, cocoa)', 8.5], ['🍵 Matcha drink (matcha powder, milk, ice)', 5.5], ['📦 Box, cups, cutlery & napkins', 1.5]];
+const PTE_UNIT = PTE_ITEMS.reduce((a, x) => a + x[1], 0);   // 24.5 per pack
+const PTE_COST = PTE_UNIT;
+const PTE_OT = 45, PTE_UTIL = 15, PTE_OUTSRC = 1.3;   // canteen overtime per exam day, gas & electricity, outside-caterer markup when no cook is on staff
+const PTE = () => { const P = OWN.pte || (OWN.pte = { day:'', dayList:[], brd:[], tot:0, spent:0, days:0 }); if (!P.items) P.items = {}; if (P.labour == null) P.labour = 0; if (P.vibe == null) P.vibe = 0; return P; };
+const ptePack = n => { try { const P = PTE(); return P.day === dateKey() && P.dayList.includes(n); } catch (e) { return false; } };
+const pteBrd = n => { try { const P = PTE(); return P.day === dateKey() && P.brd.includes(n); } catch (e) { return false; } };
+function pteTick(){
+  try {
+    if (!OWN.kids.length || mode !== 'pickup' || window.__satWk) return;
+    const info = calExamNow(); if (!info || !info.exam || !info.exam.ex || info.exam.ex.skip) return;
+    const P = PTE(), dk = dateKey(); if (P.day === dk) return;
+    const sit = pmShuffle(exSitters().filter(n => !homeToday(n))); P.day = dk; P.dayList = []; P.brd = [];
+    if (!sit.length) return;
+    const cook = facOpen('kitchen') ? cookOn() : null, mk = cook ? 1 : PTE_OUTSRC;
+    const disc = sit.length >= 60 ? 0.9 : 1, unit = Math.round(PTE_UNIT * mk * disc * 100) / 100, fixed = cook ? PTE_OT + PTE_UTIL : PTE_UTIL;
+    const n = Math.min(sit.length, Math.max(0, Math.floor((OWN.cash - fixed) / unit))), served = sit.slice(0, n), cost = Math.round(n * unit * 10) / 10;
+    if (!n){ OWN.notes.push('🍟 There was no cash for the post-exam refreshment packs today, so nobody got a pack.'); return; }
+    PTE_ITEMS.forEach(it => { const c = Math.round(n * it[1] * mk * disc * 10) / 10; OWN.cash -= c; OWN.spend.supplies += c; P.items[it[0]] = Math.round(((P.items[it[0]] || 0) + c) * 10) / 10; logTx((cook ? 'Canteen stock: ' : 'Outside caterer: ') + it[0].replace(/\s*\(.*$/, '') + ' × ' + n, -c); });
+    OWN.cash -= PTE_UTIL; OWN.spend.supplies += PTE_UTIL; logTx('Canteen gas & electricity for the post-exam packs', -PTE_UTIL);
+    if (cook){ OWN.cash -= PTE_OT; OWN.spend.staff += PTE_OT; logTx('Canteen staff overtime: ' + cook.short + ' prepared the post-exam packs', -PTE_OT); P.labour += PTE_OT; }
+    const total = Math.round((cost + fixed) * 10) / 10;
+    P.dayList = served.filter(k => !boardOf(k)); P.brd = served.filter(k => boardOf(k)); P.tot += n; P.spent += total; P.days++;
+    const full = n === sit.length, share = n / sit.length;
+    served.forEach(k => { try { const c = chrOf(k); c.morale = clampN(c.morale + 12, 0, 100); c.vibe = clampN((c.vibe == null ? 60 : c.vibe) + 10, 0, 100); c.aura = clampN((c.aura == null ? 60 : c.aura) + 8, 0, 100); c.sr = clampN(c.sr - 6, 0, 100); c.pop = clampN(c.pop + 2, 0, 100); } catch (e) { /* optional */ } });
+    P.vibe += n;
+    pmSat(full ? 2.5 : 0.5 + 2 * share);
+    if (full) OWN.rep = fclamp(OWN.rep + 0.5, 10, 100);
+    OWN.notes.push('🍟🍮🍵 Post-exam refreshment packs (Loaded Fries, Tiramisu & Matcha): ' + (cook ? 'canteen staff (' + canteenCook() + ') prepared ' + n + ' packs and handed them out at dismissal. ' : 'no canteen cook on staff, so an outside caterer was hired at a ' + Math.round((PTE_OUTSRC - 1) * 100) + '% premium. ') + P.dayList.length + ' day pupil' + (P.dayList.length === 1 ? '' : 's') + ' carried one home and ' + P.brd.length + ' boarder' + (P.brd.length === 1 ? ' is' : 's are') + ' being treated in the dining hall. Cost ' + money(total) + ' (' + money(unit) + ' per pack' + (disc < 1 ? ', 10% bulk discount' : '') + ' + ' + money(fixed) + ' ' + (cook ? 'overtime & utilities' : 'utilities') + ') from school funds. Morale +12, Vibe/Aura up, parent satisfaction +' + (full ? '2.5' : (0.5 + 2 * share).toFixed(1)) + (full ? ', reputation +0.5' : '') + '.' + (n < sit.length ? ' ' + (sit.length - n) + ' pupils missed out because cash ran short.' : ''));
+    pmShuffle(P.dayList).slice(0, Math.max(1, Math.ceil(P.dayList.length * 0.3))).forEach(k => { const f = pmFam(k), first = String(k).split(' ')[0];
+      pmQueue({ from:f.name, kid:k, pers:f.pers, when:'after', mood:'good', text:pickOne(['Thank you for the Loaded Fries, Tiramisu and Matcha pack. ' + first + ' came home from the exam smiling.', first + ' brought the exam treat home and shared the tiramisu with the whole family. Lovely gesture!', 'A takeaway pack after the papers? ' + first + ' was so happy. God bless the school.']) }, 40 + Math.floor(rnd(0, 80))); });
+    /* the Parents' Group Chat: praise for the school's post-exam hospitality */
+    try {
+      const pk = pmShuffle(pgKids().filter(k => served.includes(k))), q = [], say = (k, text, o) => { if (k) q.push({ k, text, ...(o || {}) }); };
+      const [p1, p2, p3, p4, p5] = pk, fn = k => String(k).split(' ')[0];
+      say(p1, pickOne(['Please look at what ' + fn(p1) + ' brought home after the exam 📷 Loaded Fries, Tiramisu and Matcha! The school is spoiling our children o 😭🙌', 'After writing papers the school gave the children a proper treat. ' + fn(p1) + ' came home smiling. God bless the Owner and the Board.']), { mood:'good', img:{ e:'🍟🍮🍵', c:'Post-exam pack from the school' }, q:0 });
+      say(p2, pickOne(['This is the hospitality we want. ' + fn(p2) + ' wrote the paper in peace because there was a treat waiting. Ayekoo to the school and the canteen team 👏', 'Tiramisu?! In a Ghanaian school?! ' + fn(p2) + ' shared it with the whole house. Thank you, school 🙏', 'Exams are stressful for the children. A small gesture like this means a lot. Well done, school.']), { mood:'good', q:0 });
+      say(p3, pickOne(['Honestly, ' + fn(p3) + ' does not even like matcha but came home talking about it all evening 😂 Thank you for the experience!', 'My ward says the matcha is "for the aesthetic" 😂 but the loaded fries were gone in two minutes. Lovely gesture!']), { mood:'good', q:1 });
+      say(p4, pickOne(['We pay school fees, but this extra care for the children is what makes the difference. Other schools should learn from this.', 'This is why I chose this school. They think about the children after the papers too. God bless you all.']), { mood:'good', q:0 });
+      say(p5, pickOne(['Please keep it up! ' + fn(p5) + ' is already asking when the next exam is 😂🍟', 'Do the children get this after every exam? ' + fn(p5) + ' says she will study harder for the tiramisu 😂']), { mood:'good', q:2 });
+      pgxQueue(q);
+    } catch (e) { /* optional */ }
+    try { scEvent('pte', { who:served.slice(), n }); } catch (e) { /* optional */ }
+  } catch (e) { console.warn('post-exam packs', e); }
+}
+setInterval(pteTick, 2500);
+SC_TTL.pte = 20;
+const PTE_PH = {
+  fries:{ e:'🍟🧀', cap:'Loaded Fries: cheese, bacon bits, sauce 😍', bg:'linear-gradient(135deg,#c9871a,#f0c24f)' },
+  tiramisu:{ e:'🍮☕', cap:'Tiramisu cup, cocoa on top', bg:'linear-gradient(135deg,#5a4630,#b79a6b)' },
+  matcha:{ e:'🍵🧊', cap:'Matcha cup, held up for the aesthetic', bg:'linear-gradient(135deg,#2E6B4B,#8fd0a6)' },
+  combo:{ e:'🍟🍮🍵', cap:'The full post-exam pack. Exam survived.', bg:'linear-gradient(135deg,#8a2a5c,#e08a4f)' },
+  flatlay:{ e:'📸🍵🍮🍟', cap:'flat lay before anyone touches it', bg:'linear-gradient(135deg,#1d3b6e,#6aa0d8)' },
+};
+{ const _sip = scImgHtml; scImgHtml = function(im){
+    if (im && im.t === 'pte'){ const T = PTE_PH[im.k] || PTE_PH.combo; return `<div class="sc-ph sc-spain" style="background:${T.bg}"><span class="sc-sp-e">${T.e}</span><b>${scEsc(T.cap)}</b><small>📍 School post-exam pack${im.who ? ' · ' + scEsc(scFirst(im.who)) : ''}</small></div>`; }
+    return _sip.apply(this, arguments);
+  }; }
+/* Student WhatsApp groups after an exam day: photos of the pack, then the "who actually likes matcha" debate */
+SCS.pte = d => {
+  const gids = ['school'].concat(scGroupDefs().filter(G => /^y\d+$/.test(G.id) && +G.id.slice(1) >= 2).slice(0, 2).map(G => G.id));
+  let out = [], any = false, W = d.who || [];
+  gids.forEach((gid, gi) => {
+    const c = scCast(gid); if (!c.free.length) return; any = true;
+    const B = scBuilder(gid, {}), say = B.say, ph = (k, who) => ({ img:{ t:'pte', k, who } });
+    const pick = (ex = []) => { const l = scShuffle(c.free.filter(n => W.includes(n) && !ex.includes(n))); const n = l[0] || c.any(); if (n) c.mark(n); return n; };
+    const a = pick(), b = pick([a]), e = pick([a, b]), f = pick([a, b, e]);
+    say(a, scPickU(['the post-exam pack 😭🍟 loaded fries, tiramisu AND matcha?? the school understood the assignment', 'ok the school did NOT have to do this 😭🍟🍮🍵', 'they gave us food after that maths paper. i forgive everything 😭']), { gap:1, hype:true, ex:Object.assign({}, ph('combo', a)) });
+    if (b) say(b, scPickU(['flat lay first, eating second 📸', 'not touching it until the lighting is right 😂📸', 'the photo has to go on my status before the first bite 📸🍵']), { gap:scRand(3, 7), ex:Object.assign({}, ph('flatlay', b)) });
+    if (e) say(e, scPickU(['look at the cheese pull on these fries 😍🧀', 'loaded fries: gone in 2 minutes 🍟💀 no regrets', 'the fries alone made the exam worth it 🍟']), { gap:scRand(3, 7), ex:Object.assign({}, ph('fries', e)) });
+    if (f) say(f, scPickU(['the tiramisu 😭🍮 who made this?? tell the cook ayekoo', 'tiramisu after that maths paper healed me 🍮😭', 'i am saving the tiramisu for last. do not talk to me 🍮']), { gap:scRand(3, 7), ex:Object.assign({}, ph('tiramisu', f)) });
+    /* the matcha debate: genuine fans against the aesthetic drinkers */
+    const m1 = pick([a, b, e, f]) || c.any(), m2 = c.any([m1]), m3 = c.any([m1, m2]), m4 = c.any([m1, m2, m3]);
+    say(m1, scPickU(['be honest. who actually LIKES matcha and who is just holding it for aesthetic points 🍵👀', 'matcha poll: who likes it and who just wants the green cup in the photo 😂🍵', 'raise your hand if you only drink matcha for the picture 🙋🍵']), { gap:scRand(6, 12), ex:Object.assign({}, ph('matcha', m1)) });
+    if (m2) say(m2, scPickU(['i genuinely love it 🍵 it tastes like grass but in a good way', 'real matcha people do not need a photo to enjoy it 😤🍵', 'matcha is a lifestyle. i have been drinking it since before it was cool 🍵✨']), { gap:scRand(3, 7) });
+    if (m3) say(m3, scPickU(['i took one sip and my face did something strange 😭 but the photo is GORGEOUS', 'it tastes like cold spinach 😭 i am only here for the aura 💅🍵', 'i cannot lie, i drank it for the aesthetic. the cup is cute 😂', 'i do not like matcha but i LOVE how it looks in my hand 😩']), { gap:scRand(3, 7), hype:true });
+    if (m4) say(m4, scPickU(['aesthetic points are valid points 😂💚', 'you both have your aura, calm down 😂🍵', 'trade me your matcha, i will take your tiramisu 😏', 'plot twist: i came back for a second matcha 😭🍵']), { gap:scRand(3, 7) });
+    if (gi === 0){ const z = c.take('clown') || c.any(); if (z) say(z, scPickU(['the school is feeding us better than my own house 😂🍟 no complaints', 'if every exam day ends with tiramisu i will write 10 papers 😭', 'maths? forgot it. tiramisu? unforgettable 🍮']), { gap:scRand(4, 9), hype:true }); }
+    out = gi ? scJoin(out, B.L) : B.L;
+  });
+  return any ? out : null;
+};
 Object.assign(ACT, {
   exbuy(k){ if (!EX_ITEMS[k]) return; if (!examBuy(k, 1)) return toast('Not enough cash for ' + EX_ITEMS[k].n.toLowerCase() + '.'); toast('Ordered ' + EX_ITEMS[k].qty + ' ' + EX_ITEMS[k].n.toLowerCase() + ' for the exam cupboard.'); },
   exauto(){ const E = EXH(); E.auto = !E.auto; toast('Exam stationery auto-restock ' + (E.auto ? 'switched on: teachers will never scramble.' : 'switched off.')); },
@@ -14606,6 +14700,13 @@ Object.assign(ACT, {
   exvenue(){ const E = EXH(); if (E.venue !== 'hall' && !facOpen('hall')) return toast('Build the Assembly Hall first, then exams can be held there.'); E.venue = E.venue === 'hall' ? 'class' : 'hall'; toast(E.venue === 'hall' ? 'Exams will be held in the Assembly Hall: spaced desks in blocks of ' + HALL_BLOCK + ', each with its own invigilator.' : 'Exams will be held in the classrooms.'); },
   exrot(){ const E = EXH(); E.rot = (E.rot + 1) % Math.max(1, teachers().length); toast('Invigilator roster rotated for the next exam day.'); },
 });
+function pteSection(){
+  const P = PTE(), rows = PTE_ITEMS.map(it => `<tr><td>${escH(it[0])}</td><td>${money(it[1])}</td><td>${money(P.items[it[0]] || 0)}</td></tr>`).join('');
+  return `<section class="o-sec"><h3>Post-Exam Refreshment Packs <small>Loaded Fries · Tiramisu · Matcha</small></h3>
+    <div class="o-chips"><span class="o-chip">Packs handed out <b>${P.tot}</b></span><span class="o-chip">Exam days <b>${P.days}</b></span><span class="o-chip">Total spent <b>${money(P.spent)}</b></span><span class="o-chip">Staff overtime <b>${money(P.labour)}</b></span></div>
+    ${oTbl(['Ingredient / supply', 'Cost per pack', 'Spent so far'], rows)}
+    <p class="o-note">At dismissal on every exam day the canteen staff prepare a pack for each pupil who sat the papers. Day pupils carry theirs home, boarders eat in the dining hall. Costs come from school funds (${money(PTE_UNIT)} per pack, ${money(PTE_OT)} canteen overtime, ${money(PTE_UTIL)} utilities, 10% off from 60 packs; an outside caterer costs ${Math.round((PTE_OUTSRC - 1) * 100)}% more if there is no cook). Each pack gives a big boost to pupil morale and Vibe/Aura, and to parent satisfaction.</p></section>`;
+}
 function examSection(){
   const E = EXH(), need = exNeed(), k = exSitters().length, St = E.stock, ros = exRoster();
   const rows = Object.keys(EX_ITEMS).map(id => { const it = EX_ITEMS[id], ok = St[id] >= need[id]; return `<div class="o-item"><div class="o-main"><b>${it.ic} ${it.n}</b><span>${St[id]} in the cupboard · ${need[id]} needed per exam day ${ok ? '✅' : '<span class="o-warn">short</span>'}</span></div><div class="o-btns"><button type="button" class="o-b g" data-act="exbuy" data-v="${id}" ${OWN.cash < it.price ? 'disabled' : ''}>+${it.qty} · ${money(it.price)}</button></div></div>`; }).join('');
@@ -14625,7 +14726,7 @@ function examSection(){
     <p class="o-note">Each exam class is watched by a teacher, never its own class teacher when another is free. A room with nobody on duty is about three times more likely to cheat and cheaters are rarely caught there. An invigilator covering two hall blocks catches less.</p>
     ${lg ? oTbl(['Date', 'Pupil', 'Papers', 'Room · Invigilator', 'Outcome'], lg) : '<p class="o-empty">No exam malpractice recorded.</p>'}</section>`;
 }
-{ const _vex = viewExam; viewExam = function(){ return examSection() + _vex(); }; }
+{ const _vex = viewExam; viewExam = function(){ return pteSection() + examSection() + _vex(); }; }
 
 /* ======================================================================
    FEE CLEARANCE & EXAM PERMIT (HALL TICKET) CHECK
