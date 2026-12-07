@@ -14656,42 +14656,6 @@ function pteTick(){
   } catch (e) { console.warn('post-exam packs', e); }
 }
 setInterval(pteTick, 2500);
-SC_TTL.pte = 20;
-const PTE_PH = {
-  fries:{ e:'🍟🧀', cap:'Loaded Fries: cheese, bacon bits, sauce 😍', bg:'linear-gradient(135deg,#c9871a,#f0c24f)' },
-  tiramisu:{ e:'🍮☕', cap:'Tiramisu cup, cocoa on top', bg:'linear-gradient(135deg,#5a4630,#b79a6b)' },
-  matcha:{ e:'🍵🧊', cap:'Matcha cup, held up for the aesthetic', bg:'linear-gradient(135deg,#2E6B4B,#8fd0a6)' },
-  combo:{ e:'🍟🍮🍵', cap:'The full post-exam pack. Exam survived.', bg:'linear-gradient(135deg,#8a2a5c,#e08a4f)' },
-  flatlay:{ e:'📸🍵🍮🍟', cap:'flat lay before anyone touches it', bg:'linear-gradient(135deg,#1d3b6e,#6aa0d8)' },
-};
-{ const _sip = scImgHtml; scImgHtml = function(im){
-    if (im && im.t === 'pte'){ const T = PTE_PH[im.k] || PTE_PH.combo; return `<div class="sc-ph sc-spain" style="background:${T.bg}"><span class="sc-sp-e">${T.e}</span><b>${scEsc(T.cap)}</b><small>📍 School post-exam pack${im.who ? ' · ' + scEsc(scFirst(im.who)) : ''}</small></div>`; }
-    return _sip.apply(this, arguments);
-  }; }
-/* Student WhatsApp groups after an exam day: photos of the pack, then the "who actually likes matcha" debate */
-SCS.pte = d => {
-  const gids = ['school'].concat(scGroupDefs().filter(G => /^y\d+$/.test(G.id) && +G.id.slice(1) >= 2).slice(0, 2).map(G => G.id));
-  let out = [], any = false, W = d.who || [];
-  gids.forEach((gid, gi) => {
-    const c = scCast(gid); if (!c.free.length) return; any = true;
-    const B = scBuilder(gid, {}), say = B.say, ph = (k, who) => ({ img:{ t:'pte', k, who } });
-    const pick = (ex = []) => { const l = scShuffle(c.free.filter(n => W.includes(n) && !ex.includes(n))); const n = l[0] || c.any(); if (n) c.mark(n); return n; };
-    const a = pick(), b = pick([a]), e = pick([a, b]), f = pick([a, b, e]);
-    say(a, scPickU(['the post-exam pack 😭🍟 loaded fries, tiramisu AND matcha?? the school understood the assignment', 'ok the school did NOT have to do this 😭🍟🍮🍵', 'they gave us food after that maths paper. i forgive everything 😭']), { gap:1, hype:true, ex:Object.assign({}, ph('combo', a)) });
-    if (b) say(b, scPickU(['flat lay first, eating second 📸', 'not touching it until the lighting is right 😂📸', 'the photo has to go on my status before the first bite 📸🍵']), { gap:scRand(3, 7), ex:Object.assign({}, ph('flatlay', b)) });
-    if (e) say(e, scPickU(['look at the cheese pull on these fries 😍🧀', 'loaded fries: gone in 2 minutes 🍟💀 no regrets', 'the fries alone made the exam worth it 🍟']), { gap:scRand(3, 7), ex:Object.assign({}, ph('fries', e)) });
-    if (f) say(f, scPickU(['the tiramisu 😭🍮 who made this?? tell the cook ayekoo', 'tiramisu after that maths paper healed me 🍮😭', 'i am saving the tiramisu for last. do not talk to me 🍮']), { gap:scRand(3, 7), ex:Object.assign({}, ph('tiramisu', f)) });
-    /* the matcha debate: genuine fans against the aesthetic drinkers */
-    const m1 = pick([a, b, e, f]) || c.any(), m2 = c.any([m1]), m3 = c.any([m1, m2]), m4 = c.any([m1, m2, m3]);
-    say(m1, scPickU(['be honest. who actually LIKES matcha and who is just holding it for aesthetic points 🍵👀', 'matcha poll: who likes it and who just wants the green cup in the photo 😂🍵', 'raise your hand if you only drink matcha for the picture 🙋🍵']), { gap:scRand(6, 12), ex:Object.assign({}, ph('matcha', m1)) });
-    if (m2) say(m2, scPickU(['i genuinely love it 🍵 it tastes like grass but in a good way', 'real matcha people do not need a photo to enjoy it 😤🍵', 'matcha is a lifestyle. i have been drinking it since before it was cool 🍵✨']), { gap:scRand(3, 7) });
-    if (m3) say(m3, scPickU(['i took one sip and my face did something strange 😭 but the photo is GORGEOUS', 'it tastes like cold spinach 😭 i am only here for the aura 💅🍵', 'i cannot lie, i drank it for the aesthetic. the cup is cute 😂', 'i do not like matcha but i LOVE how it looks in my hand 😩']), { gap:scRand(3, 7), hype:true });
-    if (m4) say(m4, scPickU(['aesthetic points are valid points 😂💚', 'you both have your aura, calm down 😂🍵', 'trade me your matcha, i will take your tiramisu 😏', 'plot twist: i came back for a second matcha 😭🍵']), { gap:scRand(3, 7) });
-    if (gi === 0){ const z = c.take('clown') || c.any(); if (z) say(z, scPickU(['the school is feeding us better than my own house 😂🍟 no complaints', 'if every exam day ends with tiramisu i will write 10 papers 😭', 'maths? forgot it. tiramisu? unforgettable 🍮']), { gap:scRand(4, 9), hype:true }); }
-    out = gi ? scJoin(out, B.L) : B.L;
-  });
-  return any ? out : null;
-};
 Object.assign(ACT, {
   exbuy(k){ if (!EX_ITEMS[k]) return; if (!examBuy(k, 1)) return toast('Not enough cash for ' + EX_ITEMS[k].n.toLowerCase() + '.'); toast('Ordered ' + EX_ITEMS[k].qty + ' ' + EX_ITEMS[k].n.toLowerCase() + ' for the exam cupboard.'); },
   exauto(){ const E = EXH(); E.auto = !E.auto; toast('Exam stationery auto-restock ' + (E.auto ? 'switched on: teachers will never scramble.' : 'switched off.')); },
@@ -16398,6 +16362,42 @@ SCS.satnotes = d => {
   return out;
 };
 SC_TTL.canteen = 20;
+SC_TTL.pte = 20;
+const PTE_PH = {
+  fries:{ e:'🍟🧀', cap:'Loaded Fries: cheese, bacon bits, sauce 😍', bg:'linear-gradient(135deg,#c9871a,#f0c24f)' },
+  tiramisu:{ e:'🍮☕', cap:'Tiramisu cup, cocoa on top', bg:'linear-gradient(135deg,#5a4630,#b79a6b)' },
+  matcha:{ e:'🍵🧊', cap:'Matcha cup, held up for the aesthetic', bg:'linear-gradient(135deg,#2E6B4B,#8fd0a6)' },
+  combo:{ e:'🍟🍮🍵', cap:'The full post-exam pack. Exam survived.', bg:'linear-gradient(135deg,#8a2a5c,#e08a4f)' },
+  flatlay:{ e:'📸🍵🍮🍟', cap:'flat lay before anyone touches it', bg:'linear-gradient(135deg,#1d3b6e,#6aa0d8)' },
+};
+{ const _sip = scImgHtml; scImgHtml = function(im){
+    if (im && im.t === 'pte'){ const T = PTE_PH[im.k] || PTE_PH.combo; return `<div class="sc-ph sc-spain" style="background:${T.bg}"><span class="sc-sp-e">${T.e}</span><b>${scEsc(T.cap)}</b><small>📍 School post-exam pack${im.who ? ' · ' + scEsc(scFirst(im.who)) : ''}</small></div>`; }
+    return _sip.apply(this, arguments);
+  }; }
+/* Student WhatsApp groups after an exam day: photos of the pack, then the "who actually likes matcha" debate */
+SCS.pte = d => {
+  const gids = ['school'].concat(scGroupDefs().filter(G => /^y\d+$/.test(G.id) && +G.id.slice(1) >= 2).slice(0, 2).map(G => G.id));
+  let out = [], any = false, W = d.who || [];
+  gids.forEach((gid, gi) => {
+    const c = scCast(gid); if (!c.free.length) return; any = true;
+    const B = scBuilder(gid, {}), say = B.say, ph = (k, who) => ({ img:{ t:'pte', k, who } });
+    const pick = (ex = []) => { const l = scShuffle(c.free.filter(n => W.includes(n) && !ex.includes(n))); const n = l[0] || c.any(); if (n) c.mark(n); return n; };
+    const a = pick(), b = pick([a]), e = pick([a, b]), f = pick([a, b, e]);
+    say(a, scPickU(['the post-exam pack 😭🍟 loaded fries, tiramisu AND matcha?? the school understood the assignment', 'ok the school did NOT have to do this 😭🍟🍮🍵', 'they gave us food after that maths paper. i forgive everything 😭']), { gap:1, hype:true, ex:Object.assign({}, ph('combo', a)) });
+    if (b) say(b, scPickU(['flat lay first, eating second 📸', 'not touching it until the lighting is right 😂📸', 'the photo has to go on my status before the first bite 📸🍵']), { gap:scRand(3, 7), ex:Object.assign({}, ph('flatlay', b)) });
+    if (e) say(e, scPickU(['look at the cheese pull on these fries 😍🧀', 'loaded fries: gone in 2 minutes 🍟💀 no regrets', 'the fries alone made the exam worth it 🍟']), { gap:scRand(3, 7), ex:Object.assign({}, ph('fries', e)) });
+    if (f) say(f, scPickU(['the tiramisu 😭🍮 who made this?? tell the cook ayekoo', 'tiramisu after that maths paper healed me 🍮😭', 'i am saving the tiramisu for last. do not talk to me 🍮']), { gap:scRand(3, 7), ex:Object.assign({}, ph('tiramisu', f)) });
+    /* the matcha debate: genuine fans against the aesthetic drinkers */
+    const m1 = pick([a, b, e, f]) || c.any(), m2 = c.any([m1]), m3 = c.any([m1, m2]), m4 = c.any([m1, m2, m3]);
+    say(m1, scPickU(['be honest. who actually LIKES matcha and who is just holding it for aesthetic points 🍵👀', 'matcha poll: who likes it and who just wants the green cup in the photo 😂🍵', 'raise your hand if you only drink matcha for the picture 🙋🍵']), { gap:scRand(6, 12), ex:Object.assign({}, ph('matcha', m1)) });
+    if (m2) say(m2, scPickU(['i genuinely love it 🍵 it tastes like grass but in a good way', 'real matcha people do not need a photo to enjoy it 😤🍵', 'matcha is a lifestyle. i have been drinking it since before it was cool 🍵✨']), { gap:scRand(3, 7) });
+    if (m3) say(m3, scPickU(['i took one sip and my face did something strange 😭 but the photo is GORGEOUS', 'it tastes like cold spinach 😭 i am only here for the aura 💅🍵', 'i cannot lie, i drank it for the aesthetic. the cup is cute 😂', 'i do not like matcha but i LOVE how it looks in my hand 😩']), { gap:scRand(3, 7), hype:true });
+    if (m4) say(m4, scPickU(['aesthetic points are valid points 😂💚', 'you both have your aura, calm down 😂🍵', 'trade me your matcha, i will take your tiramisu 😏', 'plot twist: i came back for a second matcha 😭🍵']), { gap:scRand(3, 7) });
+    if (gi === 0){ const z = c.take('clown') || c.any(); if (z) say(z, scPickU(['the school is feeding us better than my own house 😂🍟 no complaints', 'if every exam day ends with tiramisu i will write 10 papers 😭', 'maths? forgot it. tiramisu? unforgettable 🍮']), { gap:scRand(4, 9), hype:true }); }
+    out = gi ? scJoin(out, B.L) : B.L;
+  });
+  return any ? out : null;
+};
 SCS.update = d => {   // the owner changed something: the pupils spot it and talk about it
   let out = []; const t = d.topic, good = d.mood > 0, bad = d.mood < 0;
   const gids = ['school'].concat(scGroupDefs().filter(G => /^y\d+$/.test(G.id)).slice(0, 2).map(G => G.id));
