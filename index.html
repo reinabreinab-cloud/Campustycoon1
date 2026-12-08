@@ -17926,13 +17926,13 @@ document.head.appendChild(Object.assign(document.createElement('style'), { textC
 const NAV = [
   { id:'ov', n:'Overview', ic:'🏠', tabs:['ops', 'fest'] },
   { id:'ac', n:'Academics', ic:'📚', tabs:['exam', 'asmt', 'lp', 'stand', 'sched', 'tt'] },
-  { id:'st', n:'Students & Chat', ic:'💬', tabs:['adm', 'schat', 'snack', 'pass'] },
-  { id:'sf', n:'Staff & Campus', ic:'🏫', tabs:['staff', 'sup', 'fac', 'grow', 'cal'] },
-  { id:'fb', n:'Finance & Board', ic:'💰', tabs:['fin', 'board', 'social'] },
+  { id:'st', n:'Students & Chat', ic:'💬', tabs:['adm', 'schat', 'pta', 'snack', 'pass'] },
+  { id:'sf', n:'Staff & Campus', ic:'🏫', tabs:['staff', 'rpt', 'lead', 'sup', 'fac', 'grow', 'cal'] },
+  { id:'fb', n:'Finance & Board', ic:'💰', tabs:['fin', 'legal', 'board', 'social'] },
 ];
 const NAV_TAB = { ops:['⚡', 'Live Actions'], fest:['🎄', 'Festive'], exam:['📝', 'Exams & Terms'], asmt:['📋', 'Assessments & Reports'], lp:['⭐', 'Lesson Points'], stand:['🏆', 'Standings'], sched:['🗓️', 'Schedule'], tt:['🧑‍🎓', 'Class Life'],
   adm:['🎓', 'Admissions'], schat:['💬', 'Student Chat'], snack:['🍪', 'Snack Cards'], pass:['🎫', 'Pick-Up Passes'], staff:['👩‍🏫', 'Staff'], sup:['📦', 'Supplies'], fac:['🏗️', 'Facilities'], grow:['🌱', 'Expansion'], cal:['📅', 'Calendar & Events'],
-  fin:['💰', 'Finance Ledger'], board:['🏛️', 'Boardroom'], social:['📣', 'Social Media'] };
+  fin:['💰', 'Finance Ledger'], legal:['⚖️', 'Legal & Compliance'], lead:['🎓', 'Leadership'], pta:['👪', "Parents' PTA"], rpt:['📋', 'Staff Report'], board:['🏛️', 'Boardroom'], social:['📣', 'Social Media'] };
 const navCatOf = id => NAV.find(c => c.tabs.includes(id));
 function navCounts(){   // live counters: { tab: { n, k:'red'|'gold', t:'what it means' } }
   const o = {};
