@@ -4383,9 +4383,9 @@ const OWN = { firstDay:dateKey(), closed:0, cash:START_CASH, sat:70, fee:300, re
 Object.assign(OWN, { um:{ rules:[], roles:[], facs:[], cap:{}, lead:{}, roomCap:0, admPaused:false, seq:1, log:[] }, termFee:3600, feeCap:400, interest:1, pupils:{}, leaving:[], billed:{}, tuiToday:0, notes:[], bill:null });
 const WING_IDS = ['pre', 'lp', 'up'];
 const WINGS = {
-  pre:{ name:'Reception / Infantil', short:'Reception', grades:'Reception / Infantil (ages 4 to 6)', ages:[4, 5], ratio:10, phys:60, maxT:6, mult:1, pay:1, upkeep:0, mat:0 },
-  lp:{ name:'Primary / Primaria', short:'Primary', grades:'Years 1 to 6 (ages 6 to 11)', ages:[6, 11], adm:[6, 10], ratio:10, phys:90, maxT:9, mult:1.25, pay:1.15, upkeep:120, mat:2.4, free:true, cost:0, minRep:70, minSat:65, minAvg:62, minKids:12, minT:2, build:7, fast:true, req:'pre' },
-  up:{ name:'Secondary / Secundaria', short:'Secondary', grades:'Lower Secondary / ESO Years 7 to 10 (ages 12 to 16, GCSE / Graduado) then Bachillerato & Sixth Form Years 12 to 13 (ages 16 to 18, A-Level / PAU)', ages:[12, 17], adm:[12, 16], ratio:10, phys:180, maxT:18, mult:1.5, pay:1.3, upkeep:180, mat:3.6, free:true, cost:0, minRep:75, minSat:70, minAvg:66, minKids:20, minT:2, build:10, fast:true, req:'lp' },
+  pre:{ name:'Reception / Infantil', short:'Reception', grades:'Reception / Infantil (ages 4 to 6)', ages:[4, 5], ratio:10, phys:60, maxT:9, mult:1, pay:1, upkeep:0, mat:0 },
+  lp:{ name:'Primary / Primaria', short:'Primary', grades:'Years 1 to 6 (ages 6 to 11)', ages:[6, 11], adm:[6, 10], ratio:10, phys:90, maxT:14, mult:1.25, pay:1.15, upkeep:120, mat:2.4, free:true, cost:0, minRep:70, minSat:65, minAvg:62, minKids:12, minT:2, build:7, fast:true, req:'pre' },
+  up:{ name:'Secondary / Secundaria', short:'Secondary', grades:'Lower Secondary / ESO Years 7 to 10 (ages 12 to 16, GCSE / Graduado) then Bachillerato & Sixth Form Years 12 to 13 (ages 16 to 18, A-Level / PAU)', ages:[12, 17], adm:[12, 16], ratio:10, phys:180, maxT:28, mult:1.5, pay:1.3, upkeep:180, mat:3.6, free:true, cost:0, minRep:75, minSat:70, minAvg:66, minKids:20, minT:2, build:10, fast:true, req:'lp' },
 };
 OWN.wings = { pre:{ status:'open' }, lp:{ status:'open' }, up:{ status:'open' } };   // Lower Primary and Upper Primary are open from day one
 const wingOf = n => { const w = (OWN.pupils[n] && OWN.pupils[n].wing) || 'pre'; return w === 'jhs' ? 'up' : w; };   // old saves: former Junior High pupils belong to Secondary
@@ -4561,7 +4561,7 @@ const traitBlock = t => traitsOf(t).length ? `<div class="o-chips">${traitsOf(t)
   <span class="o-note">Exam prep ${fxN(tr(t, 'exam'))} · Tidiness ${fxN(tr(t, 'tidy'))} · Schedule ${fxN(tr(t, 'sched'))} · Pay ${fxN(tr(t, 'pay'))}/wk</span>` : '';
 const expectedPay = (s, t) => t && t.type && t.type !== 'teacher' ? (t.type === 'reception' ? 220 + s * 70 : SUP[t.type].pay(s)) : Math.round((350 + s * 100 + tr(t, 'pay')) * WINGS[(t && t.wing) || 'pre'].pay / 5) * 5;
 const teachers = () => OWN.staff.filter(t => t.type === 'teacher');
-const MAX_RECEPTION = 2, REC_POOL = [['Abena', 'girl'], ['Kojo', 'boy'], ['Serwaa', 'girl'], ['Nii', 'boy'], ['Esi', 'girl'], ['Kobina', 'boy'], ['Dede', 'girl'], ['Fiifi', 'boy'], ['Afia', 'girl'], ['Kweku', 'boy']];
+const MAX_RECEPTION = 4, REC_POOL = [['Abena', 'girl'], ['Kojo', 'boy'], ['Serwaa', 'girl'], ['Nii', 'boy'], ['Esi', 'girl'], ['Kobina', 'boy'], ['Dede', 'girl'], ['Fiifi', 'boy'], ['Afia', 'girl'], ['Kweku', 'boy']];
 const REC_BIOS = ['Warm and organised, greets every family by name.', 'Former nursery assistant, great at settling tearful children.', 'Friendly front-desk pro who keeps the records tidy.', 'Gentle nanny with first-aid training.'];
 /* Admissions: preschool intake is only in September and January (plus the school's opening day) */
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -4594,7 +4594,7 @@ function genApplicant(low, w = 'pre'){
 function topUpTeachers(){
   try {
     let slots = 0; for (const w of openWings()) slots += Math.max(0, WINGS[w].maxT - teachersIn(w).length);
-    const want = Math.max(8, Math.min(30, slots + 4)); let g = 0;
+    const want = Math.max(12, Math.min(48, slots + 6)); let g = 0;
     while (OWN.candidates.filter(c => c.type === 'teacher').length < want && g++ < 30){ const c = genCandidate('teacher'); if (!c) break; OWN.candidates.push(c); }
   } catch (e) {}
 }
@@ -4805,9 +4805,17 @@ function endDay(){
   const SCH = schedNow(), shortS = SCH.noSnack || (!FAC_DAY.fed && D.stock.snacks < u.snacks), shortH = D.stock.hygiene < u.hygiene, shortT = D.stock.toys < Math.ceil(kids / 4);
   if (!FAC_DAY.fed) D.stock.snacks = Math.max(0, D.stock.snacks - u.snacks); D.stock.hygiene = Math.max(0, D.stock.hygiene - u.hygiene);
   D.toyWear += u.toys; if (!Number.isFinite(D.toyWear) || D.toyWear < 0) D.toyWear = 0; { const worn = Math.floor(D.toyWear); D.toyWear -= worn; D.stock.toys = Math.max(0, D.stock.toys - worn); }
-  D.cash -= salaries + utilDay();
-  { const bs = teachers().filter(isBil), prem = bs.reduce((a, t) => a + 15, 0); logTx('Staff wages' + (bs.length ? ' (incl. ' + bs.length + ' Spanish specialist' + (bs.length > 1 ? 's' : '') + ')' : ''), -Math.round(salaries)); logTx('Running costs: utilities & upkeep', -Math.round(utilDay())); }
+  D.cash -= utilDay(); payAccrue(salaries);   // salaries are paid monthly
+  { const bs = teachers().filter(isBil), prem = bs.reduce((a, t) => a + 15, 0); logTx('Running costs: utilities & upkeep', -Math.round(utilDay())); }
   try { legalEndDay(notes); ldsEndDay(notes); } catch (e) { console.warn('legal team', e); }
+  try { headEndDay(notes); } catch (e) { console.warn('head teacher', e); }
+  try { legalAutoDay(notes); } catch (e) { console.warn('legal autopilot', e); }
+  try { staffReportBuild(notes); } catch (e) { console.warn('staff report', e); }
+  try {   // canteen staff verification of the Feeding Fee roll
+    const ck = OWN.staff.find(t => t.type === 'cook'), FT = OWN.feed && OWN.feed.today;
+    if (ck && FT && FT.key === dateKey() && OWN.kids.length){ let ok = 0; OWN.kids.forEach(k => { if (feedCleared(k) || brdMealOK(k)) ok++; });
+      notes.push('🍽️ Canteen staff (' + ck.short + ') checked the Feeding Fee roll: ' + ok + ' pupil' + (ok === 1 ? '' : 's') + ' served, ' + (OWN.kids.length - ok) + ' not served (fee unpaid: packed lunch from home, or a reminder to parents).'); }
+  } catch (e) { console.warn('canteen roll', e); }
   SCH.warn.forEach(w => notes.push('Schedule: ' + w));
   if (shortS && !SCH.noSnack) notes.push('Snacks ran out. Children went hungry and parents noticed.');
   if (shortH) notes.push('Hygiene supplies ran short today.');
@@ -5675,7 +5683,12 @@ SUP.counselor = XR('Guidance Counsellor', 'Counsellor ', '#E0699A', '#E0699A', [
 SUP.maintenance = XR('Maintenance Officer', 'Maintenance ', '#8A6D3B', '#8A6D3B', [13.0, 21.3, 0], XPOOL, ['Skills: plumbing, carpentry, electrics and generator care.', 'Skills: fixes taps, locks and furniture the same day.', 'Skills: preventive checks on every building and fixture.'], s => 280 + s * 65, /maintenance|plumb|electrician|\bleak|generator|carpent|paint(ing)? the|\brepair|\bbroken\b|\bfix (the|a)\b/i);
 SUP.ict = XR('ICT Technician', 'ICT ', '#35B8A5', '#35B8A5', [5.2, 21.3, 0], XPOOL, ['Skills: computers, wifi and printers; keeps the school systems online.', 'Skills: projectors, tablets and CCTV set-up.', 'Skills: network security and teaching staff to use new software.'], s => 330 + s * 80, /\bict\b|computer|wi-?fi|internet|network|printer|projector|software|tablet|cctv|router/i);
 SUP.nurse.kw = /\bnurse\b|first.?aid|\bfever\b|\binjur|medicine|sick ?bay|vaccin|plaster|health check/i; SUP.cook.kw = /\bcook\b|\bchef\b|\bmenu\b|prepare (the )?(lunch|meals?)/i; SUP.driver.kw = /\bdriver\b|bus route|\btyres?\b|fuel the bus/i; SUP.guard.kw = /security guard|\bguard\b/i; SUP.matron.kw = /matron|houseparent|dorm inspection|lights out/i; SUP.escort.kw = /bus escort/i;
+SUP.head = XR('Head Teacher', 'Head Teacher ', '#7B1FA2', '#7B1FA2', [-0.2, 18.0, Math.PI / 2], XPOOL, ['Skills: former deputy head. Runs a tight assembly, supports every teacher and keeps the timetable honest.', 'Skills: twenty years in British and Spanish schools; fair, calm and firm on the rules.', 'Skills: exam logistics, Saturday inspections and staff development.'], s => 520 + s * 120, /head ?teacher|headteacher|headmaster|headmistress|principal/i);
+SUP.head.title = 'Head Teacher'; SUP.head.role = 'Head Teacher (Academic & Daily Operations Leader)';
+SUP.groundskeeper = XR('Groundskeeper', 'Groundskeeper ', '#4C8C2B', '#4C8C2B', [14.5, 21.3, 0], XPOOL, ['Skills: mows and marks the sports field, repairs goalposts and keeps the playground safe.', 'Skills: grounds upkeep, watering, hedges and the school garden.', 'Skills: pitch care, line marking and equipment storage.'], s => 240 + s * 55, /groundskeeper|groundsman|sports (ground|field|pitch)|mow|lawn|hedge|pitch (marking|lines)|garden/i);
+SUP.groundskeeper.title = 'Groundskeeper';
 const XSTOPS = {
+  groundskeeper:[['YARD', 16.5, 15.5, 'Marking the sports field lines'], ['YARD', 18.0, 18.0, 'Mowing and raking the sports ground'], ['YARD', 15.5, 20.0, 'Checking the goalposts and playground equipment'], ['OUT', 4.0, 21.3, 'Watering the front garden']],
   cleaner:[['REC', 3.4, 18.6, 'Mopping the Reception floor'], ['YARD', 16.5, 16.5, 'Sweeping the playground'], ['OUT', 4.0, 21.3, 'Sweeping the front entrance'], ['KIT', 26.7, 15.0, 'Wiping down the canteen', 'kitchen']],
   labtech:[['REC', 4.9, 18.5, 'Checking the science equipment cabinet'], ['REC', 3.0, 17.4, 'Preparing practical kits for the next science lesson']],
   coach:[['YARD', 16.5, 15.5, 'Setting out cones and balls'], ['YARD', 18.0, 18.0, 'Running a fitness drill']],
@@ -5686,6 +5699,7 @@ const XSTOPS = {
 };
 let xi = 0;
 function thinkExtra(A){
+  if (A.xrole === 'head') return thinkHead(A);
   if (A.xrole === 'cleaner' && LIT.items.length){ const it = LIT.items.shift(); world.remove(it.m); try { it.m.geometry.dispose(); it.m.material.dispose(); } catch (e) { /* ok */ } }   // a real clean-up each round
   const L = XSTOPS[A.xrole].filter(q => !q[4] || facOpen(q[4])), q = L[xi++ % L.length];
   visit(A, { x:q[1], z:q[2], yaw:rnd(-3, 3), region:q[0] }, { armFwd:0.5 }, rnd(14, 26), q[3]);
@@ -5705,7 +5719,7 @@ function genSupportCandidate(type){
   return { id:'c' + OWN.nextId++, type, name:((type === 'matron') ? (g === 'boy' ? 'Housemaster ' : 'Housemistress ') : D.pre) + nm, short:nm, skill, ask, look, traits:[], bio:pickOne(D.bios) };
 }
 function facCandidates(){
-  for (const type of ['cook', 'nurse', 'driver', 'escort', 'guard', 'matron', 'admin']){
+  for (const type of ['cook', 'nurse', 'driver', 'escort', 'guard', 'matron', 'admin', 'head', 'cleaner', 'groundskeeper']){
     if ((SUP[type].fac && !facOpen(SUP[type].fac)) || (SUP[type].need && !SUP[type].need()) || supCount(type) >= supMax(type)) continue;
     while (OWN.candidates.filter(c => c.type === type).length < 2){ const c = genSupportCandidate(type); if (!c) break; OWN.candidates.push(c); }
   }
@@ -5806,7 +5820,12 @@ const COOK_STOPS = [
   { x:23.7, z:13.9, yaw:Math.PI, d:'Fetching ingredients from the fridge' },
 ];
 let cookI = 0;
+let cookChk = 0;
 function thinkCook(A){
+  if (diningOn() && mode === 'snack' && (cookChk++ % 3) === 2){   // the canteen staff check the Feeding Fee roll before serving
+    let ok = 0, no = 0; try { OWN.kids.forEach(k => { if (feedCleared(k) || brdMealOK(k)) ok++; else no++; }); } catch (e) { /* optional */ }
+    return visit(A, { x:24.05, z:15.3, yaw:Math.PI / 2, region:'KIT' }, { armFwd:0.5 }, rnd(5, 8), 'Checking the Feeding Fee roll at the hatch: ' + ok + ' cleared for lunch' + (no ? ', ' + no + ' not served (fee unpaid)' : ''));
+  }
   if (diningOn() && shiftNow() === 0) return visit(A, { x:24.05, z:15.3, yaw:Math.PI / 2, region:'KIT' }, { armFwd:0.7 }, rnd(6, 10), 'Plating hot trays at the hatch for the class teachers to carry to Reception and Year 1');
   if (mode === 'snack'){ return visit(A, { x:24.05, z:15.3, yaw:Math.PI / 2, region:'KIT' }, { armFwd:0.7 }, diningOn() ? rnd(6, 10) : 1e9, diningOn() ? 'Serving trays at the counter' : 'Serving lunch at the hatch'); }
   const s = COOK_STOPS[cookI++ % COOK_STOPS.length]; visit(A, { x:s.x, z:s.z, yaw:s.yaw, region:'KIT' }, { armFwd:0.55, armWave:0.25 }, rnd(8, 14), s.d);
@@ -6031,11 +6050,12 @@ Object.assign(ACT, {
 }
 
 /* ---------- Security Guard: on the main gate during morning drop-off and afternoon pick-up ---------- */
+let gateI = 0;
 const GATE_POST = { x:2.9, z:21.1, yaw:0, region:'OUT' };
 function thinkGuard(A){
-  const duty = mode === 'dropoff' || mode === 'pickup';
-  visit(A, { x:GATE_POST.x, z:GATE_POST.z, yaw:GATE_POST.yaw, region:GATE_POST.region }, { armFwd:0.1 }, duty ? 1e9 : rnd(10, 18),
-    duty ? (mode === 'dropoff' ? 'On gate duty: greeting arrivals at the main gate' : 'On gate duty: watching the main gate at pick-up') : 'Keeping watch at the gate post');
+  const duty = mode === 'dropoff' || mode === 'pickup', g = gateI++ % 3;
+  const d = !duty ? 'Keeping watch at the gate post' : mode === 'dropoff' ? (g === 0 ? 'On gate duty: directing buses and parents\' cars through the gate' : g === 1 ? 'On gate duty: checking uniforms and arrival times at the entrance' : 'On gate duty: greeting arrivals at the main gate') : (g === 0 ? 'On gate duty: managing pick-up traffic at the main gate' : 'On gate duty: watching the main gate at pick-up');
+  visit(A, { x:GATE_POST.x, z:GATE_POST.z, yaw:GATE_POST.yaw, region:GATE_POST.region }, { armFwd:0.1 }, duty ? rnd(25, 40) : rnd(10, 18), d);
 }
 /* ---------- people: driver, library visits, prize-giving seats ---------- */
 const BUS_STOPS = [
@@ -6774,7 +6794,7 @@ function renderOwner(){
   tabsEl.querySelectorAll('.o-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.v === OWN.tab)));
   if (modal.classList.contains('open')){
     const top = bodyEl.scrollTop, same = bodyEl.dataset.tab === OWN.tab;
-    bodyEl.innerHTML = { ops:viewOps, adm:viewAdm, staff:viewStaff, social:viewSocial, sup:viewSup, fin:viewFin, exam:viewExam, asmt:viewAsmt, lp:viewLP, stand:viewStand, grow:viewGrow, fac:viewFac, sched:viewSched, tt:viewTT, snack:viewSnack, fest:viewFest, schat:viewSchat, pass:viewPass, board:viewBoard, cal:viewCal, legal:viewLegal }[OWN.tab](); bodyEl.dataset.tab = OWN.tab; bodyEl.scrollTop = same ? top : 0;
+    bodyEl.innerHTML = { ops:viewOps, adm:viewAdm, staff:viewStaff, social:viewSocial, sup:viewSup, fin:viewFin, exam:viewExam, asmt:viewAsmt, lp:viewLP, stand:viewStand, grow:viewGrow, fac:viewFac, sched:viewSched, tt:viewTT, snack:viewSnack, fest:viewFest, schat:viewSchat, pass:viewPass, board:viewBoard, cal:viewCal, legal:viewLegal, lead:viewLead, rpt:viewRpt, pta:viewPta }[OWN.tab](); bodyEl.dataset.tab = OWN.tab; bodyEl.scrollTop = same ? top : 0;
   }
   modal.querySelector('#own-sub').textContent = dateFull() + ' · Cash ' + money(OWN.cash);
   modal.querySelector('#own-foot').textContent = OWN.kids.length + ' children · ' + teachers().length + ' teacher' + (teachers().length === 1 ? '' : 's') + ' · ' + OWN.staff.filter(isRec).length + ' reception/nanny · Reputation ' + OWN.rep;
@@ -7548,7 +7568,7 @@ const cpWindow = () => { try { const d = clockDate(), m = clockMin(); return sch
 function cpResolve(it){
   const C = CP(), n = it.n, first = String(n).split(' ')[0];
   if (!OWN.kids.includes(n)) return;
-  const T = cpTeachers().slice().sort((a, b) => (b.skill || 0) - (a.skill || 0)), head = T[0], wit = T[1];
+  const T = cpTeachers().slice().sort((a, b) => (b.skill || 0) - (a.skill || 0)), HH = OWN.staff.find(x => x.type === 'head' && x.actor), head = HH || T[0], wit = HH ? T[0] : T[1];
   if (!cpOn() || !cpEligible(n) || !head || !wit){   // no safe, witnessed way to do it: normal sanction instead
     cpStandard(n, it.kind, !head || !wit ? 'A witnessed hearing needs two teachers, so the normal sanction applied instead. ' : ''); return;
   }
@@ -7904,6 +7924,237 @@ function ldsSection(){
 }
 
 TABS.splice(6, 0, ['legal', '⚖️ Legal & Compliance']);
+
+/* ======================================================================
+   HIRED HEAD TEACHER (Academic & Daily Operations Leader): leadership role in the Leadership tab. Reports directly to the Owner.
+   Works from the Headteacher's office; leads daily assemblies, supervises teachers, inspects Saturday classes at 9:40 AM,
+   sets the exam invigilation roster and enforces the routine rules. DETERMINISTIC and cosmetic to scoring: no marks, no standings, no dice.
+   ====================================================================== */
+const HEAD = () => { const H = OWN.lead || (OWN.lead = {}); H.duty = H.duty || { assembly:true, supervise:true, saturday:true, exams:true, rules:true }; H.log = H.log || []; ['assemblies', 'inspections', 'rosters', 'rounds', 'rules', 'reviews', 'days'].forEach(k => { if (H[k] == null) H[k] = 0; }); return H; };
+const headStaff = () => OWN.staff.find(t => t.type === 'head');
+const headHash = n => { let h = 0; String(n).split('').forEach(c => { h = (h * 31 + c.charCodeAt(0)) % 997; }); return h; };
+function headStats(t){
+  const s = t.skill || 3, h = headHash(t.name), c = v => Math.max(20, Math.min(100, Math.round(v)));
+  return { lead:c(28 + s * 13 + h % 9), disc:c(30 + s * 13 + (h >> 1) % 9), admin:c(32 + s * 12 + (h >> 2) % 9), sup:c(30 + s * 13 + (h >> 3) % 9), exam:c(31 + s * 12 + (h >> 4) % 9) };
+}
+function headRating(t){
+  const st = headStats(t), H = HEAD(), on = Object.values(H.duty).filter(Boolean).length, avg = (st.lead + st.disc + st.admin + st.sup + st.exam) / 5;
+  const pay = expectedPay(t.skill, t) - t.salary, score = Math.round(avg - (pay > 0 ? 8 : 0) - Math.max(0, t.stress - 60) * 0.3 + on * 1.5);
+  return { score:Math.max(0, Math.min(100, score)), label:score >= 85 ? 'Outstanding' : score >= 72 ? 'Strong' : score >= 58 ? 'Satisfactory' : 'Needs support' };
+}
+function headLog(txt){ const H = HEAD(); H.log.unshift({ d:labelOf(dateKey()), t:txt }); H.log.length = Math.min(H.log.length, 40); }
+function headEndDay(notes){
+  const t = headStaff(); if (!t) return; const H = HEAD(), st = headStats(t), nm = t.short, tch = teachers();
+  H.days++;
+  if (H.duty.assembly){ H.assemblies++; headLog('Led the morning assembly: notices, prayers, the pledge and the pupil of the day.'); }
+  if (H.duty.supervise && tch.length){
+    const ease = Math.max(1, Math.round(st.sup / 25)); tch.forEach(x => { x.stress = Math.max(0, x.stress - ease); }); H.rounds++;
+    headLog('Walked the corridors and supported ' + tch.length + ' teacher' + (tch.length === 1 ? '' : 's') + ' (stress eased by ' + ease + ').');
+  }
+  if (H.duty.rules){ const n = Math.max(1, Math.round(OWN.kids.length / 10 * st.disc / 100)); H.rules += n; headLog('Enforced punctuality, uniform and canteen rules: ' + n + ' reminder' + (n === 1 ? '' : 's') + ' given.'); }
+  const wait = (H.desk || []).filter(x => !x.done && OWN.kids.includes(x.n)).length;
+  notes.push('🎓 Head Teacher ' + nm + ' reported to you: ' + [H.duty.assembly && 'assembly led', H.duty.supervise && 'teachers supervised', H.duty.rules && 'rules enforced'].filter(Boolean).join(', ') + '. ' + (wait ? wait + ' major matter' + (wait === 1 ? '' : 's') + ' escalated to your desk (Leadership tab).' : 'Nothing needs your desk today.'));
+}
+function headTick(){
+  try {
+    const t = headStaff(); if (!t || (t.actor && t.actor.absent)) return; const H = HEAD(), dk = dateKey();
+    if (H.duty.saturday && window.__satWk && H.satDay !== dk && clockMin() >= 580 && clockMin() < 780){
+      H.satDay = dk; H.inspections++; const n = teachers().length;
+      headLog('Saturday inspection (9:40 AM – 1:00 PM): visited ' + n + ' class' + (n === 1 ? '' : 'es') + ' and checked the pupils were copying notes and listening to explanations only.');
+      OWN.notes.push('🔎 Head Teacher ' + t.short + ' completed the Saturday 9:40 AM class inspection (' + n + ' classes). Notes copied and explained, as required.');
+    }
+    if (H.duty.exams && H.examDay !== dk){
+      const info = calExamNow(); if (info && info.exam && info.exam.ex && !info.exam.ex.skip){
+        H.examDay = dk; H.rosters++; const E = EXH(); E.rot = (E.rot + 1) % Math.max(1, teachers().length);
+        headLog('Set the exam invigilation roster for today and rotated the invigilators.');
+        OWN.notes.push('📋 Head Teacher ' + t.short + ' drew up today\'s exam invigilation roster.');
+      }
+    }
+  } catch (e) { console.warn('head teacher', e); }
+}
+setInterval(headTick, 2500);
+function thinkHead(A){
+  const H = HEAD(), m = clockMin(), D = H.duty, sat = !!window.__satWk;
+  if (D.saturday && sat && m >= 580 && m < 780) return visit(A, { x:3.0, z:17.4, yaw:rnd(-3, 3), region:'REC' }, { armFwd:0.4 }, rnd(14, 24), 'Inspecting a Saturday class (9:40 AM): checking notes are being copied and explained');
+  if (D.assembly && m >= 440 && m < 480) return visit(A, { x:16.5, z:16.5, yaw:Math.PI, region:'YARD' }, { armFwd:0.5, armWave:0.3 }, rnd(14, 24), 'Leading the morning assembly');
+  const stops = [
+    D.supervise && ['REC', 5.0, 19.0, 'Supervising teachers: walking the classroom corridor'], D.rules && ['YARD', 15.5, 13.5, 'Enforcing school rules on the playground'],
+    D.exams && ['OFC', -0.2, 18.0, 'In the Headteacher\'s office: planning the invigilation roster'], ['OFC', -0.2, 18.0, 'In the Headteacher\'s office: reviewing reports for the Owner'],
+  ].filter(Boolean), q = stops[xi++ % stops.length];
+  return visit(A, { x:q[1], z:q[2], yaw:rnd(-3, 3), region:q[0] }, { armFwd:0.4 }, rnd(14, 26), q[3]);
+}
+TABS.splice(3, 0, ['lead', '🎓 Leadership']);
+function viewLead(){
+  const t = headStaff(), H = HEAD();
+  const hireCands = OWN.candidates.filter(c => c.type === 'head');
+  if (!t){
+    const cards = hireCands.map(c => { const fee = Math.round(c.ask / 2); return `<div class="o-item"><div class="o-main"><b>${escH(c.name)}</b><span>${stars(c.skill)} · asks ${money(c.ask)} / week · sign-on ${money(fee)}<br>${escH(c.bio)}</span></div><button type="button" class="o-b g" data-act="hire" data-v="${c.id}" ${OWN.cash < fee ? 'disabled' : ''}>Hire · ${money(fee)}</button></div>`; }).join('') || '<p class="o-empty">No Head Teacher candidates right now. New applicants arrive through the week.</p>';
+    return `<section class="o-sec"><h3>Head Teacher <small>Academic &amp; Daily Operations Leader</small></h3><p class="o-note">One hire reports directly to you. They work from the Headteacher's office and take daily assemblies, teacher supervision, Saturday 9:40 AM class inspections, exam invigilation rosters and routine rule enforcement off your desk. They never change any pupil's marks or standings.</p>${cards}</section>`;
+  }
+  const st = headStats(t), R = headRating(t), sure = OWN.confirmFire === t.id;
+  const meter = (n, v) => `<div class="o-meter">${n}${bar(v, v >= 75 ? '#3DAA4A' : v >= 55 ? '#F0A500' : '#E5453D')}<span>${v}</span></div>`;
+  const dutyDefs = [['assembly', '🔔 Daily assemblies'], ['supervise', '👩‍🏫 Teacher supervision'], ['saturday', '🔎 Saturday 9:40 AM inspections'], ['exams', '📋 Exam invigilation rosters'], ['rules', '📏 Routine rule enforcement']];
+  const duties = dutyDefs.map(d => `<button type="button" class="o-b ${H.duty[d[0]] ? 'g' : ''}" data-act="headduty" data-v="${d[0]}">${d[1]}: ${H.duty[d[0]] ? 'On' : 'Off'}</button>`).join(' ');
+  const rows = H.log.slice(0, 12).map(x => `<tr><td>${escH(x.d)}</td><td>${escH(x.t)}</td></tr>`).join('');
+  return `<section class="o-sec"><h3>Head Teacher <small>reports directly to you</small></h3>
+    <div class="o-item col"><div class="o-main"><b>${escH(t.name)}</b><span>${stars(t.skill)} · Headteacher's office · ${money(t.salary)} / week · ${H.days} day${H.days === 1 ? '' : 's'} in post</span></div>
+      <div class="o-meters">${meter('Leadership', st.lead)}${meter('Discipline', st.disc)}${meter('Administration', st.admin)}${meter('Teacher supervision', st.sup)}${meter('Exam management', st.exam)}<div class="o-meter">Stress${bar(t.stress, stressCol(t.stress))}<span>${t.stress}%</span></div></div>
+      <p class="o-note"><b>Performance review:</b> ${R.score}/100 · ${R.label}${expectedPay(t.skill, t) > t.salary ? ' · <span class="o-warn">underpaid for their skill (market about ' + money(expectedPay(t.skill, t)) + ')</span>' : ''}</p>
+      <div class="o-btns" style="justify-content:flex-start;flex-wrap:wrap;gap:6px"><button type="button" class="o-b p" data-act="headreview">Hold a performance review</button><button type="button" class="o-b p" data-act="sal" data-v="${t.id}:50">Raise ₵50</button><button type="button" class="o-b p" data-act="sal" data-v="${t.id}:-50">Cut ₵50</button><button type="button" class="o-b p" data-act="bonus" data-v="${t.id}">Bonus ${money(200)}</button><button type="button" class="o-b r" data-act="fire" data-v="${t.id}">${sure ? 'Tap again to confirm dismissal' : 'Dismiss'}</button></div></div></section>
+    <section class="o-sec"><h3>Delegated duties</h3><div class="o-btns" style="justify-content:flex-start;flex-wrap:wrap;gap:6px">${duties}</div>
+      <div class="o-chips"><span class="o-chip">Assemblies <b>${H.assemblies}</b></span><span class="o-chip">Teacher rounds <b>${H.rounds}</b></span><span class="o-chip">Saturday inspections <b>${H.inspections}</b></span><span class="o-chip">Exam rosters <b>${H.rosters}</b></span><span class="o-chip">Rule reminders <b>${H.rules}</b></span><span class="o-chip">Reviews <b>${H.reviews}</b></span></div>
+      <p class="o-note">Each school day the Head Teacher reports to you here and in your daily notes. Supervision lowers every teacher's stress (more with a stronger Teacher supervision stat). Everything is fixed by their skill: no dice, and no effect on marks or standings. When caning is enabled, they are the Headteacher in the disciplinary hearing.</p></section>
+    <section class="o-sec"><h3>Reports to the Owner</h3>${rows ? oTbl(['When', 'Report'], rows) : '<p class="o-empty">No reports yet. The first one arrives at the end of the school day.</p>'}</section>`;
+}
+Object.assign(ACT, {
+  headduty(k){ const H = HEAD(); if (k in H.duty){ H.duty[k] = !H.duty[k]; toast('Head Teacher duty ' + (H.duty[k] ? 'switched on.' : 'switched off.')); } },
+  headreview(){ const t = headStaff(); if (!t) return; const R = headRating(t), H = HEAD(); H.reviews++; headLog('Performance review with the Owner: ' + R.score + '/100 (' + R.label + ').'); toast(t.short + ': ' + R.score + '/100 · ' + R.label + '.'); },
+});
+
+/* ======================================================================
+   FEARED & ULTRA-STRICT OWNER ("Most Feared in the School"): Fear / Authority Aura + Maximum Strictness Reputation.
+   When the Owner leaves the office, pupils nearby freeze, stand straight and tuck in their shirts, hide contraband phones and whisper
+   warnings; minor rule-breakers lose a little morale and composure the first time they are seen each day.
+   Cosmetic and fixed: no dice, no effect on exam marks, lesson points or standings.
+   ====================================================================== */
+const FEAR = () => { const F = OWN.fear || (OWN.fear = {}); if (F.on == null) F.on = true; ['sights', 'froze', 'phones', 'whispers', 'shaken', 'walks'].forEach(k => { if (F[k] == null) F[k] = 0; }); F.seen = F.seen || {}; return F; };
+const FEAR_R0 = 7.5, FEAR_R1 = 16;   // freeze radius / whisper radius (map units, same region as the Owner)
+{
+  const _fu = Actor.prototype.update;
+  Actor.prototype.update = function(dt, t){
+    if (this.fearT > gameNow && !this.adult && !this.anim){ const s = this.speed; this.speed = 0; this.v = 0; try { return _fu.call(this, dt, t); } finally { this.speed = s; } }
+    return _fu.call(this, dt, t);
+  };
+}
+let fearToastAt = 0, fearWas = false, fearWasPend = false, fearPendNow = false, fearLastWalk = 0, fearPanicAt = 0;
+const FEAR_WHERE = { REC:'the corridors', PLAY:'the classrooms', EAT:'the classrooms', NAP:'the classrooms', YARD:'the playground', KIT:'the canteen', BRD:'the dormitories', HALL:'the assembly hall' };
+function fearTick(){
+  try {
+    const F = FEAR(); if (!F.on || !window.__mapOn) return;
+    const out = O.region !== 'OFC' && O.region !== 'OUT' && !O.hidden;
+    if (!out){ fearWas = false; return; }
+    if (!fearWas){ fearWas = true; F.walks++; }
+    const dk = dateKey(); let any = false; const near = [], ords = new Set(); if (F.pend == null) F.pend = false; if (!fearWasPend && F.walks !== fearLastWalk){ fearLastWalk = F.walks; fearPendNow = true; }
+    for (const A of actors){
+      if (A.adult || A.absent || A === O || !A.region || A.region !== O.region) continue;
+      const n = A.name; if (!OWN.kids.includes(n)) continue;
+      const d = Math.hypot(A.x - O.x, A.z - O.z), first = String(n).split(' ')[0];
+      if (d <= FEAR_R0){
+        any = true; A.fearT = gameNow + 1.2; ords.add(cpOrd(n)); if (d <= 3.2) near.push({ n, d });
+        let phone = false; try { phone = cpOrd(n) >= 5 && headHash(n) % 4 === 0; } catch (e) { /* optional */ }
+        const sit = A.av && A.av.pose && A.av.pose.sit > 0.4;
+        A.tp = { ...STAND, ...(sit ? { sit:1, knee:1 } : {}), armFwd:phone ? 0.7 : 0.45, lean:-0.04 };
+        A.desc = phone ? first + ' froze and slipped a contraband phone out of sight: the Owner is here' : first + ' froze, stood straight and tucked in their shirt: the Owner is here';
+        if (A.fearDay !== dk + O.region){ A.fearDay = dk + O.region; F.froze++; if (phone) F.phones++; }
+        if (!F.seen[n + dk]){
+          F.seen[n + dk] = 1; F.sights++;
+          const c = chrOf(n);
+          if (c.disc < 70 || c.dem > 0 || (c.sr || 0) > 55){ c.morale = clampN(c.morale - 3, 0, 100); c.vibe = clampN((c.vibe == null ? 60 : c.vibe) - 3, 0, 100); c.aura = clampN((c.aura == null ? 60 : c.aura) - 2, 0, 100); F.shaken++; }
+        }
+      } else if (d <= FEAR_R1 && !(A.fearT > gameNow)){
+        if (headHash(n) % 3 === 0){ A.fearT = gameNow + 0.6; A.tp = { ...STAND, armFwd:0.2, lean:0.1 }; A.desc = first + ' whispered to a friend: "Shh! The Owner is coming!"'; if (A.whisDay !== dk + O.region){ A.whisDay = dk + O.region; F.whispers++; } }
+      }
+    }
+    if (fearPendNow && ords.size && performance.now() - fearPanicAt > 60000){
+      fearPendNow = false; fearPanicAt = performance.now(); const where = FEAR_WHERE[O.region] || 'the school';
+      [...ords].filter(o => o >= 1).slice(0, 2).forEach(o => { try { scEvent('ownerpatrol', { ord:o, where }); } catch (e) { /* optional */ } });
+    }
+    if (near.length){ try { ownerCatch(near.sort((a, b) => a.d - b.d)); } catch (e) { console.warn('owner catch', e); } }
+    if (any && performance.now() - fearToastAt > 45000){ fearToastAt = performance.now(); try { toast('😨 The pupils went silent as you walked in.'); } catch (e) { /* optional */ } }
+  } catch (e) { console.warn('fear aura', e); }
+}
+setInterval(fearTick, 400);
+function fearSection(){
+  const F = FEAR();
+  return `<section class="o-sec"><h3>Owner's Fear Aura <small>Most Feared in the School · Strictness 100/100</small></h3>
+    <div class="o-btns" style="justify-content:flex-start"><button type="button" class="o-b ${F.on ? 'g' : ''}" data-act="fearaura">Fear Aura: ${F.on ? 'On' : 'Off'}</button></div>
+    <div class="o-chips"><span class="o-chip">Walks out of the office <b>${F.walks}</b></span><span class="o-chip">Pupils frozen <b>${F.froze}</b></span><span class="o-chip">Phones hidden <b>${F.phones}</b></span><span class="o-chip">Whispered warnings <b>${F.whispers}</b></span><span class="o-chip">Rule-breakers shaken <b>${F.shaken}</b></span><span class="o-chip">Caught by you <b>${F.caught || 0}</b></span><span class="o-chip">Phones confiscated <b>${F.confis || 0}</b></span><span class="o-chip">Parents summoned <b>${F.summons || 0}</b></span><span class="o-chip">Caned (Strict Mode) <b>${F.cane || 0}</b></span><span class="o-chip">Handled by Head Teacher <b>${(OWN.lead && OWN.lead.warns) || 0}</b></span></div>
+    <p class="o-note">Whenever you leave the office and walk the corridors, classrooms or the canteen, pupils near you freeze, tuck in their shirts and hide any contraband phone, while those further off whisper warnings. Minor rule-breakers lose a little morale and composure the first time you spot them each day. Standard warnings and detentions are handled by your Head Teacher (when hired). A pupil you catch in person (at most two a day) has a contraband phone confiscated at once and is sent to the Headteacher under Strict Mode (caning only if you have enabled it, and only for eligible pupils), or, for other rule-breaking, the parents are summoned. Your patrols set off panicked messages in the Student WhatsApp groups. It never changes a mark, lesson point or standing.</p></section>`;
+}
+{ const _vl2 = viewLead; viewLead = function(){ let r = ''; try { r = fearSection(); } catch (e) { console.warn('fear', e); } return _vl2.apply(this, arguments) + r; }; }
+
+/* ESCALATED OWNER INTERVENTIONS: the Head Teacher handles standard warnings and detentions; a pupil caught by the Owner in person gets Strict Mode consequences */
+{
+  const _cs = cpStandard;
+  cpStandard = function(n, kind, why){
+    const t = headStaff(), H = t ? HEAD() : null, on = !!(H && H.duty.rules);
+    const r = _cs.call(this, n, kind, on ? (why || '') + 'Head Teacher ' + t.short + ' dealt with it. ' : why);
+    if (on){ H.warns = (H.warns || 0) + 1; headLog('Issued a warning and detention to ' + String(n).split(' ')[0] + ' (' + (CP_KIND[kind] || 'rule breach') + ').'); }
+    return r;
+  };
+}
+function ownerCatch(near){
+  const F = FEAR(), dk = dateKey(); F.catchDay = F.catchDay === dk ? F.catchDay : dk; if (F.catchN == null || F.catchD !== dk){ F.catchN = 0; F.catchD = dk; }
+  if (F.catchN >= 2) return;
+  for (const x of near){
+    const n = x.n, first = String(n).split(' ')[0]; if (F.seen['c' + n + dk]) continue;
+    const c = chrOf(n); let phone = false; try { phone = cpOrd(n) >= 5 && headHash(n) % 4 === 0; } catch (e) { /* optional */ }
+    if (!(phone || c.disc < 55 || c.dem >= 1)) continue;
+    F.seen['c' + n + dk] = 1; F.catchN++; F.caught = (F.caught || 0) + 1; c.morale = clampN(c.morale - 5, 0, 100); c.vibe = clampN((c.vibe == null ? 60 : c.vibe) - 4, 0, 100);
+    let what, ok = false;
+    if (phone){
+      F.confis = (F.confis || 0) + 1; const S = SC(); if (S){ S.conf = S.conf || {}; S.conf[n] = { until:clockDate().getTime() + 3 * 864e5 }; }
+      if (cpOn() && cpEligible(n)){ OWN.notes.push('👁️ YOU personally caught ' + first + ' with a contraband phone. It was confiscated on the spot and ' + first + ' was sent to the Headteacher\'s office under Strict Mode.'); cpMajor(n, 'phone'); F.cane = (F.cane || 0) + 1; }
+      else { OWN.notes.push('👁️ YOU personally caught ' + first + ' with a contraband phone. It was confiscated on the spot (3 days) and a demerit and detention given.'); cpStandard(n, 'phone', 'Caught by the Owner. '); }
+      what = 'phone';
+    } else {
+      F.summons = (F.summons || 0) + 1; const f = pmFam(n);
+      OWN.notes.push('👁️ YOU personally caught ' + first + ' breaking the rules. Strict Mode: the parents were summoned to school.');
+      try { pmQueue({ from:f.name, kid:n, pers:f.pers, when:'after', mood:'warn', text:'Good day. I have received your summons about ' + first + '. I understand you saw ' + first + ' break the rules yourself. I will come to the school at once.' }); pmSat(-0.3); } catch (e) { /* optional */ }
+      let c2 = c; c2.dem = Math.min(3, c2.dem + 1); c2.disc = clampN(c2.disc - 2, 0, 100);
+      what = 'rules';
+    }
+    try { scEvent('ownercaught', { ord:Math.max(1, cpOrd(n)), who:n, what }); } catch (e) { /* optional */ }
+    ok = true; if (ok) break;
+  }
+}
+
+/* ESCALATION TO THE OWNER'S DESK: the Head Teacher settles routine warnings and detentions alone. Only MAJOR incidents and final EXPULSIONS reach you. */
+const deskList = () => { const H = HEAD(); H.desk = H.desk || []; H.maj = H.maj || {}; return H; };
+function deskPush(kind, n, offence){
+  const H = deskList(); if (H.desk.some(x => !x.done && x.n === n && x.kind === kind)) return;
+  H.desk.unshift({ id:'d' + (OWN.nextId++), kind, n, offence:offence || '', day:labelOf(dateKey()), done:false }); H.desk.length = Math.min(H.desk.length, 30);
+}
+{
+  const _cm = cpMajor;
+  cpMajor = function(n, kind){
+    const r = _cm.apply(this, arguments);
+    try {
+      const t = headStaff(); if (t && OWN.kids.includes(n) && HEAD().duty.rules){
+        const H = deskList(), c = chrOf(n), first = String(n).split(' ')[0]; H.maj[n] = (H.maj[n] || 0) + 1;
+        deskPush('major', n, CP_KIND[kind] || 'a major offence'); headLog('Escalated a MAJOR incident to the Owner: ' + first + ' (' + (CP_KIND[kind] || 'major offence') + ').');
+        OWN.notes.push('📥 Head Teacher ' + t.short + ' escalated a major incident to your desk: ' + first + ' (' + (CP_KIND[kind] || 'major offence') + ').');
+        if (H.maj[n] >= 3 || c.dem >= 3){ deskPush('expel', n, 'repeated major offences (' + H.maj[n] + ' recorded)'); OWN.notes.push('⛔ Head Teacher ' + t.short + ' recommends the EXPULSION of ' + first + '. Your decision is needed (Leadership tab).'); }
+      }
+    } catch (e) { console.warn('desk escalation', e); }
+    return r;
+  };
+}
+function deskSection(){
+  const H = deskList(), t = headStaff(); if (!t) return '';
+  const items = H.desk.filter(x => !x.done && OWN.kids.includes(x.n));
+  const cards = items.map(x => { const f = String(x.n).split(' ')[0];
+    return x.kind === 'expel'
+      ? `<div class="o-item col"><div class="o-main"><b>⛔ Expulsion recommended: ${escH(x.n)}</b><span>${escH(t.short)} recommends expelling ${escH(f)} for ${escH(x.offence)}. Final decision is yours alone · ${escH(x.day)}</span></div><div class="o-btns" style="justify-content:flex-start;gap:6px"><button type="button" class="o-b r" data-act="deskexpel" data-v="${x.id}">Approve expulsion</button><button type="button" class="o-b p" data-act="deskwarn" data-v="${x.id}">Overrule: final written warning</button></div></div>`
+      : `<div class="o-item col"><div class="o-main"><b>📥 Major incident: ${escH(x.n)}</b><span>${escH(f)} was caught ${escH(x.offence)}. ${escH(t.short)} has dealt with the hearing and wants your sign-off · ${escH(x.day)}</span></div><div class="o-btns" style="justify-content:flex-start;gap:6px"><button type="button" class="o-b g" data-act="deskback" data-v="${x.id}">Back the Head Teacher</button><button type="button" class="o-b p" data-act="deskparents" data-v="${x.id}">Summon the parents</button></div></div>`; }).join('');
+  return `<section class="o-sec"><h3>On your desk <small>${items.length} escalated by the Head Teacher</small></h3><p class="o-note">Routine warnings, demerits and detentions are settled by the Head Teacher and never reach you. Only major incidents and final expulsions are escalated here.</p>${cards || '<p class="o-empty">Nothing escalated. The Head Teacher has it under control.</p>'}</section>`;
+}
+{ const _vl3 = viewLead; viewLead = function(){ let h = _vl3.apply(this, arguments), d = ''; try { d = deskSection(); } catch (e) { console.warn('desk', e); } return d + h; }; }
+const deskFind = id => deskList().desk.find(x => x.id === id);
+Object.assign(ACT, {
+  deskback(id){ const x = deskFind(id); if (!x) return; x.done = true; headLog('Owner backed the Head Teacher on ' + String(x.n).split(' ')[0] + '.'); toast('You backed the Head Teacher.'); },
+  deskparents(id){ const x = deskFind(id); if (!x) return; x.done = true; const f = pmFam(x.n), first = String(x.n).split(' ')[0];
+    try { pmQueue({ from:f.name, kid:x.n, pers:f.pers, when:'after', mood:'warn', text:'Good day. I have been summoned over ' + first + ' (' + x.offence + '). I will come to the school.' }); pmSat(-0.2); } catch (e) { /* optional */ }
+    headLog('Owner summoned the parents of ' + first + '.'); toast('Parents of ' + first + ' summoned.'); },
+  deskwarn(id){ const x = deskFind(id); if (!x) return; x.done = true; const c = chrOf(x.n), first = String(x.n).split(' ')[0]; c.dem = Math.min(2, c.dem); c.disc = clampN(c.disc + 4, 0, 100); deskList().maj[x.n] = 0;
+    headLog('Owner overruled the expulsion of ' + first + ' and gave a final written warning.'); OWN.notes.push('✉️ You gave ' + first + ' a final written warning instead of expelling them.'); toast('Final written warning issued to ' + first + '.'); },
+  deskexpel(id){ const x = deskFind(id); if (!x) return; const first = String(x.n).split(' ')[0]; x.done = true;
+    try { gradDropKid(x.n); assignPupils(); } catch (e) { console.warn('expel', e); }
+    try { pmSat(-1); OWN.rep = fclamp(OWN.rep - 0.5, 10, 100); } catch (e) { /* optional */ }
+    headLog('Owner approved the expulsion of ' + first + '.'); OWN.notes.push('⛔ You approved the expulsion of ' + first + '. Reputation took a small hit.'); toast(first + ' has been expelled.'); },
+});
+Object.assign(ACT, { fearaura(){ const F = FEAR(); F.on = !F.on; toast('Fear Aura ' + (F.on ? 'on: pupils will tremble when you walk the school.' : 'off.')); } });
+
 
 await __step(0,'Setting up the school (16/28)');
 /* ======================================================================
@@ -10297,6 +10548,9 @@ function pgReact(txt){
   try {
     if (!OWN.pgroup || !pgKids().length) return;
     if (pgSpain(txt)) return;   // Spain excursion: queued for home hours with typing, voice notes, photos and quoted replies
+    if (pgFees(txt)) return;    // invoices, receipts and the Daily Feeding Fee: tier-aware, queued for home hours
+    if (pgCurric(txt)) return;  // Saturday classes and the post-exam Loaded Fries, Tiramisu & Matcha packs
+    if (pgDisc(txt)) return;    // cane, the Owner's strictness, expulsions: two camps
     if (Date.now() - PG.lastReact < 15000) return;
     const R = PG_REACT.find(r => r.re.test(String(txt))); if (!R) return;
     PG.lastReact = Date.now();
@@ -10316,6 +10570,7 @@ function pgOwnerPost(){
   const inp = pgBox.querySelector('#pm-group-in'), txt = inp.value.trim(); if (!txt || !OWN.pgroup) return; inp.value = '';
   pgAdd({ from:'★ ' + (OLOOK.name || 'Owner') + ' · School Owner', when:'group', mood:'good', mine:true, text:txt, quote:pgxTakeReply() });
   OWN.notes.push('Owner announcement posted to the School Parents’ Group Chat: ' + txt.slice(0, 90));
+  try { const _fx = pgfAck(txt); if (_fx && _fx.length){ _fx.forEach(([k, t, m], i) => pgLater(2500 + i * (3500 + Math.random() * 2500), () => pgSay(k, t, m))); return; } } catch (e) { /* optional */ }
   const ks = pgPick(3), ack = /fee|pay|invoice|money/i.test(txt) ? 'Noted. Please will payment be accepted by mobile money too?' : /bus/i.test(txt) ? 'Thank you. Please send the bus times in writing as well.' : /holiday|closed|close|vacation/i.test(txt) ? 'Noted, we will plan for the children. Thank you!' : /\?/.test(txt) ? 'Thank you for asking. We will reply after we discuss at home.' : 'Noted, thank you for the announcement. God bless you.';
   const more = ['Ayekoo to the school for always keeping us informed.', 'Thank you, we will tell the other parents who have not seen this.', 'Please will there be a reminder in the morning?', '¡Gracias por la información!'];
   ks.forEach((k, i) => pgLater(2500 + i * (3500 + Math.random() * 3000), () => pgSay(k, i === 0 ? ack : pickOne(more), 'good')));
@@ -10360,65 +10615,350 @@ function pgxQueue(list){
   const day = dateKey(); if (PGX.day !== day){ PGX.day = day; PGX.n = 0; }
   list.forEach(it => { if (it && it.k && PGX.q.length < 16 && PGX.n < 14){ PGX.n++; PGX.q.push(it); } });
 }
+/* ---- FEE & EXCURSION TALK: parents react to the real invoices, receipts, Feeding Fee and the Spain ledger, split by what they can afford ----
+   rich  = wealthy tier (pay fast, ask about passports, receipts, prepaying)
+   tight = poor / sacrificing tier or budget-conscious personality (price complaints, instalments, weekly payment)
+   mid   = everyone else (wants to know exactly what is covered) */
+const PGF = { seen:{}, paid:{ d:'', n:0 } };
+const pgfRole = k => { try { const f = pmFam(k); return f.tier === 'wealthy' ? 'rich' : (f.tier === 'poor' || f.tier === 'sacrifice' || f.pers === 'budget') ? 'tight' : 'mid'; } catch (e) { return 'mid'; } };
+const pgfFirst = k => String(k).split(' ')[0];
+const pgfInv = k => (OWN.invs || []).find(i => i.kids && i.kids.includes(k));
+const pgfSibs = k => { const nm = pmFam(k).name; return OWN.kids.filter(x => pmFam(x).name === nm && SPAIN.wings.includes(wingOf(x))).length; };
+const pgfCast = kids => { const g = { rich:[], tight:[], mid:[] }; pmShuffle(kids).forEach(k => g[pgfRole(k)].push(k)); return g; };
+function pgfOnce(key, days){ const k = dateKey(), s = PGF.seen[key]; if (s && daysBetween(s, k) < days) return false; PGF.seen[key] = k; return true; }
+const pgfDeadline = () => { try { const n = spainNext(); return n ? labelOf(n.startKey) : 'the departure date'; } catch (e) { return 'the departure date'; } };
+function pgfPicker(){ const used = new Set(); return (...lists) => { for (const l of lists) for (const k of l) if (!used.has(k)){ used.add(k); return k; } return null; }; }
+
 function pgSpain(txt){
-  txt = String(txt); if (!/spain|✈️|🚌 The school bus left for the airport/i.test(txt)) return false;
+  txt = String(txt); if (!/spain|✈️|🚌 The school bus left for the airport|no signed waiver and were not allowed to board/i.test(txt)) return false;
   const tr = (typeof spainTrip === 'function') ? spainTrip() : null, r = tr && tr.r, led = (r && r.ledger) || {};
-  const fee = money(SPAIN.fee), kids = pgKids().filter(k => SPAIN.wings.includes(wingOf(k)));
+  const fee = money(SPAIN.fee), dl = pgfDeadline(), kids = pgKids().filter(k => SPAIN.wings.includes(wingOf(k)));
   const paid = kids.filter(k => led[k] && led[k].status === 'paid'), unpaid = kids.filter(k => !paid.includes(k));
   const P = (a, n) => pmShuffle(a.slice()).slice(0, n), out = [];
   const say = (k, text, o) => { if (k) out.push({ k, text, ...(o || {}) }); };
-  const T = k => pgTitle(k) + ' ' + k;
+  const G = pgfCast(kids), R = G.rich, T = G.tight, M = G.mid, pick = pgfPicker();
+  const loPick = list => pick(list.filter(k => pgfRole(k) === 'tight'), list.filter(k => pgfRole(k) === 'mid'));
   let m;
   if (/registration opened/i.test(txt)){
-    const [a, b, c] = P(kids, 3), [d] = P(kids.filter(k => k !== a && k !== b && k !== c), 1);
-    say(a, fee + ' per ward?! For Spain?! Abeg, is the school serious? ' + a + ' has been shouting about it since morning.', { mood:'warn' });
-    say(b, 'Please can we pay in instalments? Salary has not come in yet.', { mood:'warn', q:1 });
-    say(c, 'Some of us have two wards in this school o. ' + fee + ' times two! Ei.', { mood:'warn' });
-    say(d, 'We have already set the money aside. ¡España, aquí vamos! 🇪🇸✈️', { mood:'good', q:0 });
-    say(b, 'Congratulations then. Some of us are still counting coins 🙄', { mood:'warn', q:1 });
+    const b = pick(T, M), c = pick(T, M), a = pick(R, M), d = pick(M, R), e = pick(R, M);
+    const sib = kids.find(k => pgfSibs(k) > 1 && ![b, c, a, d, e].includes(k));
+    if (b){ const inv = pgfInv(b), cmp = inv && inv.total > 0 && SPAIN.fee > inv.total ? ' That is more than our whole term invoice (' + money(inv.total) + ').' : ''; say(b, fee + ' for a school trip?!' + cmp + ' Abeg, this is too much for us.', { mood:'warn' }); }
+    if (c) say(c, 'Please can the school allow instalments? Maybe in parts before ' + dl + '. We cannot raise ' + fee + ' at once.', b ? { mood:'warn', q:0 } : { mood:'warn' });
+    if (a) say(a, 'Registration is open! Please what is the deadline for the passport copy? Ours is ready, I will bring it to the office this week.', { mood:'good' });
+    if (d) say(d, 'Please what exactly does the ' + fee + ' cover? Flights, hotel, meals?', { mood:'warn' });
+    if (d && e) say(e, 'It covers the return flights Accra to Madrid, hotel, meals and coach, and the Spanish workshop with local pupils. Worth it for the exposure.', { mood:'good', q:0 });
+    if (sib) say(sib, 'Two of my wards are eligible, so that is ' + money(SPAIN.fee * pgfSibs(sib)) + ' for us. Is there a sibling discount on the trip?', { mood:'warn' });
     return pgxQueue(out), true;
   }
   if ((m = txt.match(/paid the .* Spain excursion fee for (.+?)\.?$/i))){
     const k = m[1].trim(); if (!OWN.kids.includes(k)) return true;
-    say(k, 'Alhamdulillah, ' + fee + ' sent for ' + k + '! Passport is ready, suitcase is packed. Madrid, here we come 🇪🇸', { mood:'good', v:14 });
-    const [u] = P(unpaid.filter(x => x !== k), 1);
-    say(u, 'Hmm, so ' + pgTitle(k) + ' ' + k + ' is already flexing? Some of us are still waiting for end of month 😩', { mood:'warn', q:1 });
+    const role = pgfRole(k), f1 = pgfFirst(k);
+    if (role === 'rich') say(k, 'Paid ' + fee + ' for ' + f1 + '. Please can the office send the receipt? The passport copy goes in with the waiver.', { mood:'good', v:14 });
+    else if (role === 'tight') say(k, 'Thank God, ' + fee + ' paid for ' + f1 + '. I had to borrow, but this child worked hard for the exams.', { mood:'good' });
+    else say(k, fee + ' paid for ' + f1 + '. Please confirm the school has received it and issue a receipt.', { mood:'good' });
+    const u = loPick(unpaid.filter(x => x !== k));
+    if (u) say(u, 'Congratulations to ' + pgTitle(k) + ' ' + k + '. For us ' + fee + ' is not possible this month. Please can we pay in instalments?', { mood:'warn', q:0 });
     return pgxQueue(out), true;
   }
   if (/bus left for the airport/i.test(txt)){
-    const [a, b] = P(paid, 2), [u, u2] = P(unpaid, 2);
+    const a = pick(paid.filter(k => pgfRole(k) === 'rich'), paid), b = pick(paid), u = loPick(unpaid), u2 = loPick(unpaid);
     say(a, 'My ward left for the airport this morning. Please pray for a safe flight 🙏✈️', { mood:'good' });
     say(b, 'Sending a photo of the departure! They are so excited 📷', { mood:'good', img:{ e:'🚌🧳', c:'Bus to the airport' } });
-    say(u, 'Meanwhile ' + u + ' is at school watching a film in the hall. Next year we will pay on time, I promise 😭', { mood:'warn' });
-    say(u2, 'The film morning is fine, but ' + fee + ' is not small money o. Maybe the school can offer a payment plan?', { mood:'warn', q:1 });
+    say(u, pgfRole(u) === 'tight' ? 'Mine stayed behind. ' + fee + ' was beyond us this time. Please can there be a payment plan next year so ' + pgfFirst(u) + ' can go?' : 'Mine is at school watching a film in the hall. Next year we will pay on time, I promise 😭', { mood:'warn' });
+    if (u2) say(u2, fee + ' is not small money o. Maybe the school can open payments earlier so we can save little by little?', { mood:'warn', q:0 });
+    return pgxQueue(out), true;
+  }
+  if (/no signed waiver and were not allowed to board/i.test(txt)){
+    const list = ((txt.split('refunded: ')[1] || '').replace(/\.\s*$/, '')).split(', ').map(s => s.trim()), hit = kids.filter(k => list.includes(pgfFirst(k)));
+    hit.slice(0, 2).forEach(k => say(k, pgfRole(k) === 'rich'
+      ? 'My ward was not allowed to board because the waiver was not signed?! Nobody told us it was this strict. The ' + fee + ' is refunded, but this is embarrassing.'
+      : pgfRole(k) === 'tight' ? 'The ' + fee + ' is refunded, thank God, but ' + pgfFirst(k) + ' cried all morning. Please next time send the waiver reminder earlier.' : 'We missed the waiver and ' + pgfFirst(k) + ' could not travel. Please check your waiver forms, parents. Do not be like us 😔', { mood:'warn' }));
+    const w = pick(paid.filter(k => !hit.includes(k)), M); if (w) say(w, 'Parents, the waiver and passport copy are not optional o. Please sign before ' + dl + ' so your ward can board.', { mood:'good' });
     return pgxQueue(out), true;
   }
   if ((m = txt.match(/Day ([123])/)) && /Spain excursion|Madrid|Toledo|paella|workshop/i.test(txt)){
-    const day = +m[1], [a, b] = P(paid, 2), [u] = P(unpaid, 1);
+    const day = +m[1], [a, b] = P(paid, 2), u = loPick(unpaid);
     const photos = ['🏛️🇪🇸|Prado Museum, Madrid', '🏰🥖|Toledo old town', '🥘🌊|Farewell paella by the sea'][day - 1].split('|');
     say(a, day === 1 ? 'They have landed in Madrid! ' + a + ' called me from the Plaza Mayor 😭🇪🇸' : day === 2 ? 'The Spanish workshop with local pupils is going so well. ' + a + ' is already saying hola to everybody.' : 'They are flying home tonight. Please who is picking up at the airport?', { mood:'good', v:day === 3 ? 0 : 21 });
     say(b, 'Look at what the teachers just sent 📷 God bless this school.', { mood:'good', img:{ e:photos[0], c:photos[1] }, q:0 });
-    if (u) say(u, day === 3 ? 'I will not lie, the photos are making me jealous. Next year we are in o 😩' : 'Everybody is posting Spain photos and my phone is full of jealousy 😂', { mood:'warn', q:1 });
+    if (u) say(u, day === 3 ? 'The photos are making me jealous. Please let the school open instalments early next year so ' + pgfFirst(u) + ' can go 😩' : 'Everybody is posting Spain photos and my phone is full of jealousy 😂', { mood:'warn', q:1 });
     return pgxQueue(out), true;
   }
   if (/Spain excursion is over/i.test(txt)){
-    const [a, b] = P(paid, 2), [u] = P(unpaid, 1);
-    say(a, a + ' came home saying “gracias” to everybody, even the dog 😂 Thank you, Owner, it was worth every pesewa.', { mood:'good', v:18 });
+    const a = pick(paid.filter(k => pgfRole(k) === 'tight'), paid), b = pick(paid), u = loPick(unpaid);
+    say(a, a + ' came home saying “gracias” to everybody, even the dog 😂 It was a sacrifice, but worth every pesewa.', { mood:'good', v:18 });
     say(b, 'The ' + fee + ' was big but the exposure is real. Look at this photo from the trip 📷', { mood:'good', img:{ e:'🛬🧳', c:'Back safe in Accra' }, q:0 });
-    say(u, 'Congratulations to all the travellers. We will save from January so ' + u + ' can go next time.', { mood:'warn' });
+    say(u, 'Congratulations to all the travellers. We will save from January so ' + pgfFirst(u) + ' can go next time.', { mood:'warn' });
     return pgxQueue(out), true;
   }
   if (/Spain excursion was cancelled|never opened|cancelled: fees refunded|did not run/i.test(txt)){
-    const [a, b] = P(kids, 2);
-    say(a, 'So the Spain trip is cancelled? When will the refund reach us?', { mood:'warn' });
-    say(b, 'We had already told the whole family. This is embarrassing o.', { mood:'warn', q:1 });
+    const a = pick(T, M), b = pick(R, M);
+    say(a, 'So the Spain trip is cancelled? When will the ' + fee + ' reach us? We had to borrow it.', { mood:'warn' });
+    say(b, 'Please send the official notice and the refund receipt for our records. We had already told the whole family.', { mood:'warn', q:0 });
     return pgxQueue(out), true;
   }
   return false;
 }
+
+/* ---- school invoices, receipts and the Daily Feeding Fee ---- */
+function pgFees(txt){
+  txt = String(txt); const kids = pgKids(); if (!kids.length) return false;
+  const G = pgfCast(kids), R = G.rich, T = G.tight, M = G.mid, pick = pgfPicker(), out = [], fee = OWN.feedFee, wk = fee * 5;
+  const say = (k, text, o) => { if (k) out.push({ k, text, ...(o || {}) }); };
+  if (/itemised invoices? issued/i.test(txt)){
+    if (!pgfOnce('inv', 3)) return true;
+    const a = pick(R, M), b = pick(T, M), c = pick(M, R), d = pick(R, M, T);
+    if (a){ const inv = pgfInv(a); say(a, inv && inv.status === 'paid' ? 'Term invoice for ' + pgfFirst(a) + ' received and paid by transfer. Please can the office send the receipt to my email?' : 'Term invoice for ' + pgfFirst(a) + ' received. The transfer goes out tomorrow, please send the receipt after.', { mood:'good' }); }
+    if (b){ const inv = pgfInv(b), tot = inv ? money(inv.total) : ''; say(b, inv && inv.status === 'paid' ? 'I have paid ' + tot + ' for ' + pgfFirst(b) + "'s term, but I had to borrow. Please keep my receipt ready o." : (tot ? tot + ' for one term.' : 'The term fees are heavy this term.') + ' Please can we pay half now and half at month end?', { mood:'warn' }); }
+    if (c) say(c, 'Please is the daily Feeding Fee (' + money(fee) + ') inside this term invoice, or is it separate at Reception?', { mood:'warn' });
+    if (c && d) say(d, 'Separate. The Feeding Fee is paid at Reception every morning, it is not on the term invoice.', { mood:'good', q:0 });
+    return pgxQueue(out), true;
+  }
+  if (/\(feeding fee unpaid\) is eating a packed lunch|Daily Feeding Fee not cleared today/i.test(txt)){
+    if (!pgfOnce('feed', 2)) return true;
+    let named = [];
+    if (/packed lunch/i.test(txt)){ const nm = txt.split(' (')[0].trim(); named = kids.filter(k => pgfFirst(k) === nm); }
+    else { const list = (txt.split('lunch: ')[1] || '').split('. ')[0].split(', ').map(s => s.trim()); named = kids.filter(k => list.includes(k) || list.includes(pgfFirst(k))); }
+    const n0 = named[0], f1 = n0 && pgfFirst(n0);
+    if (n0){ pick([n0]); const role = pgfRole(n0);
+      say(n0, role === 'tight' ? 'Please forgive me, ' + f1 + " had a packed lunch today because the Feeding Fee did not go out this morning. Can we pay weekly (" + money(wk) + ') instead of every morning?'
+        : role === 'rich' ? 'My driver missed Reception this morning with ' + f1 + "'s Feeding Fee. Sorry! Please can I prepay the whole term so this does not happen again?"
+        : 'I forgot ' + f1 + "'s Feeding Fee at Reception this morning. Sorry! I will pay tomorrow, please do not let " + f1 + ' feel bad.', { mood:'warn' }); }
+    const t = pick(T.filter(k => !named.includes(k)), M.filter(k => !named.includes(k)));
+    if (t){ const nk = OWN.kids.filter(x => pmFam(x).name === pmFam(t).name).length; say(t, money(fee) + ' a day is ' + money(wk) + ' a week per child o.' + (nk > 1 ? ' With ' + nk + ' children it is ' + money(wk * nk) + '.' : '') + ' Weekly payment would help many of us.', { mood:'warn', q:n0 ? 0 : undefined }); }
+    const r = pick(R.filter(k => !named.includes(k)));
+    if (r) say(r, 'A termly prepayment option for the Feeding Fee would be good. My ward should not be carrying cash. Please send a receipt each time.', { mood:'good' });
+    return pgxQueue(out), true;
+  }
+  return false;
+}
+
+/* ======================================================================
+   CURRICULUM, SATURDAY CLASSES & POST-EXAM TREATS in the parents' chat
+   Reports: read from the real termly reports (Primary words Insuficiente..Sobresaliente, ESO / Bachillerato 1-10, Reception descriptors).
+   Saturday: read from the real Saturday plan (9:35 gates, 9:40 start, 13:00 dismissal, no class for Reception to Year 2, Years with no teacher).
+   Treats: read from the real pack run (who was served, boarders in the dining hall, who missed out, the bacon bits in the Loaded Fries).
+   ====================================================================== */
+const pgcLow = r => { const a = (r.subs || []).slice().sort((x, y) => x.pct - y.pct)[0]; return a && a.pct < 62 ? a.nm : ''; };
+const pgcBest = r => { const a = (r.subs || []).slice().sort((x, y) => y.pct - x.pct)[0]; return a ? a.nm : ''; };
+const pgcScale = 'Primary words: Sobresaliente is 9 to 10, Notable 7 to 8, Bien 6, Suficiente 5 and Insuficiente below 5. From Year 7 it is numbers out of 10, same scale, and 5 is the pass mark.';
+
+function pgReports(ex){
+  if (!OWN.pgroup) return; const C = CB(), tag = ex.term.name + ' ' + ex.term.year, R = {};
+  pgKids().forEach(k => { const a = C.rep[k], x = a && a[a.length - 1]; if (x && x.term === tag) R[k] = x; });
+  const ks = Object.keys(R); if (!ks.length) return;
+  const fn = pgfFirst, out = [], used = new Set(), take = arr => { for (const k of arr) if (!used.has(k)){ used.add(k); return k; } return null; };
+  const say = (k, text, o) => { if (k) out.push({ k, text, ...(o || {}) }); };
+  const top = pmShuffle(ks.filter(k => R[k].st !== 'inf' ? R[k].m >= 9 : /Exceeding/.test(R[k].g))), weak = pmShuffle(ks.filter(k => R[k].st !== 'inf' && !R[k].pass));
+  const exam = ks.filter(k => pmFam(k).pers === 'exam'), chill = ks.filter(k => pmFam(k).pers === 'chill');
+  const t = take(top);
+  if (t){ const b = pgcBest(R[t]); say(t, (R[t].final ? 'Final report is out! ' + fn(t) + ' finishes the year with ' : 'Report is out! ' + fn(t) + ' got ') + R[t].g + (b && R[t].st !== 'inf' ? ', strongest in ' + b : '') + '. God is good 🙏', { mood:'good' }); }
+  const y7 = ks.find(k => R[k].ord === 7 && !used.has(k)), qk = y7 || take(ks.filter(k => R[k].st === 'pri').concat(ks.filter(k => R[k].st === 'eso' || R[k].st === 'bach')));
+  if (qk){ used.add(qk); const pri = R[qk].st === 'pri';
+    say(qk, y7 ? 'Year 7 and now it is numbers? In Primary ' + fn(qk) + ' had words like Notable. How do the two compare?' : pri ? 'Please what is the difference between Notable and Bien in the report? And is Suficiente a pass?' : 'Please is ' + R[qk].g.replace(/ \(.*$/, '') + ' good? What is the pass mark?', { mood:'warn' });
+    const a = take(exam.concat(ks)); if (a) say(a, pgcScale, { mood:'good', q:0 }); }
+  const w = take(weak);
+  if (w){ const lo = pgcLow(R[w]); say(w, fn(w) + ' got ' + R[w].g + (lo ? ', with next steps in ' + lo : '') + '. What happens now? Is there extra help?', { mood:'warn' });
+    const r = take(chill.concat(ks)); if (r) say(r, (lo ? 'The report lists next steps in ' + lo + '. ' : '') + 'Ask the class teacher for extra practice and do not panic, one trimestre is not the whole year.', { mood:'good', q:0 }); }
+  const gl = ks.find(k => !used.has(k) && streamOf(k) === 'glow' && R[k].st !== 'inf' && R[k].m >= 7);
+  if (gl){ used.add(gl); say(gl, fn(gl) + ' is in the Glow-Up stream but got ' + R[gl].g + '. Can ' + fn(gl) + ' move up to Vibe or Aura?', { mood:'warn' });
+    const a = take(ks); if (a) say(a, 'I was told streams are fixed o. The children only move up a Year together, the stream stays.', { mood:'warn', q:0 }); }
+  const rp = ks.find(k => !used.has(k) && R[k].final && /Repite/.test(R[k].promo || ''));
+  if (rp){ used.add(rp); say(rp, 'Repite curso for ' + fn(rp) + '? We were not ready for this. Please can we meet the tutor?', { mood:'warn' }); }
+  const pl = ks.find(k => !used.has(k) && R[k].final && /recovery plan/.test(R[k].promo || ''));
+  if (pl){ used.add(pl); const subj = (R[pl].promo.split(' for ')[1] || '').replace(/…$/, ''); say(pl, fn(pl) + ' is promoted with a recovery plan' + (subj ? ' for ' + subj : '') + '. Please does the recovery plan have a cost?', { mood:'warn' }); }
+  pgxQueue(out);
+}
+{ const _cir = cbIssueReports; cbIssueReports = function(ex, r){ const res = _cir.apply(this, arguments); try { pgReports(ex); } catch (e) { console.warn('pg reports', e); } return res; }; }
+
+function pgCurric(txt){
+  txt = String(txt); const kids = pgKids(); if (!kids.length) return false;
+  const G = pgfCast(kids), pick = pgfPicker(), out = [], fn = pgfFirst, say = (k, text, o) => { if (k) out.push({ k, text, ...(o || {}) }); };
+  /* ---- Saturday classes ---- */
+  if (/Saturday classes (today|tomorrow)|Saturday 9:40 AM class inspection/i.test(txt)){
+    if (!pgfOnce('sat', 6)) return true;
+    const insp = /inspection/i.test(txt), eve = /tomorrow/i.test(txt);
+    const sat = (() => { try { const d = clockDate(); return eve ? new Date(d.getTime() + 864e5) : d; } catch (e) { return clockDate(); } })();
+    let plan = null; try { plan = satPlanFor(sat); } catch (e) { /* optional */ }
+    const elig = kids.filter(k => wingOf(k) !== 'pre' && gradeLevelOf(k).ord >= SAT_MIN_ORD), exempt = kids.filter(k => !elig.includes(k));
+    const noT = plan ? kids.filter(k => elig.includes(k) && (plan.noTeacher || []).includes(gradeLevelOf(k).ord)) : [];
+    const exam = elig.filter(k => pmFam(k).pers === 'exam');
+    if (insp){
+      const a = pick(exam, elig); if (a) say(a, 'I heard the Head Teacher inspected the Saturday classes. Good that someone checks the notes are copied and explained properly.', { mood:'good' });
+      const b = pick(elig.filter(k => pgfRole(k) !== 'rich')); if (b) say(b, 'Three hours of copying notes by hand every Saturday. Can the school not give printed notes so the children can rest?', { mood:'warn' });
+      const c = pick(exam, elig); if (c && b) say(c, 'Copying helps them remember. ' + fn(c) + ' revises from the Saturday exercise book before every paper.', { mood:'good', q:0 });
+      return pgxQueue(out), true;
+    }
+    const b = pick(elig.filter(k => pgfRole(k) !== 'rich'), elig);
+    if (b) say(b, 'Saturday classes again, 9:40 to 1:00, after a full week. Is it really compulsory? ' + fn(b) + ' is tired.', { mood:'warn' });
+    const a = pick(exam, elig); if (a) say(a, 'It is notes only: the teacher explains on the board and the children copy into the exercise books. No homework, no tests. ' + fn(a) + ' finds it very helpful for revision. Gates open at 9:35.', { mood:'good', q:b ? 0 : undefined });
+    const x = pick(exempt); if (x) say(x, 'Thank God ' + fn(x) + ' is in ' + (wingOf(x) === 'pre' ? 'Reception' : BLK_GRADE(gradeLevelOf(x).ord)) + ', no Saturday class for Reception to Year 2. Our turn will come 😅', { mood:'good' });
+    const nt = pick(noT); if (nt) say(nt, 'Please is there a Saturday class for ' + BLK_GRADE(gradeLevelOf(nt).ord) + '? The briefing did not name a teacher for ' + fn(nt) + "'s Year. Should I still send " + fn(nt) + '?', { mood:'warn' });
+    const p = pick(elig.filter(k => pgfRole(k) === 'rich'), elig); if (p) say(p, 'Pick-up is 1:00 sharp on Saturdays, please. The children have a short break at 12:00, so pack a snack.', { mood:'good' });
+    return pgxQueue(out), true;
+  }
+  /* ---- post-exam Loaded Fries, Tiramisu & Matcha ---- */
+  if (/Post-exam refreshment packs/i.test(txt)){
+    if (!pgfOnce('treat', 1)) return true;
+    const P = PTE(), served = P.dayList.concat(P.brd).filter(k => kids.includes(k)), brd = P.brd.filter(k => kids.includes(k));
+    let missed = []; try { missed = exSitters().filter(n => !homeToday(n) && !P.dayList.includes(n) && !P.brd.includes(n) && kids.includes(n)); } catch (e) { /* optional */ }
+    const young = served.filter(k => wingOf(k) === 'pre' || wingOf(k) === 'lp'), over = young.filter(k => pmFam(k).pers === 'over');
+    const a = pick(over, young); if (a) say(a, 'Tiramisu and matcha for a little one after exams? Both usually have caffeine and sugar. Please tell us before the next exam so we can decide for ' + fn(a) + '.', { mood:'warn' });
+    const b = pick(served.filter(k => pmFam(k).pers !== 'over'), served); if (b) say(b, 'The Loaded Fries have bacon bits. Some of us do not eat pork o. Please can the pack be labelled, or have a no-bacon option?', { mood:'warn' });
+    const c = pick(served.filter(k => pgfRole(k) === 'tight'), served); if (c) say(c, 'Lovely, but who pays for these packs? I hope it will not appear on our invoice.', { mood:'warn' });
+    const d = pick(served.filter(k => pgfRole(k) !== 'tight')); if (d && c) say(d, 'The school paid from its own funds, it is not on the term invoice. Relax o 😄', { mood:'good', q:0 });
+    const m = pick(missed); if (m) say(m, fn(m) + ' sat the paper but came home with nothing while others had a pack. Please explain, it hurt ' + fn(m) + ' a lot.', { mood:'warn' });
+    const br = pick(brd); if (br) say(br, 'My boarder said they had theirs in the dining hall with the other boarders. Lovely, but please send us a photo next time 📷', { mood:'good' });
+    return pgxQueue(out), true;
+  }
+  return false;
+}
+
+/* ======================================================================
+   DISCIPLINE, CORPORAL PUNISHMENT & LEGAL THREATS
+   Group chat: traditional parents back the Head Teacher and the feared Owner, upset parents demand explanations and mention lawyers.
+   Legal: when counsel answers a parent's threat, a calm formal letter also lands in Messages, citing the policies the school has
+   ACTUALLY adopted (Parent Handbook, Safeguarding Policy, signed boarding forms) and the real Punishment Book entry.
+   ====================================================================== */
+function pgdFirstOf(txt, re){ const m = String(txt).match(re); return m ? m[1] : ''; }
+function pgDisc(txt){
+  txt = String(txt); const kids = pgKids(); if (kids.length < 2) return false;
+  const kind = /Punishment Book:/.test(txt) ? 'cane' : /YOU personally caught/.test(txt) ? 'owner' : /You approved the expulsion/.test(txt) ? 'expel' : /You gave .* a final written warning/.test(txt) ? 'warn' : '';
+  if (!kind) return false;
+  if (!pgfOnce('disc-' + kind, 1)) return true;
+  const who = pgdFirstOf(txt, kind === 'cane' ? /Punishment Book: (\S+) \(/ : kind === 'owner' ? /caught (\S+) with/ : kind === 'expel' ? /expulsion of (\S+?)\./ : /gave (\S+) a final/);
+  const others = kids.filter(k => pgfFirst(k) !== who), strict = others.filter(cpStrict), soft = others.filter(cpSoft);
+  const pick = pgfPicker(), out = [], say = (k, text, o) => { if (k) out.push({ k, text, ...(o || {}) }); };
+  const hb = lxAdopted('handbook'), fear = (() => { try { return FEAR().on; } catch (e) { return false; } })();
+  const HT = pgdFirstOf(txt, /from (.+?), witnessed by/) || 'The Head Teacher';
+  if (kind === 'cane'){
+    const u = pick(soft, others);
+    say(u, 'Please can the Owner explain in writing which offences carry the cane, who decides, and what protects a child who is sick or too young? We should not learn this from the group.', { mood:'warn' });
+    const l = pick(soft, others);
+    if (l) say(l, hb ? 'Please show me the page where the cane is written. I only remember the discipline steps in the handbook we signed.' : 'I do not know of any signed handbook that allows this. If my ward is touched I will consult a lawyer and write to GES. I am informing the group, not threatening.', { mood:'warn', q:u ? 0 : undefined });
+    const h = pick(strict, others);
+    say(h, HT + ' did it properly: a witness teacher, the strokes counted and a signed entry in the Punishment Book. That is accountability, not anger.' + (hb ? ' We all signed the handbook at admission, the discipline steps are in it.' : ''), { mood:'good', q:l ? 0 : undefined });
+    const h2 = pick(strict, others); if (h2) say(h2, 'The Head Teacher and the Owner keep a tidy school. In our days it was worse and we are fine. Let the school do its work.', { mood:'good' });
+    return pgxQueue(out), true;
+  }
+  if (kind === 'owner'){
+    const u = pick(soft, others);
+    say(u, fear ? 'The children are frightened of the Owner now. Is this a school or a barracks? A firm hand is not the same as fear.' : 'Please what exactly is the phone rule, and for how many days is a phone kept? Nobody told us in writing.', { mood:'warn' });
+    const s1 = pick(strict, others);
+    say(s1, fear ? 'The Owner walks the corridors and the children tuck in their shirts and hide the phones 😂 That is leadership. Children must know someone is watching.' : 'Three days, I heard. Phones are not allowed in class, simple. The Owner personally checking is the seriousness we pay for.', { mood:'good', q:u ? 0 : undefined });
+    const e = pick(soft, others); if (e) say(e, 'Please can the Owner explain the rule to all parents first, then discipline? Explanation before punishment, that is all I ask.', { mood:'warn' });
+    return pgxQueue(out), true;
+  }
+  if (kind === 'expel'){
+    const u = pick(soft, others);
+    say(u, 'Expelling a child is serious. Was there a hearing and a letter to the parents? If the process was not followed, a lawyer will ask the same question.', { mood:'warn' });
+    const s1 = pick(strict, others);
+    say(s1, 'The Head Teacher recorded repeated major offences before recommending it. The school gave chances. I support the Owner.', { mood:'good', q:u ? 0 : undefined });
+    return pgxQueue(out), true;
+  }
+  const a = pick(strict, others), b = pick(soft, others);
+  say(a, 'A final written warning is fair. One last chance, and the next step is serious.', { mood:'good' });
+  say(b, 'Thank God for the Owner’s mercy. Every child deserves a second chance 🙏', { mood:'good', q:a ? 0 : undefined });
+  return pgxQueue(out), true;
+}
+
+/* ---- the Legal Team's calm formal reply to a parent who threatens to sue ---- */
+function pgdLetter(d){
+  if (!d || !(d.noticed || d.adhoc)) return;
+  const T = LDS_T[d.type], R = LEGAL_ROLES[T.role], t = LG().team[T.role], from = t ? R.who[t.tier === 'prem' ? 1 : 0] : 'Instructed counsel';
+  const f = pmFam(d.kid), first = d.first, hb = lxAdopted('handbook'), sg = lxAdopted('safeguard'), brd = !!boardOf(d.kid) && lxBfOK(d.kid);
+  const pol = (hb ? 'the Parent Handbook & Code of Conduct (discipline steps, phone and canteen rules) that was accepted at admission' : 'the school’s published rules (the Parent Handbook & Code of Conduct is still being finalised, so we will review the school’s own records and revert in writing)')
+    + (sg ? ', together with the Child Protection & Safeguarding Policy' : '') + (brd ? ', and the Boarding Liability & Medical Consent forms signed for ' + first + ', which also set out the phone, conduct and discipline rules' : '');
+  let facts = '';
+  if (d.type === 'cane'){ const e = (CP().book || []).find(b => b.who === d.kid);
+    facts = e ? 'Our records show a sanction on ' + labelOf(e.day) + ' of ' + e.strokes + ' stroke' + (e.strokes === 1 ? '' : 's') + ' on the palm, given by ' + e.by + ' and witnessed by ' + e.wit + ', entered in the Punishment Book with the parent informed. We note the Children’s Act 1998 (Act 560) and Ghana Education Service directives, and the school will review the sanction and its safeguards independently. Any concern about ' + first + '’s welfare may be raised with the Head Teacher at any time.' : 'We are reviewing the Punishment Book entry and the notice given to you. We note the Children’s Act 1998 (Act 560) and Ghana Education Service directives.'; }
+  else if (d.type === 'suspend') facts = 'Under the discipline steps, a suspension is confirmed in writing after the pupil and parent have been heard. We are checking the notice and hearing record and will share them with you.';
+  else if (d.type === 'expel') facts = 'The Head Teacher may only recommend an exclusion; the decision rests with the Owner after the record is reviewed. No decision is final without that review, and we are examining the process followed.';
+  else if (d.type === 'phone') facts = 'A phone held under the school’s phone rule is kept for the stated period and then returned. We will confirm the date of return for ' + first + '’s phone in writing.';
+  else facts = 'Remark requests are made in writing to the exams office. We have asked the exams team to confirm that your request is logged and answered.';
+  const text = '📄 FORMAL RESPONSE · ' + T.n + '\nDear ' + f.name + ',\nThank you for your message about ' + first + '. We are the School’s Legal Team (' + from + ', ' + R.n + ') and we write calmly and formally on the school’s behalf.\n' + facts + '\nThe school’s position rests on ' + pol + '.\nNo admission of liability is made at this stage. We would much prefer to resolve this together, and propose a meeting or mediation within 14 days. Please send further correspondence to us.';
+  pmQueue({ from:'School Legal Team · ' + from, when:'after', mood:'good', text }, 8 + Math.floor(rnd(0, 20)), () => OWN.kids.includes(d.kid));
+  const rx = { chill:'Thank you for the calm letter. I will attend the meeting about ' + first + '. I only want to understand what happened.', exam:'Thank you. Please send me the policy pages and the record for ' + first + ' so I can read them before the meeting.', over:'I have read the letter but I am still worried about ' + first + '. I need to hear it from the Head Teacher in person.', budget:'Please confirm that attending the meeting or mediation will cost me nothing.' }[f.pers || 'chill'];
+  pmQueue({ from:f.name, kid:d.kid, pers:f.pers, when:'after', mood:f.pers === 'chill' || f.pers === 'exam' ? 'good' : 'warn', text:rx }, 70 + Math.floor(rnd(0, 80)), () => OWN.kids.includes(d.kid));
+}
+{ const _ll = ldrLegal; ldrLegal = function(d){ const r = _ll.apply(this, arguments); try { pgdLetter(d); } catch (e) { console.warn('legal letter', e); } return r; }; }
+
+/* an invoice is paid: the payer asks for the receipt, and a late charge gets questioned */
+function pgfPaid(inv){
+  if (!OWN.pgroup || !inv || !inv.kids) return;
+  const day = dateKey(); if (PGF.paid.d !== day) PGF.paid = { d:day, n:0 }; if (PGF.paid.n >= 2) return;
+  const k = inv.kids.find(x => pgKids().includes(x)); if (!k) return; PGF.paid.n++;
+  const role = pgfRole(k), amt = money(inv.paid || inv.total), f1 = pgfFirst(k), late = inv.late > 0 ? ' A ' + money(inv.late) + ' late charge was added, please confirm it is in the fee policy.' : '';
+  const text = role === 'rich' ? 'Invoice ' + inv.id + ' (' + amt + ') for ' + f1 + ' paid by transfer. Please can the office email the receipt?' + late
+    : role === 'tight' ? 'I have paid ' + inv.id + ' (' + amt + ') at last. It was hard, but it is done.' + late + ' Please confirm receipt so there are no more reminders.'
+    : inv.id + ' cleared (' + amt + '). Please confirm the school has received it and send the receipt.' + late;
+  pgxQueue([{ k, text, mood:role === 'tight' || late ? 'warn' : 'good' }]);
+}
+{ const _ri = receiveInvoice; receiveInvoice = function(inv){ const r = _ri.apply(this, arguments); try { pgfPaid(inv); } catch (e) { /* optional */ } return r; }; }
+
+/* the passport question: waivers go out, parents ask about the passport copy */
+function pgfWaiver(){
+  const kids = pgKids().filter(k => SPAIN.wings.includes(wingOf(k))); if (!kids.length || !pgfOnce('waiver', 2)) return;
+  const G = pgfCast(kids), pick = pgfPicker(), dl = pgfDeadline(), a = pick(G.rich, G.mid), b = pick(G.mid, G.rich), c = pick(G.tight, G.mid), out = [];
+  if (a) out.push({ k:a, mood:'good', text:'Waiver received for ' + pgfFirst(a) + '. It says before ' + dl + '. Is the passport copy due the same day, or can I bring it with the signed form?' });
+  if (b) out.push({ k:b, mood:'good', q:a ? 0 : undefined, text:'The waiver says the child must hold a valid passport and the school can ask for a copy. I am sending the copy with the signed form to be safe.' });
+  if (c) out.push({ k:c, mood:'warn', text:'Some of us do not even have passports yet o. The application is another cost on top of the ' + money(SPAIN.fee) + '. Please is there any flexibility?' });
+  pgxQueue(out);
+}
+setInterval(() => { try {
+  if (typeof ACT === 'undefined') return;
+  if (ACT.spainwaiver && !ACT.spainwaiver.__pgf){ const o = ACT.spainwaiver; ACT.spainwaiver = function(){ const before = JSON.stringify((lxSpainCur() || { lg:{ w:{} } }).lg.w); const r = o.apply(this, arguments); try { const x = lxSpainCur(); if (x && JSON.stringify(x.lg.w) !== before) pgfWaiver(); } catch (e) { /* optional */ } return r; }; ACT.spainwaiver.__pgf = 1; }
+} catch (e) { /* optional */ } }, 3000);
+
+/* the Owner's announcements about money or the trip get replies that fit what was announced */
+function pgfAck(txt){
+  const kids = pgKids(); if (!kids.length) return null;
+  const G = pgfCast(kids), pick = pgfPicker(), dl = pgfDeadline(), out = [], a = pick(G.tight, G.mid), b = pick(G.rich, G.mid), c = pick(G.mid, G.rich);
+  if (/disciplin|cane|punish|handbook|expel|suspen|hearing/i.test(txt)){
+    if (b) out.push([b, 'Thank you for explaining. The Head Teacher and the Owner have our full support on discipline.', 'good']);
+    if (a) out.push([a, lxAdopted('handbook') ? 'Thank you. Please can every parent get a copy of the handbook pages on discipline, so we all read the same thing?' : 'Thank you. Please can the school put the discipline rules in a signed handbook, so we all know them?', 'warn']);
+    if (c) out.push([c, 'Noted. Please tell us the steps before any sanction, so parents hear it from the school first.', 'warn']);
+    return out;
+  }
+  if (/saturday/i.test(txt)){
+    if (a) out.push([a, 'Thank you for explaining. Please remind us if a Saturday is cancelled, so we do not bring the children for nothing.', 'warn']);
+    if (b) out.push([b, 'Noted. ' + pgfFirst(b) + ' will be at the gate by 9:35 for the 9:40 start.', 'good']);
+    if (c) out.push([c, 'Please will the break at 12:00 still have the snack cart? The children get hungry copying all morning.', 'warn']);
+    return out;
+  }
+  if (/report|grade|sobresaliente|insuficiente|result/i.test(txt)){
+    if (b) out.push([b, 'Thank you. Please can the next report also show where ' + pgfFirst(b) + ' stands in the class?', 'good']);
+    if (a) out.push([a, 'Thank you. Please can we meet the class teacher about the next steps in the report?', 'warn']);
+    if (c) out.push([c, 'Noted. The scale of words in Primary and numbers from Year 7 is clear now.', 'good']);
+    return out;
+  }
+  if (/instal|part.?pay|pay in parts|payment plan|split/i.test(txt)){
+    if (a) out.push([a, 'God bless you, Owner. Instalments will help us a lot. Please will it be in writing so we can plan?', 'good']);
+    if (b) out.push([b, 'Fine with us. Please just make sure the school sends a receipt for every payment.', 'good']);
+    if (c) out.push([c, 'Please how many instalments, and what is the last date for the final payment?', 'warn']);
+    return out;
+  }
+  if (/passport/i.test(txt)){
+    if (b) out.push([b, 'Noted. I will submit ' + pgfFirst(b) + "'s passport copy this week.", 'good']);
+    if (a) out.push([a, 'Please what if the passport is still being processed? Can we bring the application slip first?', 'warn']);
+    if (c) out.push([c, 'Thank you. Will the school keep the copies safely? Please confirm the last date is ' + dl + '.', 'warn']);
+    return out;
+  }
+  if (/receipt/i.test(txt)){
+    if (b) out.push([b, 'Thank you. Please send them by email as well.', 'good']);
+    if (c) out.push([c, 'Good. Will the receipt show the term fee and the Feeding Fee separately?', 'warn']);
+    return out;
+  }
+  if (/(spain|excursion|trip)/i.test(txt) && /(fee|cost|price|₵|8,?500|discount)/i.test(txt)){
+    if (a) out.push([a, 'Thank you for explaining. ' + money(SPAIN.fee) + ' is still heavy for us, but we are discussing it at home.', 'warn']);
+    if (b) out.push([b, 'Understood. We have already paid, ' + pgfFirst(b) + ' is excited.', 'good']);
+    return out;
+  }
+  return null;
+}
 setInterval(() => {
   try {
-    if (!OWN.pgroup || !PGX.q.length || PGX.typing || Date.now() < PGX.next || !pgHome()) return;
+    if (!OWN.pgroup || !PGX.q.length || PGX.typing || Date.now() < PGX.next || !pgHome() || pgaLocked()) return;
     const it = PGX.q.shift(), k = it.k; if (!OWN.kids.includes(k)) return;
     const f = pmFam(k); if (pgxMuted(f.name)) return;
     PGX.typing = { name:f.name, v:!!it.v }; pgxTyping();
@@ -10475,6 +11015,275 @@ const pgTyp = mk('<div id="pg-typing" hidden></div>'); pmListEl.parentNode.inser
     }
   });
 }
+
+/* ======================================================================
+   OWNER & ADMIN CONTROLS FOR THE SCHOOL PARENTS' GROUP CHAT
+   🔒 Only Admins Can Send: locks the group during heated drama (parents cannot post; heated messages waiting to be sent are dropped).
+   📢 Official notices: exam timetables, fee deadlines, Open Day invites, closures and PTA meetings, pinned at the top with "Seen by".
+   ⚖️ Step in: the feared Owner speaks and the argument ends. For a while afterwards, parent messages turn respectful and nervous,
+      the parents who were arguing apologise, and anyone the Owner quote-replies to answers with instant, anxious compliance.
+   ====================================================================== */
+const PGA_HOT = /lawyer|\bGES\b|report (?:to|the school)|not happy|barracks|nonsense|complain|ridiculous|shame|😒|😡|🤬|is this a school|not a joke|be careful o|@\S|disagree|too much|abeg|embarrassing|nobody told us|hurt/i;
+const pgaG = () => { const M = pgxMod(); M.lock = M.lock || { on:false, until:0 }; M.fear = M.fear || 0; return M; };
+const pgaNow = () => clockDate().getTime();
+function pgaLocked(){ try { const L = OWN.pgroup && pgaG().lock; return !!(L && L.on && (!L.until || L.until > pgaNow())); } catch (e) { return false; } }
+function pgaFear(){ try { return !!OWN.pgroup && pgaG().fear > pgaNow(); } catch (e) { return false; } }
+function pgaScare(min){ const M = pgaG(); M.fear = Math.max(M.fear || 0, pgaNow() + min * 60000); }
+const pgaH = () => (typeof state === 'object' && state.gender === 'boy') ? 'Sir' : 'Madam';
+const pgaOwner = () => '★ ' + (OLOOK.name || 'Owner') + ' · School Owner';
+const pgaKidOf = name => pgKids().find(k => pmFam(k).name === name);
+const pgaFirst = k => String(k).split(' ')[0];
+function pgaMeek(k, kind){
+  const H = pgaH(), f = pgaFirst(k);
+  const L = {
+    sorry:[`So sorry, Owner 🙏 I got carried away. It will not happen again.`, `Please forgive me, ${H}. I withdraw my words. We trust the school completely.`,
+      `Apologies to the Owner and to all parents 🙏 I will keep quiet and follow the school’s guidance.`, `Eiii… sorry ${H} 😬 I was only asking. Everything is fine.`,
+      `Noted with thanks, Owner. I take back what I said 🙏`, `${H}, I am very sorry for the noise. ${f} is happy in this school and so are we.`],
+    ack:[`Noted, Owner 🙏`, `Well received, ${H}. Thank you.`, `Yes ${H}. Understood 🙏`, `Noted with thanks. We will comply.`, `👍🏾 Noted, Owner.`,
+      `Thank you ${H}. We are all calm now.`, `Message received, ${H} 🙏 God bless the school.`],
+    soft:[`Sorry to disturb, ${H} 🙏 Whatever the school decides is fine with us.`, `Please, no issue from our side. We will follow the school’s instructions.`,
+      `${f} is fine, thank you ${H}. Nothing at all to add 🙏`, `We are grateful to the school. Nothing to add, Owner.`,
+      `Good evening ${H} 🙏 Just greeting. All is well with us.`, `Please I am only saying thank you to the Owner. Everything is in order 🙏`],
+    direct:[`Yes ${H}, so sorry 🙏 I did not mean any disrespect. I understand now.`, `Ah, apologies ${H}. Message received loud and clear 😬🙏`,
+      `Thank you for the correction, Owner. It will not repeat.`, `Noted ${H}. I am very sorry for the trouble I caused.`, `Yes Owner 🙏 Understood. I will come to the office if I have any concern.`],
+  };
+  return pickOne(L[kind] || L.ack);
+}
+function pgaSay(k, text, extra){ if (!k || !OWN.kids.includes(k)) return; const f = pmFam(k); if (pgxMuted(f.name)) return; pgAdd({ from:f.name, kid:k, pers:f.pers, when:'group', mood:'good', text, meek:1, ...(extra || {}) }); }
+function pgaSys(text){ pgAdd({ from:'Group settings', when:'group', mood:'good', sys:1, text }); }
+/* recent group messages that count as heated */
+function pgaHotList(n){
+  const cut = Date.now() - 3 * 36e5;
+  return PM.list.filter(m => m.when === 'group').slice(0, n || 14).filter(m => !m.mine && m.kid && !m.removed && !m.meek && (!m.at || m.at > cut) && (m.mood === 'warn' || PGA_HOT.test(m.text)));
+}
+function pgaHeat(){ if (pgaLocked()) return 'lock'; if (pgaFear()) return 'calm-fear'; const n = pgaHotList().length; return n >= 3 ? 'hot' : n >= 1 ? 'tense' : 'calm'; }
+
+/* every parent message passes through here: blocked while locked, softened while the Owner is feared */
+{
+  const _add = pgAdd;
+  pgAdd = function(m){
+    try {
+      if (m && m.when === 'group'){
+        m = { ...m, at:Date.now() };
+        if (!m.mine && m.kid && !m.sys){
+          if (pgaLocked()){ const M = pgaG(); M.held = (M.held || 0) + 1; return; }
+          if (!m.meek && pgaFear() && (m.mood === 'warn' || PGA_HOT.test(m.text))) m = { ...m, text:pgaMeek(m.kid, 'soft'), mood:'good', quote:null, v:0, img:null, meek:1 };
+        }
+        if (m.mine && m.from === pgaOwner()){
+          pgaScare(45);                                                  // the feared Owner has spoken
+          const qk = m.quote && pgaKidOf(m.quote.from);
+          if (qk && !pgaLocked()) pgLater(1800 + Math.random() * 2200, () => { if (!pgaLocked()) pgaSay(qk, pgaMeek(qk, 'direct'), { quote:{ from:m.from.replace(/^★ /, ''), text:String(m.text).slice(0, 80) } }); });
+        }
+      }
+    } catch (e) { /* optional */ }
+    return _add.call(this, m);
+  };
+}
+
+/* ---- lock / unlock ---- */
+function pgaLock(on, mins, quiet){
+  if (!OWN.pgroup) return; const M = pgaG(), was = pgaLocked();
+  if (on){
+    M.lock = { on:true, until:mins ? pgaNow() + mins * 60000 : 0 }; M.held = 0;
+    const before = PGX.q.length; PGX.q = PGX.q.filter(it => it.mood !== 'warn' && !PGA_HOT.test(it.text)); PGX.typing = null;
+    if (!was && !quiet) pgaSys('🔒 ' + (OLOOK.name || 'The Owner') + ' changed this group’s settings so only admins can send messages' + (mins ? ' for ' + (mins >= 60 ? (mins / 60) + ' hour' + (mins > 60 ? 's' : '') : mins + ' minutes') : '') + '.');
+    OWN.notes.push('The Owner locked the Parents’ Group Chat: only admins can send messages.');
+    toast('🔒 Only admins can send' + (before > PGX.q.length ? ' · ' + (before - PGX.q.length) + ' heated message' + (before - PGX.q.length > 1 ? 's' : '') + ' stopped' : ''));
+  } else {
+    const held = M.held || 0; M.lock = { on:false, until:0 }; M.held = 0;
+    if (was || quiet === 'auto'){
+      pgaSys('🔓 ' + (quiet === 'auto' ? 'The group reopened automatically.' : (OLOOK.name || 'The Owner') + ' changed this group’s settings so all parents can send messages.') + (held ? ' ' + held + ' message' + (held > 1 ? 's were' : ' was') + ' not sent while it was locked.' : ''));
+      OWN.notes.push('The Parents’ Group Chat was reopened to all parents.');
+      pgaScare(60);                                                     // they come back cautious
+      const ks = pgPick(2); ks.forEach((k, i) => pgLater(3000 + i * (4000 + Math.random() * 3000), () => pgaSay(k, i ? pgaMeek(k, 'ack') : pickOne([`Thank you for opening the group, ${pgaH()} 🙏 We will be orderly.`, `Good to be back. Sorry again for the noise earlier, Owner 🙏`, `Thank you Owner. We have learnt our lesson 😅🙏`]))));
+      toast('🔓 All parents can send messages again');
+    }
+  }
+  try { saveSoon(); } catch (e) { /* optional */ }
+  pmRender();
+}
+setInterval(() => { try { const L = OWN.pgroup && OWN.pgroup.mod && OWN.pgroup.mod.lock; if (L && L.on && L.until && L.until <= pgaNow()){ L.on = false; pgaLock(false, 0, 'auto'); } else if (PM.open && PM.filter === 'group'){ pgaPaint(); const mem = (OWN.pgroup.members || []).length; pmListEl.querySelectorAll('.pga-seen').forEach(el => { const n = Math.min(mem, 1 + Math.floor((Date.now() - +el.dataset.at) / 6000)); el.textContent = '✓✓ Seen by ' + n + ' of ' + mem + ' parent' + (mem > 1 ? 's' : ''); }); } } catch (e) { /* optional */ } }, 5000);
+
+/* ---- official notice templates ---- */
+const pgaDay = d => d.toLocaleDateString('en-GB', { weekday:'long', day:'numeric', month:'long' });
+const pgaAdd = (n, h) => { const d = clockDate(); d.setDate(d.getDate() + n); if (h != null) d.setHours(h, 0, 0, 0); return d; };
+const pgaNextDow = (dow, minAhead) => { const d = clockDate(); let n = (dow - d.getDay() + 7) % 7; if (n < (minAhead || 1)) n += 7; return pgaAdd(n); };
+const pgaSchool = () => (typeof state === 'object' && state.schoolName) || 'our school';
+const PGA_NOTICES = {
+  exam:{ ic:'📝', n:'Exam timetable', title:'End-of-Term Examination Timetable', make:() => {
+    const s = pgaNextDow(1, 3);
+    const rows = ['English Language', 'Mathematics', 'Science', 'Spanish / Español', 'Social Studies & Creative Arts'].map((x, i) => '• ' + pgaDay(new Date(s.getTime() + i * 864e5)) + ': ' + x).join('\n');
+    return 'Dear Parents,\n\nThe end-of-term examinations begin on ' + pgaDay(s) + '.\n' + rows + '\n\nPapers start at 8:30 am. Pupils must arrive by 7:45 am in full uniform with two pencils, an eraser and a ruler. No phones. Please ensure your ward sleeps early during exam week.\n\nThe Management'; } },
+  fee:{ ic:'💳', n:'Fee deadline', title:'Final Notice: School Fees Deadline', make:() => {
+    const d = pgaNextDow(5, 4), un = (OWN.invs || []).filter(i => i.status !== 'paid').length;
+    return 'Dear Parents,\n\nAll outstanding school fees for this term must be paid in full by ' + pgaDay(d) + ', 4:00 pm.' + (un ? ' ' + un + ' invoice' + (un > 1 ? 's are' : ' is') + ' still outstanding.' : '') + '\n\nPayment is accepted at the School Office, by bank transfer or by mobile money (use your ward’s name as the reference). The Daily Feeding Fee (' + money(OWN.feedFee || 0) + ') is separate and paid at Reception.\n\nPupils with unpaid fees after the deadline may not sit the end-of-term examinations. Kindly treat this as urgent.\n\nThe Management'; } },
+  open:{ ic:'🎉', n:'Open Day invite', title:'You Are Invited: Open Day', make:() => {
+    const d = pgaNextDow(6, 5);
+    return 'Dear Parents,\n\nYou are warmly invited to ' + pgaSchool() + '’s Open Day on ' + pgaDay(d) + ', 10:00 am to 2:00 pm.\n\n• Classroom displays and exercise books\n• Spanish songs and a short drama by the pupils\n• Meet the class teachers\n• Light refreshments at the Cafeteria\n\nFriends and family looking for a school are welcome. Please come along and bring your wards in uniform.\n\nThe Management'; } },
+  close:{ ic:'🏖️', n:'Closure / holiday', title:'School Closure Notice', make:() => {
+    const d = pgaNextDow(5, 2);
+    return 'Dear Parents,\n\nPlease note that the school will be CLOSED on ' + pgaDay(d) + '. Classes resume on ' + pgaDay(new Date(d.getTime() + 3 * 864e5)) + ' at the normal time.\n\nThe school bus will not run and no meals will be served on the closure day. Kindly plan accordingly.\n\nThe Management'; } },
+  pta:{ ic:'🤝', n:'PTA meeting', title:'PTA General Meeting', make:() => {
+    const d = pgaNextDow(6, 3);
+    return 'Dear Parents,\n\nThe PTA General Meeting holds on ' + pgaDay(d) + ' at 10:00 am in the Assembly Hall.\n\nAgenda:\n1. Welcome by the Owner\n2. Academic report from the Head Teacher\n3. Fees and welfare\n4. Any other business\n\nAttendance is compulsory for at least one parent or guardian per family.\n\nThe Management'; } },
+};
+const PGA_ACK = {
+  exam:[f => `Noted, ${pgaH()}. ${f} will start revising tonight 📚`, () => `Thank you for the timetable, Owner. We have printed it and put it on the fridge 🙏`, f => `Well received. ${f} will sleep early all exam week.`, () => `Noted with thanks 🙏 Two pencils, eraser and ruler. Ready!`],
+  fee:[() => `Noted, Owner. We will pay before the deadline 🙏`, () => `Thank you for the reminder, ${pgaH()}. Payment goes out this week.`, f => `Well received. ${f}’s fees will be cleared on time, please.`, () => `Noted 🙏 Mobile money done. Please send the receipt.`],
+  open:[f => `We will be there, ${pgaH()}! ${f} is so excited 🎉`, () => `Thank you for the invitation, Owner 🙏 I will bring my sister, she is looking for a school.`, () => `Noted with thanks. We will come early.`, f => `${f} has been practising the Spanish song all week 😂 We will be there.`],
+  close:[() => `Noted, we will plan for the children. Thank you, Owner 🙏`, () => `Well received, ${pgaH()}.`, () => `Thank you for the early notice 🙏`],
+  pta:[() => `Noted. I will attend, ${pgaH()} 🙏`, () => `Well received. My husband and I will both be there.`, () => `Thank you Owner. We will be on time.`],
+};
+function pgaPostNotice(kind, title, text){
+  if (!OWN.pgroup || !text.trim()) return;
+  pgAdd({ from:pgaOwner(), when:'group', mood:'good', mine:true, text:text.trim(), notice:{ k:kind, t:title || 'Official Notice' } });
+  const M = pgaG(), id = PM.list[0] && PM.list[0].id; M.pin = { id, t:title || 'Official Notice', s:text.trim().replace(/\s+/g, ' ').slice(0, 110) };
+  OWN.notes.push('An official notice was posted and pinned in the Parents’ Group Chat.');
+  toast('📢 Official notice posted and pinned'); try { playChime(); } catch (e) { /* optional */ }
+  if (!pgaLocked()){
+    const ks = pgPick(3), L = pmShuffle((PGA_ACK[kind] || []).slice());
+    ks.forEach((k, i) => pgLater(2600 + i * (3200 + Math.random() * 3000), () => pgaSay(k, L[i] ? L[i](pgaFirst(k)) : pgaMeek(k, 'ack'))));
+  }
+  try { saveSoon(); } catch (e) { /* optional */ }
+}
+
+/* ---- the Owner steps in ---- */
+const PGA_STEP = [
+  { n:'Calm it down', t:() => 'Good evening, parents. I have been following this conversation. This group is for official school matters, not arguments. Any concern about a pupil should come to me privately or to the School Office. Let us keep this group respectful. Thank you.' },
+  { n:'Final warning', t:() => 'Enough. This back-and-forth stops now. The next parent who insults another parent or the school in this group will be removed. Take complaints to the office.\n\n— ' + (OLOOK.name || 'The Owner') + ', School Owner' },
+  { n:'See me in person', t:() => 'Parents, I will not discuss school decisions in a group chat. If you have a complaint, book a meeting with me at the School Office this week. This conversation is closed.' },
+];
+function pgaStepIn(text, lockMins){
+  if (!OWN.pgroup || !text.trim()) return;
+  const hot = pgaHotList(16), arguers = [...new Set(hot.map(m => m.kid))].filter(k => OWN.kids.includes(k)).slice(0, 3);
+  pgAdd({ from:pgaOwner(), when:'group', mood:'good', mine:true, step:1, text:text.trim() });
+  pgaScare(180);
+  /* the drama that was about to be sent turns into silence (or apologies) */
+  const before = PGX.q.length; PGX.q = PGX.q.filter(it => it.mood !== 'warn' && !PGA_HOT.test(it.text)); PGX.typing = null;
+  OWN.notes.push('The Owner stepped in personally and ended the argument in the Parents’ Group Chat.');
+  try { OWN.rep = clampN(OWN.rep + 0.3, 10, 100); } catch (e) { /* optional */ }
+  if (lockMins){ pgaLock(true, lockMins); }
+  else {
+    const H = pgaH(), cast = arguers.length ? arguers : pgPick(2), others = pgPick(4).filter(k => !cast.includes(k)).slice(0, 2);
+    cast.forEach((k, i) => pgLater(2200 + i * (2600 + Math.random() * 2400), () => pgaSay(k, pgaMeek(k, 'sorry'))));
+    others.forEach((k, i) => pgLater(2200 + (cast.length + i) * 3200 + Math.random() * 2000, () => pgaSay(k, pickOne([`Thank you ${H} 🙏 Peace has returned.`, `Well said, Owner. 👏🏾`, `Noted, ${H}. We are all calm now 😬`, `Thank you for stepping in, ${H}. God bless you.`]))));
+    toast('⚖️ You stepped in' + (before > PGX.q.length ? ' · ' + (before - PGX.q.length) + ' heated message' + (before - PGX.q.length > 1 ? 's' : '') + ' never sent' : '') + '. The parents fall silent.');
+  }
+  try { saveSoon(); } catch (e) { /* optional */ }
+}
+
+/* ---- UI: admin bar, pinned notice, sheets ---- */
+{
+  const st = document.createElement('style');
+  st.textContent = `#pga-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 10px;border-top:1px solid var(--line);background:#F3F7F5}
+#pga-bar[hidden],#pga-pin[hidden],#pga-sheet[hidden]{display:none}
+#pga-bar button{min-height:36px;padding:0 11px;border:1px solid #C9D8D2;border-radius:999px;background:#fff;color:#1F3B34;font:800 12px var(--font-body);cursor:pointer}
+#pga-bar button[aria-pressed="true"]{background:#7A1F2B;border-color:#7A1F2B;color:#fff}
+#pga-bar .pga-heat{margin-left:auto;padding:4px 9px;border-radius:999px;font:800 11px var(--font-body);background:#E5EFEA;color:#1F5C50}
+#pga-bar .pga-heat.hot{background:#FDE2DE;color:#A12A1C;animation:pgah 1.4s infinite}#pga-bar .pga-heat.tense{background:#FFF1CF;color:#7A5300}
+#pga-bar .pga-heat.lock{background:#7A1F2B;color:#fff}#pga-bar .pga-heat.calm-fear{background:#E9E4F6;color:#4B3A82}
+@keyframes pgah{50%{box-shadow:0 0 0 4px rgba(161,42,28,.15)}}
+#pga-pin{display:flex;gap:8px;align-items:flex-start;padding:8px 12px;background:#FFF8E1;border-bottom:1px solid #F0DFA8;font:600 12px/1.35 var(--font-body);color:#5A4300}
+#pga-pin b{display:block;font-weight:800;color:#3F2F00}#pga-pin div{flex:1;min-width:0}#pga-pin button{border:0;background:none;font:800 13px var(--font-body);color:#8A6A10;cursor:pointer;min-width:28px;min-height:28px}
+#pga-sheet{flex-shrink:0;padding:10px;border-top:1px solid var(--line);background:#fff;max-height:min(56vh,440px);overflow:auto}
+#pga-bar,#pga-pin,#pm-group-box,#pg-typing{flex-shrink:0}
+#pga-sheet h4{margin:0 0 8px;font:800 13px var(--font-body);color:#1F3B34}
+#pga-sheet .pga-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+#pga-sheet .pga-chips button{min-height:34px;padding:0 10px;border:1px solid #C9D8D2;border-radius:10px;background:#F7FAF9;font:700 12px var(--font-body);color:#1F3B34;cursor:pointer}
+#pga-sheet .pga-chips button[aria-pressed="true"]{background:#1F5C50;border-color:#1F5C50;color:#fff}
+#pga-sheet input,#pga-sheet textarea{box-sizing:border-box;width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:500 13px/1.4 var(--font-body);color:var(--ink);margin-bottom:6px}
+#pga-sheet textarea{min-height:130px;resize:vertical}
+#pga-sheet label{display:flex;gap:8px;align-items:center;font:600 12px var(--font-body);color:#3A4A45;margin:2px 0 8px}
+#pga-sheet .pga-row{display:flex;gap:8px;justify-content:flex-end}
+#pga-sheet .pga-row button{min-height:40px;padding:0 16px;border:0;border-radius:12px;font:800 13px var(--font-body);cursor:pointer;background:#E5EFEA;color:#1F3B34}
+#pga-sheet .pga-row button.go{background:#1F5C50;color:#fff}#pga-sheet .pga-row button.go.red{background:#7A1F2B}
+#pm-ui .pm-msg.pg-sys{align-self:center;max-width:90%;margin:6px auto;padding:6px 12px;border-radius:999px;background:#EEF2F1;border:0;text-align:center;font:700 12px/1.35 var(--font-body);color:#4E5E59;box-shadow:none}
+#pm-ui .pm-msg.pg-sys .pm-meta,#pm-ui .pm-msg.pg-sys .pm-tag{display:none}
+#pm-ui .pm-msg.pg-notice{white-space:pre-wrap;border:2px solid #D6A93E;background:#FFFCF2}
+#pm-ui .pm-msg.pg-step{border-left:4px solid #7A1F2B}
+.pga-nb{display:block;margin:2px 0 6px;padding:5px 9px;border-radius:8px;background:#1F2F6B;color:#fff;font:800 12px var(--font-body);letter-spacing:.02em;white-space:normal}
+.pga-seen{display:block;margin-top:6px;font:700 11px var(--font-body);color:#3C7BB8;text-align:right}
+.pga-meek{margin-left:6px;padding:1px 6px;border-radius:999px;background:#E9E4F6;color:#4B3A82;font:800 10px var(--font-body)}`;
+  document.head.appendChild(st);
+}
+const pgaBar = mk('<div id="pga-bar" hidden role="toolbar" aria-label="Owner and admin controls"><button type="button" data-g="lock" aria-pressed="false">🔒 Only admins can send</button><button type="button" data-g="notice">📢 Official notice</button><button type="button" data-g="step">⚖️ Step in</button><span class="pga-heat" aria-live="polite"></span></div>');
+const pgaPin = mk('<div id="pga-pin" hidden><span aria-hidden="true">📌</span><div></div><button type="button" aria-label="Unpin notice">✕</button></div>');
+const pgaSheet = mk('<div id="pga-sheet" hidden></div>');
+pmListEl.parentNode.insertBefore(pgaPin, pmListEl);
+pgBox.parentNode.insertBefore(pgaBar, pgBox); pgBox.parentNode.insertBefore(pgaSheet, pgaBar);
+const PGA = { sheet:null, kind:'exam', step:0 };
+function pgaPaint(){
+  const grp = PM.filter === 'group' && !!OWN.pgroup;
+  pgaBar.hidden = !grp; if (!grp){ pgaPin.hidden = pgaSheet.hidden = true; return; }
+  const lk = pgaLocked(), L = pgaG().lock, h = pgaHeat(), lb = pgaBar.querySelector('[data-g="lock"]');
+  lb.setAttribute('aria-pressed', String(lk));
+  lb.textContent = lk ? '🔒 Admins only' + (L.until ? ' · ' + Math.max(1, Math.ceil((L.until - pgaNow()) / 60000)) + ' min' : '') + ' (tap to reopen)' : '🔓 Only admins can send: Off';
+  const hv = pgaBar.querySelector('.pga-heat'); hv.className = 'pga-heat ' + h;
+  hv.textContent = { lock:'🔒 Locked · parents cannot post', 'calm-fear':'😬 Parents on best behaviour', hot:'🔥 Heated: ' + pgaHotList().length + ' angry messages', tense:'💬 A little tense', calm:'😌 Calm' }[h];
+  const inp = document.getElementById('pm-group-in'); if (inp && !PGX.reply) inp.placeholder = lk ? 'Only admins can send. Post as Owner…' : 'Post an official Owner announcement…';
+  const P = pgaG().pin; pgaPin.hidden = !P;
+  if (P){ const d = pgaPin.querySelector('div'); d.innerHTML = '<b></b><span></span>'; d.firstChild.textContent = P.t; d.lastChild.textContent = P.s + (P.s.length >= 110 ? '…' : ''); }
+  pgaSheet.hidden = !PGA.sheet;
+}
+function pgaOpen(which){
+  PGA.sheet = PGA.sheet === which ? null : which;
+  if (PGA.sheet === 'notice'){
+    const N = PGA_NOTICES[PGA.kind];
+    pgaSheet.innerHTML = '<h4>📢 Post an official notice</h4><div class="pga-chips">' + Object.entries(PGA_NOTICES).map(([k, n]) => `<button type="button" data-nk="${k}" aria-pressed="${k === PGA.kind}">${n.ic} ${n.n}</button>`).join('') +
+      '</div><input id="pga-nt" type="text" maxlength="80" aria-label="Notice title"><textarea id="pga-nx" maxlength="1200" aria-label="Notice text"></textarea><label><input type="checkbox" id="pga-nl"' + (pgaLocked() ? ' checked' : '') + ' style="width:auto;margin:0"> Lock the group so parents can only read it</label><div class="pga-row"><button type="button" data-s="x">Cancel</button><button type="button" class="go" data-s="post-n">Post &amp; pin</button></div>';
+    pgaSheet.querySelector('#pga-nt').value = N.title; pgaSheet.querySelector('#pga-nx').value = N.make();
+  } else if (PGA.sheet === 'step'){
+    const hot = pgaHotList(16), who = [...new Set(hot.map(m => m.from))].slice(0, 3);
+    pgaSheet.innerHTML = '<h4>⚖️ Step in as the Owner</h4><p style="margin:0 0 8px;font:600 12px/1.4 var(--font-body);color:#5C6B66">' + (who.length ? 'Arguing right now: <b>' + who.map(pmEsc).join(', ') + '</b>. They will apologise when you speak.' : 'No argument right now. Parents will still fall in line.') + '</p><div class="pga-chips">' +
+      PGA_STEP.map((s, i) => `<button type="button" data-si="${i}" aria-pressed="${i === PGA.step}">${s.n}</button>`).join('') + '</div><textarea id="pga-sx" maxlength="600" aria-label="Your message"></textarea><label><input type="checkbox" id="pga-sl"' + (hot.length >= 3 ? ' checked' : '') + ' style="width:auto;margin:0"> Also lock the group for 1 hour (only admins can send)</label><div class="pga-row"><button type="button" data-s="x">Cancel</button><button type="button" class="go red" data-s="post-s">Send as Owner</button></div>';
+    pgaSheet.querySelector('#pga-sx').value = PGA_STEP[PGA.step].t();
+  } else pgaSheet.innerHTML = '';
+  pgaPaint();
+}
+pgaBar.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !OWN.pgroup) return;
+  if (b.dataset.g === 'lock') return pgaLock(!pgaLocked(), 0);
+  pgaOpen(b.dataset.g);
+});
+pgaPin.querySelector('button').onclick = () => { pgaG().pin = null; pgaPaint(); try { saveSoon(); } catch (e) { /* optional */ } };
+pgaSheet.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.nk){ PGA.kind = b.dataset.nk; PGA.sheet = null; return pgaOpen('notice'); }
+  if (b.dataset.si){ PGA.step = +b.dataset.si; PGA.sheet = null; return pgaOpen('step'); }
+  if (b.dataset.s === 'x'){ PGA.sheet = null; return pgaPaint(); }
+  if (b.dataset.s === 'post-n'){
+    const t = pgaSheet.querySelector('#pga-nt').value.trim(), x = pgaSheet.querySelector('#pga-nx').value, lk = pgaSheet.querySelector('#pga-nl').checked;
+    if (!x.trim()) return; PGA.sheet = null;
+    if (lk && !pgaLocked()) pgaLock(true, 0);
+    if (!lk && pgaLocked()) pgaLock(false, 0);
+    pgaPostNotice(PGA.kind, t, x); return pmRender();
+  }
+  if (b.dataset.s === 'post-s'){
+    const x = pgaSheet.querySelector('#pga-sx').value, lk = pgaSheet.querySelector('#pga-sl').checked;
+    if (!x.trim()) return; PGA.sheet = null; pgaStepIn(x, lk ? 60 : 0); return pmRender();
+  }
+});
+{
+  const _pr3 = pmRender;
+  pmRender = function(){
+    _pr3.apply(this, arguments);
+    try {
+      pgaPaint(); if (PM.filter !== 'group' || !OWN.pgroup) return;
+      const mem = (OWN.pgroup.members || []).length;
+      pmListEl.querySelectorAll('.pm-msg').forEach(btn => {
+        const m = PM.list.find(y => y.id == btn.dataset.id); if (!m) return;
+        if (m.sys){ btn.classList.add('pg-sys'); const r = btn.nextElementSibling; if (r && r.classList.contains('pg-mod')) r.remove(); return; }
+        if (m.notice){ btn.classList.add('pg-notice'); const nb = document.createElement('span'); nb.className = 'pga-nb'; nb.textContent = '📢 OFFICIAL NOTICE · ' + m.notice.t; const tag = btn.querySelector('.pm-tag'); (tag || btn.firstChild).insertAdjacentElement('afterend', nb); }
+        if (m.step) btn.classList.add('pg-step');
+        if (m.meek && !m.mine){ const b = btn.querySelector('.pm-meta b'); if (b){ const s = document.createElement('span'); s.className = 'pga-meek'; s.textContent = '🙏 respectful'; b.appendChild(s); } }
+        if (m.mine && m.at && mem){ const n = Math.min(mem, 1 + Math.floor((Date.now() - m.at) / 6000)), s = document.createElement('span'); s.className = 'pga-seen'; s.dataset.at = m.at; s.textContent = '✓✓ Seen by ' + n + ' of ' + mem + ' parent' + (mem > 1 ? 's' : ''); btn.appendChild(s); }
+      });
+      pmListEl.scrollTop = pmListEl.scrollHeight;
+    } catch (e) { /* optional */ }
+  };
+}
+window.__pga = { lock:pgaLock, notice:pgaPostNotice, step:pgaStepIn, heat:pgaHeat, fear:pgaFear, locked:pgaLocked };
+
 
 /* created automatically for every accepted parent the moment the Induction Event finishes */
 function launchParentGroup(fams){
@@ -16400,6 +17209,26 @@ const PTE_PH = {
     return _sip.apply(this, arguments);
   }; }
 /* Student WhatsApp groups after an exam day: photos of the pack, then the "who actually likes matcha" debate */
+
+SC_TTL.ownerpatrol = 2; SC_TTL.ownercaught = 20;
+SCS.ownerpatrol = d => {   // the Owner is spotted patrolling: panic in the Year group
+  const gid = 'y' + d.ord, c = scCast(gid); if (!c.free.length) return null;
+  const B = scBuilder(gid, {}), say = B.say, w = d.where || 'the school';
+  say(c.any(), scPickU(['🚨🚨 THE OWNER IS OUT 🚨🚨 near ' + w + '!!', 'guys the OWNER is walking around ' + w + ' 😱 hide everything', 'code red!! the Owner is at ' + w + ' 🚨😭']), { gap:1, hype:true });
+  const b = c.any(); if (b) say(b, scPickU(['phones in the bag NOW 📵😭', 'tuck in your shirts!!! quick 😰', 'sit up straight and look busy 🫡😭', 'nobody laugh. nobody talk. he is looking 👀']), { gap:scRand(2, 5), hype:true });
+  const e = c.take('clown') || c.any(); if (e) say(e, scPickU(['i have never seen this class so quiet 😂😭', 'my heart!! i just tucked in my shirt at the speed of light 💀', 'even the loud ones are praying 🙏😂']), { gap:scRand(3, 6) });
+  const f = c.take('prefect') || c.any(); if (f) say(f, scPickU(['stay calm, just follow the rules 🙏', 'this is why we keep the rules, please 😅']), { gap:scRand(3, 7) });
+  return B.L;
+};
+SCS.ownercaught = d => {   // someone was caught by the Owner in person
+  const gid = 'y' + d.ord, c = scCast(gid); if (!c.free.length) return null;
+  const B = scBuilder(gid, {}), say = B.say, n = d.who, f = scFirst(n), here = c.has(n); if (here) c.mark(n);
+  say(c.any(), scPickU(['🚨 the OWNER caught ' + f + ' HIMSELF 😱😱', 'chale the Owner personally caught ' + f + '. not the teacher. THE OWNER 💀', 'did you see?? ' + f + ' got caught by the Owner in person 😭']), { gap:1, hype:true });
+  if (here) say(n, scPickU(['please do not talk about it 😭', 'my knees are still shaking 🥲', 'i wish the ground could swallow me 😩']), { gap:scRand(3, 6) });
+  const b = c.any(); if (b) say(b, d.what === 'phone' ? scPickU(['they took the phone on the spot 📵😭', 'he did not even blink and the phone was gone 📵💀', 'if the Owner is walking, NOBODY brings a phone tomorrow 🙏']) : scPickU(['they are calling ' + f + '\'s parents to the school o 😰', 'summons letter for ' + f + '\'s parents 😭 the Owner is not playing', 'imagine the Owner calling your mum to school 💀']), { gap:scRand(3, 6), hype:true });
+  const g = c.any(); if (g) say(g, scPickU(['everybody behave tomorrow 🙏😮‍💨', 'never again. i am behaving from today 😩', 'this school is not playing o 😰']), { gap:scRand(4, 8) });
+  return B.L;
+};
 SCS.pte = d => {
   const gids = ['school'].concat(scGroupDefs().filter(G => /^y\d+$/.test(G.id) && +G.id.slice(1) >= 2).slice(0, 2).map(G => G.id));
   let out = [], any = false, W = d.who || [];
@@ -17692,6 +18521,61 @@ function brqRoll(src, p, maxN){
     try { brqRoll('term', 0.07, 3); } catch (e) { console.warn('boarding term requests', e); }
     return res;
   }; }
+/* ======================================================================
+   DAY <-> BOARDING SWITCH REQUESTS: the Receptionist (or, with no Receptionist, the Administrator) answers every formal request
+   straight after it arrives, and routes the parent to (1) dorm capacity and (2) the School Legal Team's consent-form check.
+   Every number and status in the reply is read from the game: beds free, the legal pack, the forms already signed or sent.
+   ====================================================================== */
+const brqDn = d => d === 'boys' ? 'Boys’ Dormitory' : 'Girls’ Dormitory';
+function brqDormFor(kid){ try { const a = brdActorOf(kid), g = a && a.look && a.look.gender; return g ? (g === 'boy' ? 'boys' : 'girls') : null; } catch (e) { return null; } }
+function brqVoice(){
+  const rec = OWN.staff.find(isRec), adm = (typeof fdAdmin === 'function') ? fdAdmin() : null, t = rec || adm;
+  return t ? { who:(t.short || t.name), role:rec ? 'Receptionist' : 'Administrator', adm:adm && rec ? (adm.short || adm.name) : null } : { who:'School Office', role:'', adm:null };
+}
+function brqBeds(kid){   // 1) dorm capacity, read from the real dormitories
+  const open = ['boys', 'girls'].filter(d => facOpen(d)); if (!open.length) return { ok:false, text:'no dormitory is open yet, so I cannot promise a bed' };
+  const own = brqDormFor(kid), list = (own && open.includes(own) ? [own] : open).map(d => brqDn(d) + ' has ' + brdBeds(d) + ' of ' + brdCap(d) + ' beds free').join(', ');
+  const free = (own && open.includes(own) ? [own] : open).some(d => brdBeds(d) > 0);
+  return { ok:free, text:free ? list : list + ', so every bed is taken at the moment' };
+}
+function brqLegal(kid, toBoard){   // 2) the School Legal Team's consent-form check, read from the real forms
+  const who = lxLegalWho();
+  if (toBoard){
+    if (lxBfOK(kid)) return 'The signed Boarding Liability & Medical Consent forms for ' + brqFirst(kid) + ' are already on file with ' + who + ', so only the bed needs confirming.';
+    if (lxBfPending(kid)) return 'The Boarding Liability & Medical Consent forms are already with you. Please sign and return them to ' + who + ' for the consent check.';
+    if (lxAdopted('boardpack')) return 'If the Owner approves, ' + who + ' will send you the Boarding Liability & Medical Consent forms. A bed is only confirmed once they are signed and checked.';
+    return 'The School Legal Team has not yet signed off the Boarding Liability & Medical Consent forms, so I cannot confirm a bed until they are ready. I have flagged this to the Owner.';
+  }
+  return lxBf()[kid] ? who + ' will close the boarding consent file for ' + brqFirst(kid) + ' and confirm the withdrawal in writing.' : 'The School Legal Team will confirm the withdrawal in writing for the file.';
+}
+function brqStaffReply(r){
+  const V = brqVoice(), kid = r.kid, first = brqFirst(kid), f = pmFam(kid), toBoard = r.dir === 'board', pre = V.role ? V.who + ' (' + V.role + ') here. ' : 'School Office here. ';
+  const nm = String(f.name).split(' ').slice(0, 2).join(' ');
+  let body;
+  if (toBoard){
+    const b = brqBeds(kid);
+    body = 'Dear ' + nm + ', thank you for your request to move ' + first + ' from day to boarding. Dorm capacity: ' + b.text + '. ' + (b.ok ? '' : 'I have noted ' + first + ' for the waiting list. ') + brqLegal(kid, true) + ' The decision is the Owner’s; the Termly Boarding Fee (' + money(OWN.boardFee) + ') is billed on the next term invoice.';
+  } else {
+    const d = boardOf(kid);
+    body = 'Dear ' + nm + ', thank you for your request to move ' + first + ' back to day status. ' + (d ? 'That would free a bed in the ' + brqDn(d) + ' (' + brdBeds(d) + ' of ' + brdCap(d) + ' free at the moment). ' : '') + brqLegal(kid, false) + ' Reception will confirm who may collect ' + first + ' at 3:30 PM with the Pick-Up PIN. The boarding fee comes off from the next term invoice once the Owner approves.';
+  }
+  if (V.adm) body += ' ' + V.adm + ' (Administrator) is tracking the paperwork.';
+  return { from:'School Office · ' + (V.role ? V.who + ' (' + V.role + ')' : 'Office'), text:'🛏️ ' + (V.role ? pre : '') + body };
+}
+{ const _bc = brqCreate;
+  brqCreate = function(kid, dir){
+    const r = _bc.apply(this, arguments); if (!r) return r;
+    try {
+      const pq = PM.queue.find(x => x.m && x.m.brq === r.id), at = pq ? pq.min : clockMin(), key = pq ? pq.key : dateKey(), rep = brqStaffReply(r), f = pmFam(kid);
+      PM.queue.push({ key, min:at + 1 + Math.floor(rnd(0, 3)), m:{ from:rep.from, kid, pers:f.pers, when:'boarding', mood:'good', text:rep.text, staff:1 }, fn:() => {
+        const x = BRQ().reqs.find(y => y.id === r.id); if (!x || !OWN.kids.includes(kid)) return false;
+        try { const who = lxLegalWho(); lxLog('Reception referred ' + brqFirst(kid) + '’s ' + (dir === 'board' ? 'boarding' : 'day-status') + ' request to ' + who + ' for the consent-form check.'); } catch (e) { /* optional */ }
+        return true; } });
+    } catch (e) { console.warn('boarding staff reply', e); }
+    return r;
+  };
+}
+
 let brqLastDay = '';
 function brqTick(){
   try {
@@ -17988,6 +18872,454 @@ window.__boarding = { brdPol, brdExeat, brdCap, brdLights, brdPrepEnd, brdWashEn
 
 await __step(14,'Compiling graphics'); try { if (renderer.compileAsync) await renderer.compileAsync(scene, camera); } catch (e) {}
 requestAnimationFrame(frame);
+/* ===== FRONT DESK: visitor & parent check-in ===== */
+const RDESK = { v:null, next:0, badge:0 };
+const FD_TYPES = [
+  { k:'Parent', why:'here about their child', ok:0.85, room:'REC', x:3.0, z:17.6 },
+  { k:'Delivery driver', why:'dropping off supplies', ok:0.8, room:'REC', x:2.8, z:18.4 },
+  { k:'Inspector', why:'on a school inspection', ok:0.9, room:'OFC', x:0.9, z:17.5 },
+  { k:'Walk-in', why:'no appointment, no ID', ok:0, room:'REC', x:3.0, z:17.6 }
+];
+const fdLog = () => OWN.vlog || (OWN.vlog = []);
+const fdGuard = () => OWN.staff.find(t => isRec(t) && t.actor && !t.actor.absent && t.actor.region === 'REC');
+const fdBtn = document.createElement('button'), fdBox = document.createElement('div');
+fdBtn.style.cssText = 'position:fixed;left:8px;top:45%;z-index:60;padding:8px 10px;border:0;border-radius:10px;background:#8E24AA;color:#fff;font:600 13px system-ui;display:none';
+fdBox.style.cssText = 'position:fixed;left:8px;right:8px;max-width:360px;top:20%;max-height:60%;overflow:auto;z-index:61;padding:12px;border-radius:12px;background:#fff;color:#222;font:13px system-ui;box-shadow:0 6px 24px #0006;display:none';
+document.body.append(fdBtn, fdBox);
+function fdDraw(){
+  const v = RDESK.v, ask = v && v.stage === 'desk';
+  fdBtn.textContent = '🛎️ Front desk' + (ask ? ' (1)' : '');
+  fdBox.innerHTML = '<b>Visitor book</b> <button data-a="x" style="float:right">Close</button><p>' + (fdGuard() ? 'Receptionist on duty: checks and badges visitors.' : 'No receptionist at the desk: you must decide, or visitors wander in.') + '</p>' +
+    (ask ? `<p><b>${v.A.name}</b> · ${v.T.k}, ${v.T.why}. ID: ${v.legit ? 'verified' : 'not verified'}</p>${v.T.kid && !v.legit ? '' : `<button data-a="in">${v.T.kid ? 'Release child' : 'Issue badge'}</button>`} <button data-a="no">Turn away</button><hr>` : '') +
+    fdVaultHTML() + fdLedgerHTML() + fdAdmHTML() + fdExamHTML() + '<hr>' +
+    (fdLog().slice(-8).reverse().map(e => `<div>${e}</div>`).join('') || '<div>No visitors yet.</div>');
+}
+fdBtn.onclick = () => { fdBox.style.display = 'block'; fdDraw(); };
+fdBox.onclick = e => { const a = e.target.dataset.a; if (a === 'x') fdBox.style.display = 'none'; else if (a === 'cards' || a === 'tickets') fdPrint(a); else if (a === 'auto'){ OWN.fdAuto = !OWN.fdAuto; fdDraw(); } else if (a && a.startsWith('tx:')){ fdTransfer(a.slice(3), true); fdDraw(); } else if (a && RDESK.v && RDESK.v.stage === 'desk') fdDecide(a === 'in', 'Owner'); };
+function fdNote(t){ fdLog().push(fmtTime(clockMin()) + ' · ' + t); if (fdLog().length > 40) fdLog().shift(); toast(t); }
+function fdWalk(A, region, x, z, desc){ visit(A, { x, z, yaw:Math.PI, region }, {}, 999, desc); }
+function fdLeave(v){ v.stage = 'out'; v.t = gameNow + 12; fdWalk(v.A, 'OUT', 4.7, 21.5, 'Leaving the school'); }
+function fdDecide(admit, by){
+  const v = RDESK.v, who = v.A.name + ' (' + v.T.k + ')';
+  if (v.T.kid){
+    if (admit && v.legit){ sendHome(v.T.kid); fdNote('✅ ID verified: ' + v.T.kid + ' released early to ' + v.A.name + ' by ' + by); }
+    else fdNote('⛔ ' + v.T.kid + ' not released to ' + v.A.name + (v.legit ? '' : ' (ID not verified)'));
+    if (!admit && v.legit) OWN.sat = Math.max(0, OWN.sat - 2);
+    fdLeave(v);
+  } else if (admit){
+    v.stage = 'in'; v.t = gameNow + 20;
+    fdNote('🪪 Badge V' + (++RDESK.badge) + ': ' + who + ', signed in by ' + by);
+    fdWalk(v.A, v.T.room, v.T.x, v.T.z, 'Signed-in visitor');
+    if (!v.legit){ OWN.rep = Math.max(0, OWN.rep - 3); fdNote('⚠️ Unverified visitor was let in. Reputation -3'); }
+  } else {
+    fdNote('⛔ ' + by + ' turned away ' + who);
+    if (v.legit) OWN.sat = Math.max(0, OWN.sat - 2);
+    fdLeave(v);
+  }
+  fdDraw();
+}
+function fdTick(){
+  const open = !!window.__schoolOpen; fdBtn.style.display = open ? '' : 'none';
+  let v = RDESK.v;
+  if (!open){ if (v){ removeActor(v.A); RDESK.v = null; } fdBox.style.display = 'none'; return; }
+  if (!v){
+    if (!RDESK.next) RDESK.next = gameNow + 20;
+    if (gameNow < RDESK.next) return;
+    const here = actors.filter(a => isDayPupilActor(a) && !a.absent && !a.leaving && OWN.kids.includes(a.name));
+    const kid = mode === 'circle' && here.length && Math.random() < 0.35 ? pickOne(here).name : null;
+    const T = kid ? { k:'Early pick-up', why:'collecting ' + kid, ok:0.85, room:'REC', x:3.0, z:17.6, kid } : pickOne(FD_TYPES), A = spawnVisitor((Math.random() < 0.5 ? 'Mr ' : 'Mrs ') + pickOne(SURNAMES));
+    A.isVisitor = true; setPresent(A, true);
+    RDESK.v = v = { A, T, legit:Math.random() < T.ok, stage:'coming', t:gameNow + 10 };
+    fdWalk(A, 'REC', 3.4, 18.0, T.k + ' arriving at Reception');
+    fdDraw(); return;
+  }
+  if (v.stage === 'coming' && gameNow >= v.t){ v.stage = 'desk'; v.t = gameNow + (fdGuard() ? 4 : 25); if (!fdGuard()) toast('🛎️ ' + v.T.k + ' waiting at the front desk'); fdDraw(); }
+  else if (v.stage === 'desk' && gameNow >= v.t){
+    const g = fdGuard();
+    if (g) fdDecide(v.legit, g.short);
+    else if (v.T.kid) fdDecide(false, 'Nobody');   // no check, no release
+    else {   // nobody stops them
+      v.stage = 'in'; v.t = gameNow + 15; fdWalk(v.A, 'OFC', 0.9, 17.5, 'Wandered in without signing in');
+      OWN.sat = Math.max(0, OWN.sat - 2); OWN.rep = Math.max(0, OWN.rep - (v.legit ? 1 : 4));
+      fdNote('🚨 ' + v.A.name + ' walked into your office without signing in'); fdDraw();
+    }
+  }
+  else if (v.stage === 'in' && gameNow >= v.t) fdLeave(v);
+  else if (v.stage === 'out' && gameNow >= v.t){ removeActor(v.A); RDESK.v = null; RDESK.next = gameNow + rnd(45, 90); fdDraw(); }
+}
+const FDL = { day:null, seen:new Set(), held:[] };
+function fdLate(){
+  const k = dateKey(); if (FDL.day !== k){ FDL.day = k; FDL.seen = new Set(); FDL.held = []; }
+  if (mode === 'dropoff') actors.forEach(A => {   // some pupils miss morning assembly
+    if (!isDayPupilActor(A) || !A.absent || !(A.arriveAt < Infinity) || FDL.seen.has(A.name) || homeToday(A.name)) return;
+    FDL.seen.add(A.name);
+    if (Math.random() < 0.02 + (100 - chrOf(A.name).disc) / 100 * 0.2){ A.arriveAt = Infinity; FDL.held.push({ A, t:0 }); }
+  });
+  else if (mode === 'circle' && FDL.held.length){
+    const h = FDL.held[0];
+    if (!h.t) h.t = gameNow + rnd(5, 20);
+    if (gameNow < h.t) return;
+    FDL.held.shift(); const A = h.A, n = A.name;
+    if (!actors.includes(A) || homeToday(n)) return;
+    A.arriveAt = undefined; enterSchool(A);
+    const c = chrOf(n), g = fdGuard(); c.tardy++;
+    fdNote('⏰ Late: ' + n + ' (' + c.tardy + ' this month), ' + (g ? 'signed in by ' + g.short : 'not signed in at the desk'));
+    OWN.notes.push('🚩 Head Teacher flag: ' + n + ' arrived after assembly (late mark ' + c.tardy + ').');
+    fdDraw();
+  }
+}
+setInterval(() => { try { fdLate(); } catch (e) { console.warn('late desk', e); } }, 1000);
+setInterval(() => { try { fdTick(); } catch (e) { console.warn('front desk', e); } }, 1000);
+/* Lost & Found / confiscated phone vault */
+const fdVault = () => OWN.vault || (OWN.vault = { items:[], strikes:{} });
+const fdVaultHTML = () => '<hr><b>Vault (' + fdVault().items.length + ')</b>' + (fdVault().items.map(i => `<div>${i.phone ? '📱' : '🎒'} ${i.what} · ${i.n} · ${i.parent ? 'parent must collect' : 'back at dismissal'}</div>`).join('') || '<div>Empty.</div>');
+function fdStore(n, what, phone){
+  const V = fdVault(); if (V.items.some(i => i.n === n && i.what === what)) return;
+  let parent = false;
+  if (phone){ const mk = dateKey().slice(0, 7), k = n + '|' + mk; V.strikes[k] = (V.strikes[k] || 0) + 1; parent = V.strikes[k] > 1; }
+  V.items.push({ n, what, phone, parent, day:dateKey() });
+  const g = fdGuard(); fdNote((phone ? '📱 Confiscated phone: ' : '🎒 Lost item: ' + what + ', ') + n + ', ' + (g ? 'locked away by ' + g.short : 'held at the desk')); fdDraw();
+}
+{ const offence = cpOffense; cpOffense = function (n, kind){ if (kind === 'phone') try { fdStore(n, 'phone', true); } catch (e) { console.warn('vault', e); } return offence(n, kind); }; }
+let fdFindAt = 0;
+function fdVaultTick(){
+  const V = fdVault();
+  if (mode === 'circle'){
+    if (!fdFindAt) fdFindAt = gameNow + rnd(30, 60);
+    if (gameNow < fdFindAt) return;
+    fdFindAt = gameNow + rnd(90, 180);
+    const here = actors.filter(a => isDayPupilActor(a) && !a.absent && !a.leaving && OWN.kids.includes(a.name)); if (!here.length) return;
+    const n = pickOne(here).name;
+    if (cpOrd(n) >= 5 && Math.random() < 0.4) fdStore(n, 'phone', true);
+    else fdStore(n, pickOne(['water bottle', 'sweater', 'lunch box', 'pencil case']), false);
+  } else if (mode === 'pickup' || !window.__schoolOpen){
+    const i = V.items.findIndex(x => !x.parent || (mode === 'pickup' && Math.random() < 0.08));   // one hand-back per tick
+    if (i < 0) return;
+    const x = V.items.splice(i, 1)[0];
+    fdNote('✅ Returned: ' + x.what + ' to ' + (x.parent ? 'the parent of ' + x.n + ' (ID checked)' : x.n + ' at dismissal')); fdDraw();
+  }
+}
+setInterval(() => { try { fdVaultTick(); } catch (e) { console.warn('vault', e); } }, 1000);
+
+/* Fee ledger: reads the game's own invoices, feeding arrears and excursion records */
+const fdTrips = () => Object.values(spainSt().trips).filter(r => r && r.ledger && !['done', 'cancelled'].includes(r.status));
+function fdLedger(){
+  const trips = fdTrips();
+  return OWN.kids.map(n => {
+    const open = (OWN.invs || []).filter(i => i.status !== 'paid' && i.kids.includes(n));
+    const school = Math.round(open.reduce((a, i) => a + (i.total + (i.late || 0)) / Math.max(1, i.kids.length), 0));   // tuition, boarding and termly charges
+    const feed = Math.round((OWN.feed && OWN.feed.owed && OWN.feed.owed[n]) || 0);
+    const spain = trips.some(r => r.ledger[n] && r.ledger[n].status === 'unpaid') ? SPAIN.fee : 0;
+    return { n, school, feed, spain, total:school + feed + spain };
+  }).filter(x => x.total > 0).sort((a, b) => b.total - a.total);
+}
+function fdLedgerHTML(){
+  try {
+    const L = fdLedger();
+    return '<hr><b>Fee ledger: ' + L.length + ' owing, ' + money(L.reduce((a, x) => a + x.total, 0)) + '</b>' + (L.map(x => `<div>🚩 ${x.n}: ${money(x.total)} <small>(school ${money(x.school)}, feeding ${money(x.feed)}, Spain ${money(x.spain)})</small></div>`).join('') || '<div>All balances clear.</div>');
+  } catch (e) { console.warn('ledger', e); return ''; }
+}
+function fdRemind(){
+  const ex = exNextExam();
+  if (ex){   // within 7 days of an exam: final reminder, permit held until paid
+    const days = (ex.date - clockDate()) / 864e5;
+    if (days > 0 && days <= 7){
+      let c = 0; exFlagged().forEach(x => { if (!EXP().dec[x.n] && exFinal(x.n)) c++; });
+      if (c) fdNote('📄 Debtor reminders for ' + c + ' pupil(s): exam permits held');
+    }
+  }
+  const sent = OWN.spainRemind || (OWN.spainRemind = {});
+  fdTrips().forEach((r, i) => Object.keys(r.ledger).forEach(n => {
+    const k = n + '|' + dateKey().slice(0, 7);
+    if (r.ledger[n].status !== 'unpaid' || sent[k]) return;
+    sent[k] = 1;
+    pmPush({ from:'School Office · Excursion Reminder', kid:n, when:'billing', mood:'warn', time:fmtTime(clockMin()), text:'The ' + money(SPAIN.fee) + ' Spain excursion fee for ' + n + ' is still unpaid.' });
+  }));
+}
+setInterval(() => { try { if (window.__schoolOpen) fdRemind(); } catch (e) { console.warn('reminders', e); } }, 5000);
+
+/* Admissions and Day / Boarding transfers */
+const fdAdmin = () => OWN.staff.find(t => t.type === 'admin');
+const fdReqs = () => OWN.transfers || (OWN.transfers = []);
+function fdRequest(n){
+  if (fdReqs().some(r => r.n === n)) return;
+  const to = boardOf(n) ? 'day' : 'boarding';
+  fdReqs().push({ n, to, signs:Math.random() < 0.9, at:gameNow + rnd(20, 50), consent:false });
+  fdNote('📝 Transfer request: ' + n + ' to ' + to + '. Consent form sent to parents');
+}
+function fdTransfer(n, byOwner){
+  const r = fdReqs().find(x => x.n === n); if (!r) return;
+  const say = m => { if (byOwner) toast(m); };
+  if (!r.consent) return say('Signed consent form not received yet.');
+  if (r.to === 'boarding' && !['boys', 'girls'].some(d => brdBeds(d) > 0)) return say('No free dorm bed.');
+  if (r.to === 'boarding') ACT.boardon(n); else ACT.boardoff(n);
+  if (!!boardOf(n) !== (r.to === 'boarding')) return;
+  OWN.transfers = fdReqs().filter(x => x !== r);
+  fdNote('🔁 ' + n + ' is now a ' + (r.to === 'day' ? 'day pupil' : 'boarder') + ', processed by ' + (byOwner ? 'Owner' : fdAdmin().short));
+}
+function fdAdmHTML(){
+  const roster = openWings().map(w => `<div>${WINGS[w].name}: ${kidsIn(w).length} pupils (${kidsIn(w).filter(n => boardOf(n)).length} boarding)</div>`).join('');
+  return '<hr><b>Admissions and transfers</b>' + roster + `<div><button data-a="auto">Auto-register applicants: ${OWN.fdAuto ? 'On' : 'Off'}</button> ${fdAdmin() ? '' : '(needs an Administrator)'}</div>` +
+    fdReqs().map(r => `<div>${r.n} → ${r.to}: ${r.consent ? 'consent verified' : 'awaiting consent'} <button data-a="tx:${r.n}">Process</button></div>`).join('');
+}
+const fdTried = new Set();
+function fdAdmTick(){
+  OWN.transfers = fdReqs().filter(r => OWN.kids.includes(r.n));
+  fdReqs().forEach(r => { if (!r.consent && r.signs && gameNow >= r.at){ r.consent = true; fdNote('✍️ Consent form verified for ' + r.n); fdDraw(); } });
+  if (!fdAdmin()) return;
+  fdReqs().filter(r => r.consent).forEach(r => fdTransfer(r.n, false));
+  const a = OWN.fdAuto && OWN.applicants.find(x => !fdTried.has(x.id));
+  if (a){
+    fdTried.add(a.id); const before = OWN.kids.length; ACT.approve(a.id);
+    if (OWN.kids.length > before){ fdNote('🎓 Registered: ' + a.child + ', added to the class roster'); fdDraw(); }
+  }
+}
+setInterval(() => { try { if (window.__schoolOpen) fdAdmTick(); } catch (e) { console.warn('admissions', e); } }, 3000);
+
+/* report cards, hall tickets and canteen headcount */
+function fdExamHTML(){
+  try {
+    const here = OWN.kids.filter(n => !homeToday(n)), cant = here.filter(dinesInCanteen), paid = a => a.filter(n => feedCleared(n)).length, room = here.filter(n => !dinesInCanteen(n)), sit = exSitters().filter(n => !homeToday(n)).length;
+    return `<hr><b>Exams and canteen</b><div><button data-a="cards">Report cards</button> <button data-a="tickets">Hall tickets and seating</button></div><div>Lunch today: canteen ${cant.length} (${paid(cant)} fee cleared), in class ${room.length} (${paid(room)} cleared)</div><div>Next post-exam order: ${sit} Loaded Fries, ${sit} Tiramisu, ${sit} Matcha</div>`;
+  } catch (e) { console.warn('exam desk', e); return ''; }
+}
+function fdPrint(kind){
+  const byYear = (a, b) => gradeLevelOf(a).ord - gradeLevelOf(b).ord || a.localeCompare(b);
+  const t = termNow().term, ex = exNextExam();
+  let body = '';
+  if (kind === 'cards'){
+    if (!t) return toast('No term is available for report cards.');
+    body = OWN.kids.slice().sort(byYear).map(n => {
+      const c = ecCalc(t.id, n), marks = pupilOf(n).hist.filter(h => h.id.startsWith(t.id));
+      return `<section><h2>Official Termly Report Card</h2><p><b>${n}</b> · ${roomLabel(roomKeyOf(n))} · ${t.name || t.id}</p><h3>Lesson records</h3>` +
+        (c ? Object.keys(c.det).map(k => `<div>${ecParts(n)[k][0]}: ${c.det[k]}/10</div>`).join('') + `<div><b>Continuous assessment: ${c.ec}%</b></div>` : '<p>No lesson records yet.</p>') +
+        '<h3>Exam scores (out of 100)</h3>' + (marks.map((h, i) => `<div>Exam ${i + 1}: ${h.s}/100</div>`).join('') || '<p>No exam sat yet.</p>') + '</section>';
+    }).join('');
+  } else {
+    if (!ex) return toast('No upcoming exam found.');
+    const held = n => (EXP().dec[n] || {}).st === 'final' && exOwing(n).total > 0;
+    const all = exSitters().sort(byYear), ok = all.filter(n => !held(n));
+    const seat = i => 'Row ' + String.fromCharCode(65 + Math.floor(i / 8) % 26) + (Math.floor(i / 208) || '') + ', Seat ' + (i % 8 + 1);
+    body = `<h2>${ex.name}: seating chart</h2>` + ok.map((n, i) => `<div>${seat(i)}: ${n} (${roomLabel(roomKeyOf(n))})</div>`).join('') +
+      `<p>Permit held (fees unpaid): ${all.filter(held).join(', ') || 'none'}</p>` +
+      ok.map((n, i) => `<div style="border:2px dashed #333;padding:10px;margin:10px 0;break-inside:avoid"><b>EXAM HALL TICKET</b><br>${n} · ${roomLabel(roomKeyOf(n))}<br>${ex.name} · ${new Date(ex.date).toDateString()}<br>${seat(i)}</div>`).join('');
+  }
+  const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to open the printable page.');
+  w.document.write('<meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{font:14px system-ui;margin:16px}section{break-after:page}@media print{button{display:none}}</style><button onclick="print()">Print</button>' + (body || '<p>Nothing to print yet.</p>'));
+  w.document.close();
+}
+
+/* monthly payroll and supply inventory */
+const PAY_LIMIT = 500;   // orders above this need the Owner
+function payState(){ return OWN.payroll || (OWN.payroll = { month:dateKey().slice(0, 7), accrued:0, due:[], asks:[], stationery:200, paper:500 }); }
+function payRoll(){
+  const P = payState(), m = dateKey().slice(0, 7); if (P.month === m) return;
+  if (P.accrued > 0){ P.due.push({ month:P.month, amt:Math.round(P.accrued) }); OWN.notes.push('💼 Payroll for ' + P.month + ' (' + money(P.accrued) + ') needs your approval in Staff Report.'); toast('Monthly payroll is ready for approval.'); }
+  P.month = m; P.accrued = 0;
+}
+function payAccrue(x){ payRoll(); payState().accrued += x; try { payStock(); } catch (e) { console.warn('stock', e); } }
+const PAY_OFFICE = { stationery:{ n:'Stationery pack', qty:200, price:150, low:50 }, paper:{ n:'Exam paper reams', qty:1000, price:180, low:300 } };
+function payOrder(id, name, price, apply){
+  const P = payState(); if (P.asks.some(a => a.id === id)) return;
+  if (price <= PAY_LIMIT && OWN.cash >= price) apply();
+  else { P.asks.push({ id, name, price }); OWN.notes.push('💼 Budget approval needed: ' + name + ' (' + money(price) + ').'); }
+}
+function payBuyOffice(k){ const it = PAY_OFFICE[k]; OWN.cash -= it.price; OWN.spend.supplies += it.price; logTx(it.n, -it.price); payState()[k] += it.qty; }
+function payStock(){
+  const P = payState();
+  P.stationery = Math.max(0, P.stationery - Math.ceil(OWN.kids.length * 0.2));
+  Object.keys(PAY_OFFICE).forEach(k => { const it = PAY_OFFICE[k]; if (P[k] < it.low) payOrder(k, it.n, it.price, () => payBuyOffice(k)); });
+  ['snacks', 'hygiene'].forEach(k => {
+    if (daysLeft(k) > 2) return;
+    const need = useDay()[k] * 5, list = CATALOG[k].items.slice().sort((a, b) => a.qty - b.qty), it = list.find(x => x.qty >= need) || list[list.length - 1];
+    payOrder(it.id, it.name, it.price, () => ACT.order(it.id));
+  });
+}
+{ const sit = sitExam; sitExam = function (ex){ const r = sit.apply(this, arguments); try { const P = payState(); P.paper = Math.max(0, P.paper - exSitters().length * 6); } catch (e) { console.warn('exam paper', e); } return r; }; }
+Object.assign(ACT, {
+  paywage(m){
+    const P = payState(), d = P.due.find(x => x.month === m); if (!d) return;
+    if (OWN.cash < d.amt) return toast('Not enough cash to run payroll.');
+    OWN.cash -= d.amt; logTx('Staff salaries for ' + m, -d.amt); P.due = P.due.filter(x => x !== d); toast('Salaries paid for ' + m + '.');
+  },
+  payok(id){
+    const P = payState(), a = P.asks.find(x => x.id === id); if (!a) return;
+    if (OWN.cash < a.price) return toast('Not enough cash.');
+    if (PAY_OFFICE[id]) payBuyOffice(id); else ACT.order(id);
+    P.asks = P.asks.filter(x => x !== a);
+  },
+  payno(id){ const P = payState(); P.asks = P.asks.filter(x => x.id !== id); }
+});
+{ const view = viewRpt; viewRpt = function (){
+  payRoll(); const P = payState(), btn = (act, v, t) => `<button type="button" class="o-b g" data-act="${act}" data-v="${v}">${t}</button>`;
+  return `<section class="o-sec"><h3>Budget approvals <small>Payroll and major orders</small></h3>` +
+    (P.due.map(d => `<p>Salaries ${d.month}: ${money(d.amt)} ${btn('paywage', d.month, 'Approve and pay')}</p>`).join('') + P.asks.map(a => `<p>${a.name}: ${money(a.price)} ${btn('payok', a.id, 'Approve')} ${btn('payno', a.id, 'Decline')}</p>`).join('') || '<p class="o-empty">Nothing needs you.</p>') +
+    `<p class="o-note">Salaries building up this month: ${money(P.accrued)} · Stationery: ${P.stationery} · Exam paper: ${P.paper} sheets · Canteen: ${OWN.stock.snacks} servings</p></section>` + view.apply(this, arguments);
+}; }
+setInterval(() => { try { if (window.__schoolOpen) payRoll(); } catch (e) { console.warn('payroll', e); } }, 10000);
+
+/* Parents' PTA & Official Updates group */
+const PTA_PARENTS = ['Mrs. Mensah (Year 6 Mum)', 'Dr. Boateng (Year 10 Dad)', 'Mr. Osei (Year 1 Dad)', 'Auntie Efua (Year 4 Mum)'];
+const PTA_TALK = ['Good evening everyone. Has anyone seen the latest school update?', 'Please, what time are Saturday classes? 9:40, right?', 'My ward came home so excited today 😊', 'Is the school bus on the same route this week?', 'Kindly remind us about the feeding fee, I don\'t want to forget.', 'Anyone else helping with revision tonight? 📚', 'Thank you to the teachers for their hard work 🙏', 'Can the PTA discuss the Spain excursion payment plan?'];
+const PTA_STAFF = [['head', 'Head Teacher', 'Please see that pupils revise tonight and arrive before morning assembly.'], ['admin', 'Administrator', 'Official update: kindly check your invoices and return any outstanding consent forms.'], ['reception', 'Receptionist', 'Reminder from the front desk: bring your ID for any early pick-up.']];
+const ptaMsgs = () => OWN.pta || (OWN.pta = []);
+function ptaOpen(){
+  const d = clockDate(), m = clockMin();
+  if (restDay(d)) return m >= 480 && m < 1260;
+  return m >= (d.getDay() === 6 ? 840 : CLOSE_MIN + 60) && m < 1260;
+}
+function ptaPost(who, text, badge, mine){
+  const L = ptaMsgs(); L.push({ who, text, badge, mine, t:fmtTime(clockMin()), day:dateKey() }); if (L.length > 60) L.shift();
+  const typing = document.activeElement && document.activeElement.id === 'pta-in';
+  if (OWN.tab === 'pta' && !typing && document.getElementById('pta-box')) renderOwner();
+}
+function viewPta(){
+  const rows = ptaMsgs().map(x => `<div style="background:${x.mine ? '#DCF8C6' : '#fff'};color:#111;border-radius:10px;padding:7px 10px;margin:6px ${x.mine ? '0 6px 32px' : '32px 6px 0'}"><b style="color:#075E54">${escH(x.who)}</b>${x.badge ? ' <span style="color:#1D9BF0">✔ Verified ' + x.badge + '</span>' : ''}<div>${escH(x.text)}</div><small style="color:#777">${x.day} · ${x.t}</small></div>`).join('');
+  return `<section class="o-sec" id="pta-box"><h3>Parents' PTA & Official Updates <small>${ptaOpen() ? 'Active: home hours' : 'Quiet: parents post after school and on weekends'}</small></h3><div style="background:#ECE5DD;padding:8px;border-radius:10px">${rows || '<p style="color:#555">No messages yet.</p>'}</div>
+    <input id="pta-in" placeholder="Post an announcement as Owner" style="width:100%;box-sizing:border-box;padding:10px;margin:8px 0"><button type="button" class="o-b g" data-act="ptasend" data-v="1">Send</button></section>`;
+}
+ACT.ptasend = () => { const el = document.getElementById('pta-in'), text = el && el.value.trim(); if (!text) return; el.blur(); ptaPost('School Owner', text.slice(0, 300), 'Admin', true); };
+let ptaNext = 0;
+function ptaTick(){
+  if (!OWN.kids.length || !ptaOpen() || Date.now() < ptaNext) return;
+  ptaNext = Date.now() + rnd(25000, 60000);
+  const staff = PTA_STAFF.filter(r => OWN.staff.some(t => t.type === r[0]));
+  const last = ptaMsgs().slice(-6).map(x => x.text);
+  if (staff.length && Math.random() < 0.2){
+    const r = pickOne(staff); if (!last.includes(r[2])) return ptaPost(OWN.staff.find(t => t.type === r[0]).name, r[2], r[1]);
+  }
+  const fresh = PTA_TALK.filter(t => !last.includes(t));
+  ptaPost(pickOne(PTA_PARENTS), pickOne(fresh));
+}
+setInterval(() => { try { ptaTick(); } catch (e) { console.warn('pta', e); } }, 3000);
+TABS.splice(5, 0, ['pta', "👪 Parents' PTA"]);
+tabsEl.innerHTML = TABS.map(([id, nm]) => `<button type="button" role="tab" class="o-tab" data-act="tab" data-v="${id}">${nm}</button>`).join('');
+
+/* parent inquiries: WhatsApp / desk routing */
+function fdAsk(){
+  const q = pickOne([
+    ['tuition', 'How much is tuition this term?', 'Tuition is ' + money(OWN.termFee) + ' per term.'],
+    ['feeding', 'What is the daily feeding fee?', 'The feeding fee is ' + money(OWN.feedFee) + ' per child per day, paid every morning at Reception or to the Bus Escort Teacher.'],
+    ['saturday', 'What time are Saturday classes?', 'Saturday classes run from 9:40 AM to 1:00 PM.'],
+    ['trip', 'How much is the Spain excursion?', 'The Spain excursion is ' + money(SPAIN.fee) + ' per pupil.'],
+    ['legal', 'I am taking the school to my lawyer over how my complaint was handled.'],
+    ['status', 'Please change my child\'s enrolment status.']
+  ]), [k, text, answer] = q, from = (Math.random() < 0.5 ? 'Mr ' : 'Mrs ') + pickOne(SURNAMES), via = pickOne(['WhatsApp', 'Desk']);
+  const g = fdGuard(), adm = OWN.staff.find(t => t.type === 'admin');
+  let out;
+  const mover = k === 'status' && boardingOpen() && OWN.kids.length ? pickOne(OWN.kids) : null;
+  if (mover) fdRequest(mover);
+  if (k === 'legal'){   // goes straight to Legal, with or without a receptionist
+    const G = LG(); G.nextId = G.nextId || 1;
+    if (G.cases.length < 2) G.cases.push({ id:G.nextId++, role:'contract', title:'Parent legal threat: ' + from, exp:600, age:0, adhoc:false, day:dateKey() });
+    out = 'Routed to the School Legal Team' + (legalRed('contract') ? '' : ' (no contract counsel retained: check the Legal tab)');
+  } else if (!g) out = 'Unanswered: no receptionist, waiting for you';
+  else if (k === 'status') out = adm ? 'Routed to the Administrator, ' + adm.short : 'No Administrator hired: passed to you';
+  else out = g.short + ' replied: ' + answer;
+  pmPush({ from:from + ' · ' + via, when:'billing', mood:k === 'legal' || !g ? 'warn' : 'info', time:fmtTime(clockMin()), text:text + ' → ' + out });
+  fdLog().push(fmtTime(clockMin()) + ' · 💬 ' + via + ', ' + from + ': ' + text + ' → ' + out);
+  if (fdLog().length > 40) fdLog().shift();
+  if (k === 'legal' || k === 'status' || !g) toast('💬 ' + from + ': ' + out);
+  fdDraw();
+}
+let fdAskAt = 0;
+setInterval(() => { try { if (!window.__schoolOpen || !OWN.kids.length) return; if (!fdAskAt) fdAskAt = gameNow + 40; if (gameNow >= fdAskAt){ fdAskAt = gameNow + rnd(70, 140); fdAsk(); } } catch (e) { console.warn('inquiries', e); } }, 1000);
+/* ======================================================================
+   BOARDING STAFF AUTOPILOT + LEGAL TEAM AUTOPILOT
+   Housemasters / Housemistresses process parent Day <-> Boarding requests on their own and flag only fee or capacity conflicts to you.
+   The School Legal Team (when counsel is retained) signs off and files the Spain waivers, chases them, sends fee-recovery notices to
+   debtors and handles routine complaints; it alerts you only for a MAJOR settlement or a policy that needs your sign-off.
+   ====================================================================== */
+const matronStaff = () => OWN.staff.find(t => t.type === 'matron');
+{
+  const _bd = brqDecide;
+  brqDecide = function(r, how, auto){
+    try {
+      if (auto && how === 'ok' && r && r.st === 'pending' && matronStaff()){
+        const F = FEEDS(), owed = F.owed[r.kid] || 0; let why = '';
+        if (r.dir === 'board'){ if (owed > 0 || !brdFeePaid(r.kid)) why = 'fees are outstanding (' + money(owed) + ')'; else if (brqOpen() && !brqFree()) why = 'no bed is free'; }
+        if (why){
+          if (!r.flag){ r.flag = why; r.autoAt = Infinity; const m = matronStaff(); OWN.notes.push('🛏️ ' + m.short + ' flagged a boarding request for you: ' + brqFirst(r.kid) + ' (' + why + '). Everything else is handled automatically.'); }
+          return false;
+        }
+        const res = _bd.apply(this, arguments); if (res !== false && r.st !== 'pending') r.by = matronStaff().short + ' (boarding staff)'; return res;
+      }
+    } catch (e) { console.warn('boarding autopilot', e); }
+    return _bd.apply(this, arguments);
+  };
+}
+setInterval(() => { try { const B = BRQ(); if (matronStaff() && !B.autoSet){ B.autoSet = 1; B.mode = 'auto'; OWN.notes.push('🛏️ Your Housemaster / Housemistress now processes Day and Boarding requests automatically and flags only fee or capacity conflicts to you.'); } } catch (e) { /* optional */ } }, 4000);
+function legalAutoDay(notes){
+  const L = LG(), X = LX(), ct = L.team.contract, ed = L.team.edu, out = [], alerts = [];
+  /* Spain excursion: sign-off, waivers, reminders */
+  if (ct){
+    try { const x = lxSpainCur(); if (x){
+      if (!x.lg.signoff){ ACT.spainsign(); if (x.lg.signoff) out.push('signed off the Spain excursion terms and waiver'); }
+      if (x.lg.signoff){ const before = Object.keys(x.lg.w).length; ACT.spainwaiver(); const sent = Object.keys(x.lg.w).length - before; if (sent > 0) out.push('filed ' + sent + ' excursion waiver' + (sent === 1 ? '' : 's') + ' (₵8,500 Spain trip)'); ACT.spainchase(); }
+    } } catch (e) { console.warn('legal auto spain', e); }
+    /* fee recovery: demand and final notices go out by themselves; a letter before action needs you */
+    try { if (lxAdopted('feeterms')){ let n = 0, esc = 0; lxDebtors().forEach(d => { const dn = X.dn[d.k] || { sent:[] }, ss = dn.sent.map(y => y.s), today = dn.sent.some(y => y.day === dateKey()); if (today || !d.rem) return;
+        if (!ss.includes('demand')){ ACT.debtnotice(d.k + '|demand'); n++; } else if (!ss.includes('final') && dn.sent.some(y => y.s === 'demand' && y.day !== dateKey())){ ACT.debtnotice(d.k + '|final'); n++; } else if (ss.includes('final') && !ss.includes('counsel')) esc++; });
+      if (n) out.push('sent ' + n + ' fee-recovery notice' + (n === 1 ? '' : 's') + ' to debtors'); if (esc) alerts.push(esc + ' debtor famil' + (esc === 1 ? 'y has' : 'ies have') + ' reached the final notice: a letter before action needs your approval'); } } catch (e) { console.warn('legal auto debt', e); }
+  }
+  /* boarding consent verification */
+  try { if (boardingOpen()){ const bs = Object.keys(OWN.boarders || {}).filter(k => OWN.kids.includes(k)), ok = bs.filter(k => lxBfOK(k)).length, pend = bs.filter(k => lxBfPending(k)).length;
+    if (bs.length || pend) out.push('verified boarding consent forms (' + ok + ' signed' + (pend ? ', ' + pend + ' awaiting parents' : '') + ')');
+    if (!lxAdopted('boardpack')) alerts.push('the Boarding Liability & Medical Consent pack is drafted and needs your policy sign-off'); } } catch (e) { /* optional */ }
+  /* other drafted policies awaiting sign-off (once each) */
+  try { X.alerted = X.alerted || {}; Object.keys(LX_POL).forEach(id => { if (!lxAdopted(id) && L.team[LX_POL[id].role] && !X.alerted[id] && id !== 'boardpack'){ X.alerted[id] = 1; alerts.push('policy ready for your sign-off: ' + LX_POL[id].n); } }); } catch (e) { /* optional */ }
+  /* routine complaints and the cane: handled by education counsel; only a large claim reaches you */
+  try { const D = ldsDis().dis; if (ed && D.length) out.push('handled ' + D.length + ' routine parent complaint' + (D.length === 1 ? '' : 's') + ' (including any corporal punishment liability)');
+    D.forEach(d => { if (d.claim >= 3000 && !d.bigAlert){ d.bigAlert = 1; alerts.push('MAJOR settlement needs your decision: ' + (d.parent || 'a parent') + ' re ' + (d.first || 'a pupil') + ' (claim ' + money(d.claim) + ')'); } }); } catch (e) { /* optional */ }
+  if (out.length){ lxLog('Legal Team autopilot: ' + out.join('; ') + '.'); notes.push('⚖️ Legal Team: ' + out.join('; ') + '.'); }
+  alerts.forEach(a => notes.push('🔔 Legal Team alert: ' + a + '.'));
+}
+
+/* ======================================================================
+   END-OF-DAY STAFF REPORT (Owner's Laptop tab): what every department handled automatically today, and only the few items that need YOU.
+   Built from real game state at the end of each day. Read-only: it changes no marks, fees or pupils.
+   ====================================================================== */
+const RPT = () => { const R = OWN.rpt || (OWN.rpt = {}); R.hist = R.hist || []; return R; };
+function staffReportData(){
+  const dk = dateKey(), day = labelOf(dk), D = [], N = [], nk = OWN.kids.length, tch = teachers(), sup = t => OWN.staff.filter(x => x.type === t);
+  const today = l => (l || []).filter(x => x.d === day || x.day === dk).map(x => x.t);
+  const H = headStaff();
+  if (H){ const hl = (OWN.lead && OWN.lead.log || []).filter(x => x.d === day).map(x => x.t); D.push({ ic:'🎓', n:'Head Teacher ' + H.short, items:hl.length ? hl.slice(0, 5) : ['On duty; nothing to report.'] }); }
+  { const young = OWN.kids.filter(k => { try { return cpOrd(k) < 2; } catch (e) { return false; } }).length;
+    D.push({ ic:'👩‍🏫', n:'Class & Subject Teachers', items:[tch.length + ' teacher' + (tch.length === 1 ? '' : 's') + ' delivered today\'s lessons with 10-point classwork recorded (2+ activities per class)', young + ' pupil' + (young === 1 ? '' : 's') + ' below Year 2 served lunch in class'].concat(window.__satWk ? ['Saturday session run: notes copied and explained only'] : []) }); }
+  { const ck = sup('cook')[0]; if (ck){ let ok = 0; OWN.kids.forEach(k => { try { if (feedCleared(k) || brdMealOK(k)) ok++; } catch (e) { /* optional */ } }); const P = PTE(), packs = P.day === dk ? P.dayList.length + P.brd.length : 0;
+    D.push({ ic:'🍽️', n:'Canteen & Catering', items:['Feeding Fee roll checked: ' + ok + ' served, ' + (nk - ok) + ' not served (fee unpaid)', 'Year 2+ meals served in the canteen; trays plated for Reception and Year 1'].concat(packs ? [packs + ' post-exam packs (Loaded Fries, Tiramisu & Matcha) prepared and handed out'] : []) }); } }
+  { const m = sup('matron'); if (m.length){ const B = BRQ(), bs = Object.keys(OWN.boarders || {}).filter(k => OWN.kids.includes(k)).length; D.push({ ic:'🛏️', n:'Housemasters / Housemistresses', items:[bs + ' boarder' + (bs === 1 ? '' : 's') + ': evening prep, lights-out and phone cabinet run on schedule', B.n.auto + ' Day/Boarding request' + (B.n.auto === 1 ? '' : 's') + ' processed automatically so far'] }); } }
+  { const L = LG(), lg = today(L.log); if (Object.keys(L.team).length || lg.length) D.push({ ic:'⚖️', n:'School Legal Team', items:lg.length ? lg.slice(0, 4) : ['No new legal matters today.'] }); }
+  { const g = sup('guard').length; if (g || sup('driver').length || sup('escort').length){ const late = RQ.day === dk ? RQ.served + RQ.flagged : 0, riders = OWN.kids.filter(k => { try { return isRider(k); } catch (e) { return false; } }).length, it = [];
+    if (g) it.push('Gate traffic directed; uniforms and arrival times checked at the entrance' + (late ? ' (' + late + ' sent to Reception: late or fee pending)' : ''));
+    if (sup('driver').length) it.push('School bus routes run morning and afternoon for ' + riders + ' rider' + (riders === 1 ? '' : 's')); D.push({ ic:'🛡️', n:'Security & Bus Team', items:it.length ? it : ['On duty.'] }); } }
+  { const c = sup('cleaner').length, gk = sup('groundskeeper').length, mt = sup('maintenance').length, co = sup('coach').length; if (c || gk || mt || co){ const it = [];
+    if (c) it.push('Classrooms, toilets and corridors cleaned; litter cleared'); if (gk) it.push('Sports ground mowed, marked and checked'); if (mt) it.push('Maintenance rounds completed'); if (co) it.push('Sports practice and ground set-up run'); D.push({ ic:'🧹', n:'Cleaners & Groundskeepers', items:it }); } }
+  /* items that genuinely need the Owner */
+  try { const hd = (OWN.lead && OWN.lead.desk || []).filter(x => !x.done && OWN.kids.includes(x.n)); hd.forEach(x => N.push({ p:x.kind === 'expel' ? 1 : 2, t:(x.kind === 'expel' ? '⛔ Expulsion decision: ' : '📥 Major incident sign-off: ') + String(x.n).split(' ')[0] + ' (' + x.offence + ')', where:'Leadership tab' })); } catch (e) { /* optional */ }
+  try { BRQ().reqs.filter(r => r.st === 'pending' && r.flag).forEach(r => N.push({ p:2, t:'🛏️ Boarding request flagged: ' + brqFirst(r.kid) + ' (' + r.flag + ')', where:'Boarding tab' })); } catch (e) { /* optional */ }
+  try { ldsDis().dis.filter(d => d.claim >= 3000).forEach(d => N.push({ p:1, t:'⚖️ Major settlement: ' + (d.parent || 'a parent') + ' re ' + (d.first || 'a pupil') + ' (claim ' + money(d.claim) + ')', where:'Legal & Compliance tab' })); } catch (e) { /* optional */ }
+  try { const L = LG(); Object.keys(LX_POL).forEach(id => { if (!lxAdopted(id) && (L.team[LX_POL[id].role] || (id === 'boardpack' && boardingOpen()))) N.push({ p:3, t:'✍️ Policy awaiting your sign-off: ' + LX_POL[id].n, where:'Legal & Compliance tab' }); }); } catch (e) { /* optional */ }
+  try { const need = 7 * (salaryDay() + utilDay()); if (OWN.cash < need) N.push({ p:1, t:'💰 Cash is below one week of running costs (' + money(OWN.cash) + ' of ' + money(need) + ')', where:'Finance Ledger' }); } catch (e) { /* optional */ }
+  N.sort((a, b) => a.p - b.p);
+  return { day:dk, label:day, depts:D, needs:N.slice(0, 6), more:Math.max(0, N.length - 6) };
+}
+function staffReportBuild(notes){
+  const R = RPT(), d = staffReportData(); R.hist = R.hist.filter(x => x.day !== d.day); R.hist.unshift(d); R.hist.length = Math.min(R.hist.length, 7); R.unseen = true;
+  notes.push('📋 End-of-Day Staff Report ready (Staff Report tab): ' + d.depts.length + ' departments handled today automatically; ' + (d.needs.length ? d.needs.length + ' item' + (d.needs.length === 1 ? '' : 's') + ' need you.' : 'nothing needs you.'));
+}
+function viewRpt(){
+  const d = staffReportData(), R = RPT(); R.unseen = false;
+  const needs = d.needs.length ? d.needs.map(x => `<div class="o-item"><div class="o-main"><b>${escH(x.t)}</b><span>Go to: ${escH(x.where)}</span></div></div>`).join('') + (d.more ? `<p class="o-note">+ ${d.more} lower-priority item${d.more === 1 ? '' : 's'}.</p>` : '') : '<p class="o-ok">✅ Nothing needs your signature or intervention. Your staff have it covered.</p>';
+  const depts = d.depts.map(x => `<div class="o-item col"><div class="o-main"><b>${x.ic} ${escH(x.n)}</b><span>${x.items.map(escH).join('<br>')}</span></div></div>`).join('') || '<p class="o-empty">Hire staff and their daily work will be reported here.</p>';
+  const past = R.hist.filter(x => x.day !== d.day).slice(0, 5).map(x => `<tr><td>${escH(x.label)}</td><td>${x.depts.length} departments</td><td>${x.needs.length ? x.needs.length + ' needed you' : 'none needed you'}</td></tr>`).join('');
+  return `<section class="o-sec"><h3>Needs you <small>${escH(d.label)} · ${d.needs.length} item${d.needs.length === 1 ? '' : 's'}</small></h3>${needs}</section>
+    <section class="o-sec"><h3>Handled automatically today <small>by each department</small></h3>${depts}</section>
+    ${past ? `<section class="o-sec"><h3>Previous reports</h3>${oTbl(['Day', 'Departments', 'Owner items'], past)}</section>` : ''}`;
+}
+TABS.splice(1, 0, ['rpt', '📋 Staff Report']);
+
 }
 window.__creatorOn = true; window.__getModels = getModels; window.__yMap = yMap; window.__THREE = THREE;
 initCreator();
@@ -18019,5 +19351,6 @@ document.getElementById('start').addEventListener('click', async (ev) => {
 });
 window.__openCreator = () => { document.getElementById('creator').style.display = ''; window.__creatorOn = true; document.getElementById('done').hidden = true; };
 if (location.hash === '#skip') document.getElementById('start').click();
+
 </script>
 </body></html>
