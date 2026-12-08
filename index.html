@@ -413,6 +413,21 @@ body,#game{font-feature-settings:"tnum" 1,"ss01" 1}
 #game .tools button:hover{background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,.1));transform:scale(1.06)}
 #game .tools button:active{transform:translateY(2px) scale(.97);background:rgba(255,255,255,.2);box-shadow:none}
 #game .tools button.wide{color:var(--g-gold);font-weight:800;letter-spacing:.3px}
+/* drone camera: touch sticks + telemetry */
+#game .dstick{position:absolute;bottom:max(14px,env(safe-area-inset-bottom,0px));width:96px;height:96px;border-radius:50%;z-index:2;touch-action:none;display:none;background:radial-gradient(circle,rgba(255,255,255,.12),rgba(255,255,255,.04) 62%,transparent 63%),rgba(12,32,29,.3);border:2px solid rgba(255,255,255,.3);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#game .dstick.l{left:max(14px,env(safe-area-inset-left,0px))}
+#game .dstick.r{right:calc(max(10px,env(safe-area-inset-right,0px)) + 62px)}
+#game .dstick i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(255,255,255,.55));box-shadow:0 3px 8px rgba(0,0,0,.35);transition:transform .12s;pointer-events:none}
+#game .dstick.hot i{transition:none}
+#game .dstick s{position:absolute;text-decoration:none;font:700 9px/1 var(--font-body);color:rgba(255,255,255,.75);pointer-events:none}
+#game .dstick s.t{top:4px;left:50%;transform:translateX(-50%)}
+#game .dstick s.b{bottom:4px;left:50%;transform:translateX(-50%)}
+#game .dstick s.lf{left:5px;top:50%;transform:translateY(-50%)}
+#game .dstick s.rt{right:5px;top:50%;transform:translateY(-50%)}
+#game .stage.dpad .dstick{display:block}
+#game .stage.dpad .tip{bottom:122px}
+#game .dtel{position:absolute;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom,0px));z-index:2;pointer-events:none;display:none;padding:4px 9px;border-radius:12px;background:var(--g-glass);border:1px solid var(--g-edge);color:var(--g-text);font:700 10px/1.35 var(--font-body);letter-spacing:.4px;white-space:pre;text-align:center}
+#game .stage.drn .dtel{display:block}
 /* tip toast */
 #game .tip{background:var(--g-glass);color:var(--g-text);border:1px solid var(--g-edge);border-left:4px solid var(--tc,var(--g-em));border-radius:14px;box-shadow:var(--lift);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);animation:uiRise .45s var(--pop) both}
 #game .tip b{color:#fff;font-family:var(--font-display);font-weight:500;font-size:14px}
@@ -728,7 +743,7 @@ body,#game{font-feature-settings:"tnum" 1,"ss01" 1}
 </div></header>
 
 <main class="stage" id="stage">
-  <canvas id="map" tabindex="0" aria-label="3D dollhouse view of the preschool compound with locked expansion plots"></canvas>
+  <canvas id="map" tabindex="0" aria-label="3D drone view of the school compound with locked expansion plots. Drag to look around."></canvas>
   <div class="labels" id="labels"></div>
   <div class="tools">
     <button type="button" id="rotl" aria-label="Rotate view left">↺</button>
@@ -736,9 +751,10 @@ body,#game{font-feature-settings:"tnum" 1,"ss01" 1}
     <button type="button" id="zin" aria-label="Zoom in">+</button>
     <button type="button" id="zout" aria-label="Zoom out">−</button>
     <button type="button" id="fit" class="wide" aria-label="Switch between compound view and whole map">Map</button>
+    <button type="button" id="cam" class="wide" aria-label="Camera mode: tap to switch between Drone and Orbit">Drone</button>
     <button type="button" id="qual" class="wide" aria-label="Graphics quality: tap to cycle Auto, High, Low. Number is frames per second">A60</button>
   </div>
-  <div class="tip" id="tip" style="--tc:var(--blue)"><b>Drag to pan, scroll or pinch to zoom</b><span>Right-drag, ↺ ↻ or Q / E to rotate. Tap a room or a locked plot.</span></div>
+  <div class="tip" id="tip" style="--tc:var(--blue)"><b>Drone camera: drag to look around</b><span>Fly with the sticks or W A S D. Space / C = up / down, Q / E = turn, scroll or pinch = fly in. Tap a room or plot.</span></div>
   <div class="loading" id="loading"><div>Building the preschool…<small id="loadmsg">Loading 3D engine</small><span class="lbarw"><i id="lbar"></i></span><div id="lrec" hidden><p id="lrecmsg"></p><div class="lbtns"><button type="button" id="lretry">Try again</button><button type="button" id="llite">Try Lite graphics</button><button type="button" id="lwait" hidden>Keep waiting</button><button type="button" id="lfresh" class="lwarn">Start fresh</button></div></div></div></div>
 </main>
 
@@ -917,7 +933,7 @@ class OrbitControls {
     const dist = () => { const [a, b] = [...ptrs.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
     const mid = () => { const [a, b] = [...ptrs.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
     el.addEventListener('contextmenu', e => e.preventDefault());
-    el.addEventListener('pointerdown', e => { ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button }); el.setPointerCapture(e.pointerId); if (ptrs.size === 2) { last = dist(); lastMid = mid(); } });
+    el.addEventListener('pointerdown', e => { if (!this.enabled) return; ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button }); el.setPointerCapture(e.pointerId); if (ptrs.size === 2) { last = dist(); lastMid = mid(); } });
     el.addEventListener('pointermove', e => {
       const p = ptrs.get(e.pointerId); if (!p) return;
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
@@ -926,8 +942,8 @@ class OrbitControls {
     });
     const up = e => { ptrs.delete(e.pointerId); last = 0; };
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-    el.addEventListener('wheel', e => { e.preventDefault(); this.scale *= Math.pow(0.95, -e.deltaY / 100 * this.zoomSpeed * 3); }, { passive: false });
-    this.az = 0;
+    el.addEventListener('wheel', e => { e.preventDefault(); if (!this.enabled) return; this.scale *= Math.pow(0.95, -e.deltaY / 100 * this.zoomSpeed * 3); }, { passive: false });
+    this.az = 0; this.enabled = true;
   }
   rot(dx, dy) { const h = this.el.clientHeight; this.dTheta -= 2 * Math.PI * dx / h * this.rotateSpeed; this.dPhi -= 2 * Math.PI * dy / h * this.rotateSpeed; }
   panBy(dx, dy) {
@@ -937,6 +953,7 @@ class OrbitControls {
   }
   getAzimuthalAngle() { return this.az; }
   update() {
+    if (!this.enabled) return false;
     const off = this.camera.position.clone().sub(this.target), s = new THREE.Spherical().setFromVector3(off);
     s.theta += this.dTheta; s.phi = Math.min(this.maxPolarAngle, Math.max(this.minPolarAngle, s.phi + this.dPhi));
     s.radius = Math.min(this.maxDistance, Math.max(this.minDistance, s.radius * this.scale)); s.makeSafe();
@@ -3431,7 +3448,7 @@ function stepTween(dt){
   camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(s));
   if (tw.t >= 1) tw = null;
 }
-const fitDist = tiles => (tiles / 2) / (Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * camera.aspect) * 1.12;
+const fitDist = tiles => (tiles / 2) / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect) * 1.12;
 const compoundDist = () => clamp(fitDist(24.5), 14, 40);
 const mapDist = () => clamp(fitDist(62), 30, 82);
 const POLAR = Math.PI / 4;                                   // 45° dollhouse tilt
@@ -3511,8 +3528,8 @@ document.getElementById('roof').onclick = e => { roofMode = { auto:'on', on:'off
 document.getElementById('rotl').onclick = () => startTween({ dTheta: Math.PI / 2, dur:0.6 });
 document.getElementById('rotr').onclick = () => startTween({ dTheta:-Math.PI / 2, dur:0.6 });
 const zoomBy = f => { tw = null; const off = camera.position.clone().sub(controls.target); off.setLength(clamp(off.length() * f, controls.minDistance, controls.maxDistance)); camera.position.copy(controls.target).add(off); };
-document.getElementById('zin').onclick = () => zoomBy(1 / 1.3);
-document.getElementById('zout').onclick = () => zoomBy(1.3);
+document.getElementById('zin').onclick = () => DRONE.on ? droneDolly(1) : zoomBy(1 / 1.3);
+document.getElementById('zout').onclick = () => DRONE.on ? droneDolly(-1) : zoomBy(1.3);
 function setWhole(whole){
   wholeMap = whole; fitBtn.textContent = whole ? 'Zoom' : 'Map';
   startTween(whole ? { target:new THREE.Vector3(26, 0, 13), r:mapDist(), phi:POLAR } : { target:new THREE.Vector3(9.2, 0, 17), r:compoundDist(), phi:POLAR });
@@ -3569,7 +3586,7 @@ addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 addEventListener('blur', () => keys.clear());
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 function stepKeys(dt){
-  if (!keys.size) return;
+  if (!keys.size || DRONE.on) return;
   tw = null;
   const dist = camera.position.distanceTo(controls.target), sp = dist * 0.7 * dt;
   _f.subVectors(controls.target, camera.position); _f.y = 0; _f.normalize(); _r.crossVectors(_f, _up);
@@ -3584,6 +3601,156 @@ function stepKeys(dt){
   if (keys.has('+') || keys.has('=')) zoomBy(1 - 1.2 * dt);
   if (keys.has('-') || keys.has('_')) zoomBy(1 + 1.2 * dt);
 }
+
+
+/* ======================================================================
+   DRONE CAMERA: free flight (fly, climb, turn, gimbal tilt) with look-drag, touch sticks and a little banking.
+   The old orbit camera is still there behind the "Drone / Orbit" button.
+   ====================================================================== */
+const DRONE = { on:false, pos:new THREE.Vector3(), yaw:Math.PI / 4, pitch:-0.78, roll:0, vf:0, vr:0, vu:0, vyaw:0, vpitch:0,
+  stickL:{ x:0, y:0 }, stickR:{ x:0, y:0 }, twPrev:false, eff:30, tel:0, telTxt:'' };
+const DRONE_FOV = 48, DRONE_MIN_ALT = 1.3, DRONE_MAX_ALT = 80, DRONE_PITCH_MIN = -1.5, DRONE_PITCH_MAX = 0.45;
+const _dF = new THREE.Vector3(), _dH = new THREE.Vector3(), _dR = new THREE.Vector3(), _dT = new THREE.Vector3();
+const droneClampPitch = () => { DRONE.pitch = clamp(DRONE.pitch, DRONE_PITCH_MIN, DRONE_PITCH_MAX); };
+function droneFwd(out){ const cp = Math.cos(DRONE.pitch); return out.set(-Math.sin(DRONE.yaw) * cp, Math.sin(DRONE.pitch), -Math.cos(DRONE.yaw) * cp); }
+/* read heading / tilt / position back from the camera and its look-at point (after a fly-to, Home / Map, or the old tween code) */
+function droneSync(){
+  const t = controls.target, p = camera.position, dx = t.x - p.x, dy = t.y - p.y, dz = t.z - p.z, h = Math.hypot(dx, dz);
+  if (h + Math.abs(dy) < 1e-4) return;
+  DRONE.pos.copy(p); if (h > 1e-5) DRONE.yaw = Math.atan2(-dx, -dz); DRONE.pitch = Math.atan2(dy, h); droneClampPitch();
+}
+const droneDollyScale = () => 0.8 + DRONE.pos.y * 0.12;
+function droneDollyBy(d){ DRONE.dz = (DRONE.dz || 0) + d; }   // queued: eased out over a few frames so zoom is smooth, not a jump
+const DRONE_R = 0.7, _dP = new THREE.Vector3();
+/* keep the camera out of staff, pupils and walls so flying in never cuts through them */
+function droneCollide(P){
+  for (let pass = 0; pass < 2; pass++){
+    for (const A of actors){
+      if (A.absent || !A.h || A.h.visible === false) continue;
+      const dx = P.x - A.x, dz = P.z - A.z, top = A.gy + (A.adult ? 1.85 : 1.45), rr = DRONE_R + 0.35;
+      if (P.y > top + DRONE_R || P.y < A.gy - 0.2) continue;
+      const hd = Math.hypot(dx, dz); if (hd >= rr) continue;
+      const up = top + DRONE_R - P.y;
+      if (up < rr - hd && up < 0.9) P.y += up;
+      else { const k = hd > 1e-4 ? rr / hd : 0, ux = hd > 1e-4 ? dx * k : rr, uz = hd > 1e-4 ? dz * k : 0; P.x = A.x + ux; P.z = A.z + uz; }
+    }
+    for (const w of walls){
+      const d = w.def; if (!d || !w.body || (w.body.parent && w.body.parent.visible === false)) continue;
+      const m = WALL_T / 2 + DRONE_R, top = (w.h || WALL_H) + DRONE_R;
+      const x0 = Math.min(d.x1, d.x2) - m, x1 = Math.max(d.x1, d.x2) + m, z0 = Math.min(d.z1, d.z2) - m, z1 = Math.max(d.z1, d.z2) + m;
+      if (P.x <= x0 || P.x >= x1 || P.z <= z0 || P.z >= z1 || P.y >= top) continue;
+      const pu = top - P.y, px = Math.min(P.x - x0, x1 - P.x), pz = Math.min(P.z - z0, z1 - P.z);
+      if (pu <= px && pu <= pz) P.y = top;
+      else if (px <= pz) P.x = (P.x - x0 < x1 - P.x) ? x0 : x1;
+      else P.z = (P.z - z0 < z1 - P.z) ? z0 : z1;
+    }
+  }
+}
+function droneDolly(dir){ tw = null; droneSync(); droneDollyBy(dir * Math.max(3, DRONE.pos.y * 0.3)); }
+function droneStep(dt){
+  if (DRONE.on && DRONE.dz){ const s = DRONE.dz * (1 - Math.exp(-dt * 10)); DRONE.dz -= s; if (Math.abs(DRONE.dz) < 0.003) DRONE.dz = 0; droneFwd(_dF); DRONE.pos.addScaledVector(_dF, s); }
+  if (!DRONE.on) return;
+  const tw0 = !!tw;
+  if (tw0 || DRONE.twPrev || camera.position.distanceToSquared(DRONE.pos) > 1e-8) droneSync();
+  DRONE.twPrev = tw0;
+  const kd = n => keys.has(n);
+  let fwd = ((kd('w') || kd('arrowup')) ? 1 : 0) - ((kd('s') || kd('arrowdown')) ? 1 : 0);
+  let str = ((kd('d') || kd('arrowright')) ? 1 : 0) - ((kd('a') || kd('arrowleft')) ? 1 : 0);
+  let up = ((kd(' ') || kd('r')) ? 1 : 0) - ((kd('c') || kd('f')) ? 1 : 0);
+  let yawIn = (kd('q') ? 1 : 0) - (kd('e') ? 1 : 0);
+  const tilt = (kd('t') ? 1 : 0) - (kd('g') ? 1 : 0);
+  const zoom = ((kd('+') || kd('=')) ? 1 : 0) - ((kd('-') || kd('_')) ? 1 : 0);
+  fwd -= DRONE.stickR.y; str += DRONE.stickR.x; up -= DRONE.stickL.y; yawIn -= DRONE.stickL.x;
+  const ml = Math.hypot(fwd, str); if (ml > 1){ fwd /= ml; str /= ml; }
+  up = clamp(up, -1, 1); yawIn = clamp(yawIn, -1, 1);
+  if (fwd || str || up || yawIn || tilt || zoom) tw = null;
+  const alt = DRONE.pos.y, boost = kd('shift') ? 2.4 : 1, cruise = (4 + alt * 0.35) * boost, climb = (5 + alt * 0.15) * boost;
+  const a = 1 - Math.exp(-dt * 5), a2 = 1 - Math.exp(-dt * 8);
+  DRONE.vf += (fwd * cruise - DRONE.vf) * a; DRONE.vr += (str * cruise - DRONE.vr) * a; DRONE.vu += (up * climb - DRONE.vu) * a;
+  DRONE.vyaw += (yawIn * 1.5 - DRONE.vyaw) * a2; DRONE.vpitch += (tilt * 1.0 - DRONE.vpitch) * a2;
+  _dH.set(-Math.sin(DRONE.yaw), 0, -Math.cos(DRONE.yaw)); _dR.set(Math.cos(DRONE.yaw), 0, -Math.sin(DRONE.yaw));
+  DRONE.pos.addScaledVector(_dH, DRONE.vf * dt).addScaledVector(_dR, DRONE.vr * dt); DRONE.pos.y += DRONE.vu * dt;
+  DRONE.yaw += DRONE.vyaw * dt; DRONE.pitch += DRONE.vpitch * dt; droneClampPitch();
+  if (zoom) droneDollyBy(zoom * dt * 1.4 * droneDollyScale() * 3);
+}
+function droneApply(dt){
+  if (!DRONE.on) return;
+  const P = DRONE.pos;
+  P.x = clamp(P.x, -30, W + 32); P.z = clamp(P.z, -34, D + 14); P.y = clamp(P.y, DRONE_MIN_ALT, DRONE_MAX_ALT);
+  droneCollide(P); P.y = clamp(P.y, DRONE_MIN_ALT, DRONE_MAX_ALT);
+  const rollT = clamp(-DRONE.vyaw * 0.05 - DRONE.vr * 0.004, -0.07, 0.07);   // bank a little into turns and sideways moves
+  DRONE.roll += (rollT - DRONE.roll) * (1 - Math.exp(-dt * 6));
+  camera.position.copy(P);
+  camera.rotation.set(DRONE.pitch, DRONE.yaw, DRONE.roll, 'YXZ');
+  /* the look-at point the rest of the game reads from controls.target: where the view ray meets the ground, at most 34 ahead */
+  droneFwd(_dF);
+  const hit = _dF.y < -0.02 ? P.y / -_dF.y : 1e9, td = clamp(hit, 2, 34);
+  _dT.copy(P).addScaledVector(_dF, td);
+  controls.target.copy(_dT); controls.az = DRONE.yaw;
+  DRONE.eff = Math.max(td, P.y * 1.4142);            // stands in for "zoom distance": roof / label rules work like the orbit view at 45 degrees
+  DRONE.tel += dt;
+  if (DRONE.tel > 0.25){ DRONE.tel = 0;
+    const hdg = ((Math.round(-DRONE.yaw * 180 / Math.PI) % 360) + 360) % 360, txt = 'ALT ' + Math.round(P.y) + ' m\nHDG ' + ('00' + hdg).slice(-3) + '\u00b0';
+    if (txt !== DRONE.telTxt){ DRONE.telTxt = txt; if (DRONE.telEl) DRONE.telEl.textContent = txt; } }
+}
+let droneTouch = !!(window.matchMedia && matchMedia('(pointer:coarse)').matches);
+const droneCamBtn = document.getElementById('cam');
+function droneUI(){ stage.classList.toggle('drn', DRONE.on); stage.classList.toggle('dpad', DRONE.on && droneTouch); droneCamBtn.textContent = DRONE.on ? 'Drone' : 'Orbit'; }
+function droneSet(on, reframe){
+  tw = null;
+  if (on){
+    DRONE.on = true; controls.enabled = false; camera.fov = DRONE_FOV; camera.near = 0.08; camera.updateProjectionMatrix();
+    DRONE.vf = DRONE.vr = DRONE.vu = DRONE.vyaw = DRONE.vpitch = 0; DRONE.roll = 0; droneSync();
+  } else {
+    DRONE.on = false; controls.enabled = true; camera.fov = FOV; camera.near = 0.5; camera.updateProjectionMatrix();
+    DRONE.stickL.x = DRONE.stickL.y = DRONE.stickR.x = DRONE.stickR.y = 0;
+  }
+  droneUI();
+  if (reframe){ wholeMap = false; fitBtn.textContent = 'Map'; setHomeView(); }
+}
+{
+  /* look around: one finger / left mouse drag turns and tilts the camera; two fingers pinch = fly in / out; wheel = fly in / out */
+  const ptrs = new Map(); let pinch = 0;
+  const pd = () => { const v = [...ptrs.values()], a = v[0], b = v[1]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  cv.addEventListener('pointerdown', e => { if (!DRONE.on) return; ptrs.set(e.pointerId, { x:e.clientX, y:e.clientY }); try { cv.setPointerCapture(e.pointerId); } catch (_) {} if (ptrs.size === 2) pinch = pd(); });
+  cv.addEventListener('pointermove', e => {
+    if (!DRONE.on) return; const p = ptrs.get(e.pointerId); if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+    if (ptrs.size === 1){ const k = THREE.MathUtils.degToRad(camera.fov) / Math.max(1, cv.clientHeight); DRONE.yaw += dx * k; DRONE.pitch += dy * k; droneClampPitch(); }
+    else if (ptrs.size === 2){ const d = pd(); if (pinch) droneDollyBy((d - pinch) * 0.03 * droneDollyScale()); pinch = d; }
+  });
+  const end = e => { ptrs.delete(e.pointerId); pinch = ptrs.size === 2 ? pd() : 0; };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('wheel', e => { if (DRONE.on){ e.preventDefault(); droneDollyBy(clamp(-e.deltaY, -120, 120) * 0.012 * droneDollyScale()); } }, { passive:false });
+  addEventListener('keydown', e => { if (DRONE.on && e.key === ' ' && !window.__ownerUIOpen && !/^(BUTTON|INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || '')) e.preventDefault(); });
+  addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !droneTouch){ droneTouch = true; droneUI(); } }, true);
+
+  /* two on-screen sticks, like a drone remote: left = climb / turn, right = fly forward / back / sideways */
+  const R = 34;
+  const stick = (cls, st, label) => {
+    const el = document.createElement('div'); el.className = 'dstick ' + cls; el.setAttribute('aria-label', label);
+    el.innerHTML = '<s class="t">\u25b2</s><s class="b">\u25bc</s><s class="lf">\u25c0</s><s class="rt">\u25b6</s><i></i>';
+    const knob = el.querySelector('i'); let pid = null;
+    const move = e => {
+      const r = el.getBoundingClientRect(); let x = e.clientX - (r.left + r.width / 2), y = e.clientY - (r.top + r.height / 2); const l = Math.hypot(x, y);
+      if (l > R){ x *= R / l; y *= R / l; }
+      knob.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+      let nx = x / R, ny = y / R; const m = Math.hypot(nx, ny), dz = 0.14;
+      if (m < dz){ nx = 0; ny = 0; } else { const f = (m - dz) / (1 - dz) / m; nx *= f; ny *= f; }
+      st.x = nx; st.y = ny;
+    };
+    el.addEventListener('pointerdown', e => { if (pid !== null) return; pid = e.pointerId; try { el.setPointerCapture(pid); } catch (_) {} el.classList.add('hot'); tw = null; move(e); e.preventDefault(); });
+    el.addEventListener('pointermove', e => { if (e.pointerId === pid) move(e); });
+    const stop = e => { if (e.pointerId !== pid) return; pid = null; el.classList.remove('hot'); knob.style.transform = ''; st.x = 0; st.y = 0; };
+    el.addEventListener('pointerup', stop); el.addEventListener('pointercancel', stop);
+    stage.appendChild(el);
+  };
+  stick('l', DRONE.stickL, 'Left stick: climb, descend and turn');
+  stick('r', DRONE.stickR, 'Right stick: fly forward, back and sideways');
+  const tel = document.createElement('div'); tel.className = 'dtel'; stage.appendChild(tel); DRONE.telEl = tel;
+  droneCamBtn.onclick = () => droneSet(!DRONE.on, true);
+}
+droneSet(true, false);
 
 await __step(0,'Setting up the school (2/28)');
 /* ======================================================================
@@ -3623,11 +3790,11 @@ window.addEventListener('pointerdown', (e) => { if (e.target && e.target.id !== 
 frame.errs = 0;
 function frame0(){
   const dt = Math.min(0.05, clock.getDelta()), t = (frame0.T = (frame0.T || 0) + dt); PERF.tick(dt);   // t is an animation clock built from the clamped dt, so coming back to a hidden tab never makes twinkles, flags or gestures jump
-  stepTween(dt); stepKeys(dt); window.__flagTick && window.__flagTick(t); window.__facTick && window.__facTick(t);
-  controls.update();
+  stepTween(dt); stepKeys(dt); droneStep(dt); window.__flagTick && window.__flagTick(t); window.__facTick && window.__facTick(t);
+  controls.update(); droneApply(dt);
   // keep the view over the map
-  const tg = controls.target, cl = new THREE.Vector3(clamp(tg.x, -18, W + 20), 0, clamp(tg.z, 0, D)), dd = cl.sub(tg);
-  if (dd.lengthSq() > 1e-8){ tg.add(dd); camera.position.add(dd); }
+  const tg = controls.target, cl = new THREE.Vector3(clamp(tg.x, -18, W + 20), 0, clamp(tg.z, -30, D)), dd = cl.sub(tg);
+  if (!DRONE.on && dd.lengthSq() > 1e-8){ tg.add(dd); camera.position.add(dd); }
 
   // sun follows the camera side so shadows fall behind the objects
   const az = controls.getAzimuthalAngle(), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -3635,7 +3802,7 @@ function frame0(){
   sun.position.set(SUN_CENTER.x + Math.sin(lightAz) * 28, 42, SUN_CENTER.z + Math.cos(lightAz) * 28);
 
   // roof: only when zoomed far out (or forced)
-  const dist = camera.position.distanceTo(tg);
+  const dist = DRONE.on ? DRONE.eff : camera.position.distanceTo(tg);
   roofTarget = roofMode === 'on' || (roofMode === 'auto' && dist > ROOF_DIST) ? 1 : 0;
   roofS += (roofTarget - roofS) * (1 - Math.exp(-dt * 5));
   roof.visible = roofS > 0.02; roof.scale.y = Math.max(0.001, roofS);
@@ -4806,6 +4973,7 @@ Object.assign(ACT, {
 });
 
 function endDay(){
+  try { window.__expDay && window.__expDay(); } catch (e) { /* expansion optional */ }
   try { billingDay(); } catch (e) { /* billing not ready */ }
   checkWings(); facEndDayPre();
   const D = OWN, kids = D.kids.length, notes = [], u = useDay();
@@ -6191,7 +6359,7 @@ await __step(0,'Setting up the school (11/28)');
    TERMLY BOARDING FEES and the boarders' evening: supper, study prep, bedtime
    ====================================================================== */
 const brdCount = d => OWN.kids.filter(n => OWN.boarders[n] === d).length;
-const brdBeds = d => facOpen(d) ? brdCap(d) - brdCount(d) : 0;
+const brdBeds = d => facOpen(d) ? brdCap(d) + (window.__expBeds ? window.__expBeds(d) : 0) - brdCount(d) : 0;
 const brdBedIdx = (n, d) => Math.max(0, OWN.kids.filter(k => OWN.boarders[k] === d).indexOf(n)) % BRD_BEDS;
 const brdTop = (n, d) => Math.max(0, OWN.kids.filter(k => OWN.boarders[k] === d).indexOf(n)) >= BRD_BEDS;
 const brdActorOf = n => actors.find(a => !a.adult && !a.isParent && !a.isBoarder && a.name === n);
@@ -6277,9 +6445,9 @@ function thinkBoarder(A, snap){
     if (Math.random() < 0.5) return v({ x:bx, z:14.55, yaw:0, region:reg, seatY:FLOOR + 0.48 + up }, { sit:1, knee:1, armFwd:0.1 }, rnd(20, 40), 'Relaxing on the bed at the weekend');
     return v(aisle, { armFwd:0.3 }, rnd(15, 30), 'Weekend free time in the dormitory');
   }
-  if (pteBrd(A.name) && m >= CLOSE_MIN && m < CLOSE_MIN + 50){   // post-exam celebration: Loaded Fries, Tiramisu & Matcha
+  if (pteBrd(A.name) && m >= CLOSE_MIN && m < CLOSE_MIN + 50){   // post-exam celebration: KFC Spain takeaway pack
     const kit = facOpen('kitchen') && cookOn();
-    return kit ? v({ ...DINE_SEATS[(bi + (d === 'girls' ? 6 : 0)) % DINE_SEATS.length] }, { sit:1, knee:1, armFwd:0.85, armWave:0.18 }, rnd(25, 40), 'Post-exam treat: sharing Loaded Fries, Tiramisu & Matcha' + ptePalTxt(A.name) + ' in the Canteen dining hall') : v({ x:bx, z:15.4, yaw:Math.PI, region:reg }, { armFwd:0.3, armWave:0.18 }, rnd(20, 30), 'Post-exam treat: sharing Loaded Fries, Tiramisu & Matcha' + ptePalTxt(A.name) + ' in the ' + nm + ' common area');
+    return kit ? v({ ...DINE_SEATS[(bi + (d === 'girls' ? 6 : 0)) % DINE_SEATS.length] }, { sit:1, knee:1, armFwd:0.85, armWave:0.18 }, rnd(25, 40), 'Post-exam treat: sharing their KFC Spain pack' + ptePalTxt(A.name) + ' in the Canteen dining hall') : v({ x:bx, z:15.4, yaw:Math.PI, region:reg }, { armFwd:0.3, armWave:0.18 }, rnd(20, 30), 'Post-exam treat: sharing their KFC Spain pack' + ptePalTxt(A.name) + ' in the ' + nm + ' common area');
   }
   if (m < 990 && !fed) return v(aisle, { armFwd:0.3 }, rnd(20, 30), 'No supper served: boarding and feeding fees unpaid');
   if (m < 990 && facOpen('kitchen') && cookOn()) return v({ ...DINE_SEATS[(bi + (d === 'girls' ? 6 : 0)) % DINE_SEATS.length] }, { sit:1, knee:1, armFwd:0.85, armWave:0.18 }, rnd(25, 40), 'Evening supper in the Canteen dining hall');
@@ -6802,7 +6970,7 @@ function renderOwner(){
   tabsEl.querySelectorAll('.o-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.v === OWN.tab)));
   if (modal.classList.contains('open')){
     const top = bodyEl.scrollTop, same = bodyEl.dataset.tab === OWN.tab;
-    bodyEl.innerHTML = { ops:viewOps, adm:viewAdm, staff:viewStaff, social:viewSocial, sup:viewSup, fin:viewFin, exam:viewExam, asmt:viewAsmt, lp:viewLP, stand:viewStand, grow:viewGrow, fac:viewFac, sched:viewSched, tt:viewTT, snack:viewSnack, fest:viewFest, schat:viewSchat, pass:viewPass, board:viewBoard, cal:viewCal, legal:viewLegal, lead:viewLead, rpt:viewRpt, pta:viewPta }[OWN.tab](); bodyEl.dataset.tab = OWN.tab; bodyEl.scrollTop = same ? top : 0;
+    bodyEl.innerHTML = { ops:viewOps, adm:viewAdm, staff:viewStaff, social:viewSocial, sup:viewSup, fin:viewFin, exam:viewExam, asmt:viewAsmt, lp:viewLP, stand:viewStand, grow:viewGrow, fac:viewFac, sched:viewSched, tt:viewTT, snack:viewSnack, fest:viewFest, schat:viewSchat, pass:viewPass, board:viewBoard, cal:viewCal, legal:viewLegal, lead:viewLead, rpt:viewRpt, pta:viewPta, exp:viewExp }[OWN.tab](); bodyEl.dataset.tab = OWN.tab; bodyEl.scrollTop = same ? top : 0;
   }
   modal.querySelector('#own-sub').textContent = dateFull() + ' · Cash ' + money(OWN.cash);
   modal.querySelector('#own-foot').textContent = OWN.kids.length + ' children · ' + teachers().length + ' teacher' + (teachers().length === 1 ? '' : 's') + ' · ' + OWN.staff.filter(isRec).length + ' reception/nanny · Reputation ' + OWN.rep;
@@ -9323,7 +9491,7 @@ function teacherEff(t){
 }
 const esLibBonus = () => libOn() ? clampN(((OWN.lib && OWN.lib.es) || 0) / 100 * 5, 0, 5) : 0;
 function learnDay(f){
-  assignPupils();
+  assignPupils(); try { window.__expLearn && window.__expLearn(); } catch (e) { /* optional */ }
   { const sm = schedNow().m.spanish; if (sm > 0 && OWN.kids.length && !window.__satWk){ const c = Math.round(32 + OWN.kids.length * 2 * Math.min(1, sm / 45)); OWN.cash -= c; OWN.spend.supplies += c; logTx('Spanish materials (' + sm + ' min/day)', -c); } }
   snackDayEnd();
   const sup = (f.s ? 0.9 : 1) * (f.h ? 0.97 : 1) * (f.t ? 0.88 : 1) * schedNow().lf, insp = (OWN.inspect || 0) >= 15 ? 1.1 : 1;
@@ -10557,7 +10725,7 @@ function pgReact(txt){
     if (!OWN.pgroup || !pgKids().length) return;
     if (pgSpain(txt)) return;   // Spain excursion: queued for home hours with typing, voice notes, photos and quoted replies
     if (pgFees(txt)) return;    // invoices, receipts and the Daily Feeding Fee: tier-aware, queued for home hours
-    if (pgCurric(txt)) return;  // Saturday classes and the post-exam Loaded Fries, Tiramisu & Matcha packs
+    if (pgCurric(txt)) return;  // Saturday classes and the post-exam KFC Spain takeaway packs
     if (pgDisc(txt)) return;    // cane, the Owner's strictness, expulsions: two camps
     if (Date.now() - PG.lastReact < 15000) return;
     const R = PG_REACT.find(r => r.re.test(String(txt))); if (!R) return;
@@ -10745,7 +10913,7 @@ function pgFees(txt){
    CURRICULUM, SATURDAY CLASSES & POST-EXAM TREATS in the parents' chat
    Reports: read from the real termly reports (Primary words Insuficiente..Sobresaliente, ESO / Bachillerato 1-10, Reception descriptors).
    Saturday: read from the real Saturday plan (9:35 gates, 9:40 start, 13:00 dismissal, no class for Reception to Year 2, Years with no teacher).
-   Treats: read from the real pack run (who was served, boarders in the dining hall, who missed out, the bacon bits in the Loaded Fries).
+   Treats: read from the real pack run (who was served, boarders in the dining hall, who missed out, the halal question about the KFC chicken).
    ====================================================================== */
 const pgcLow = r => { const a = (r.subs || []).slice().sort((x, y) => x.pct - y.pct)[0]; return a && a.pct < 62 ? a.nm : ''; };
 const pgcBest = r => { const a = (r.subs || []).slice().sort((x, y) => y.pct - x.pct)[0]; return a ? a.nm : ''; };
@@ -10805,16 +10973,16 @@ function pgCurric(txt){
     const p = pick(elig.filter(k => pgfRole(k) === 'rich'), elig); if (p) say(p, 'Pick-up is 1:00 sharp on Saturdays, please. The children have a short break at 12:00, so pack a snack.', { mood:'good' });
     return pgxQueue(out), true;
   }
-  /* ---- post-exam Loaded Fries, Tiramisu & Matcha ---- */
+  /* ---- post-exam KFC Spain takeaway packs ---- */
   if (/Post-exam refreshment packs/i.test(txt)){
     if (!pgfOnce('treat', 1)) return true;
     const P = PTE(), served = P.dayList.concat(P.brd).filter(k => kids.includes(k)), brd = P.brd.filter(k => kids.includes(k));
     let missed = []; try { missed = exSitters().filter(n => !homeToday(n) && !P.dayList.includes(n) && !P.brd.includes(n) && kids.includes(n)); } catch (e) { /* optional */ }
     const young = served.filter(k => wingOf(k) === 'pre' || wingOf(k) === 'lp'), over = young.filter(k => pmFam(k).pers === 'over');
-    const a = pick(over, young); if (a) say(a, 'Tiramisu and matcha for a little one after exams? Both usually have caffeine and sugar. Please tell us before the next exam so we can decide for ' + fn(a) + '.', { mood:'warn' });
-    const b = pick(served.filter(k => pmFam(k).pers !== 'over'), served); if (b) say(b, 'The Loaded Fries have bacon bits. Some of us do not eat pork o. Please can the pack be labelled, or have a no-bacon option?', { mood:'warn' });
+    const a = pick(over, young); if (a) say(a, 'A fizzy drink for a little one after exams? It can have caffeine and a lot of sugar. Please tell us before the next exam so we can decide for ' + fn(a) + '.', { mood:'warn' });
+    const b = pick(served.filter(k => pmFam(k).pers !== 'over'), served); if (b) say(b, 'Is the KFC chicken halal? Some of our families only eat halal o. Please can the pack be labelled, or have an alternative?', { mood:'warn' });
     const c = pick(served.filter(k => pgfRole(k) === 'tight'), served); if (c) say(c, 'Lovely, but who pays for these packs? I hope it will not appear on our invoice.', { mood:'warn' });
-    const d = pick(served.filter(k => pgfRole(k) !== 'tight')); if (d && c) say(d, 'The school paid from its own funds, it is not on the term invoice. Relax o 😄', { mood:'good', q:0 });
+    const d = pick(served.filter(k => pgfRole(k) !== 'tight')); if (d && c) say(d, 'It is completely free: nothing on the term invoice and nothing from you. Relax o 😄', { mood:'good', q:0 });
     const m = pick(missed); if (m) say(m, fn(m) + ' sat the paper but came home with nothing while others had a pack. Please explain, it hurt ' + fn(m) + ' a lot.', { mood:'warn' });
     const br = pick(brd); if (br) say(br, 'My boarder said they had theirs in the dining hall with the other boarders. Lovely, but please send us a photo next time 📷', { mood:'good' });
     return pgxQueue(out), true;
@@ -11347,7 +11515,7 @@ const streamTag = id => { const s = streamBy(id); return `<span class="o-chip" s
 
 /* grade level = the pupil's wing + age: Reception, Years 1-6 Primary, Years 7-10 ESO, Years 12-13 Sixth Form */
 let ROOM_CAP = 10;
-const capK = k => { const t = String(k).split('|').pop().toLowerCase(), st = t.startsWith('aura') ? 'aura' : t.startsWith('vibe') ? 'vibe' : t.startsWith('glow') ? 'glow' : t, c = OWN.um && OWN.um.cap && OWN.um.cap[st]; return c > 0 ? c : ROOM_CAP; };   // per-stream classroom size set by the Owner, else the school-wide size
+const capK = k => { const t = String(k).split('|').pop().toLowerCase(), st = t.startsWith('aura') ? 'aura' : t.startsWith('vibe') ? 'vibe' : t.startsWith('glow') ? 'glow' : t, c = OWN.um && OWN.um.cap && OWN.um.cap[st]; return (c > 0 ? c : ROOM_CAP) * (window.__expSec ? window.__expSec(k) : 1); };   // per-stream classroom size set by the Owner, else the school-wide size
 function gradeFor(w, a){   // UK + Spain hybrid. Reception / Infantil: ages 4-5. Primary: Years 1-6 (ages 6-11). ESO: Years 7-10 (ages 12-15). Bachillerato / Sixth Form: Years 12-13 (ages 16-17). Internal index = age - 5 from age 6 (11 and 12 are Years 12 and 13)
   if (w === 'pre') return { n:'Reception', ord:0 };
   const g = clampN(a - 5, w === 'lp' ? 1 : 7, w === 'lp' ? 6 : 12); return { n:gradeName(g), ord:g };
@@ -11383,7 +11551,7 @@ function classRoll(){
     const a = OWN.applicants.find(x => x.id == id), n0 = OWN.kids.length;
     if (a && intakeOpenFor(a.wing || 'pre')){
       const w = a.wing || 'pre', g = gradeFor(w, a.age != null ? a.age : admAges(w)[0]), st = streamFor(examOf(a).pct), key = g.ord + '|' + st, here = OWN.kids.filter(n => wingOf(n) === w && roomKeyOf(n) === key).length;
-      if (here >= capK(key)) return toast(g.n + ' ' + streamBy(st).n + ' is full (' + capK(key) + ' of ' + capK(key) + '). ' + a.child + ' would join this classroom.');
+      if (here >= capK(key)) return toast(g.n + ' ' + streamBy(st).n + ' is full (' + capK(key) + ' of ' + capK(key) + '). ' + a.child + ' would join this classroom.' + (window.__expHint ? window.__expHint(w) : ''));
       const used = new Set(kidsIn(w).map(roomKeyOf)); used.add(key);
       if (here === 0 && teachersIn(w).length < used.size) return toast(a.child + ' would start the ' + g.n + ' ' + streamBy(st).n + ' classroom. Hire a class teacher for ' + WINGS[w].name + ' first.');
     }
@@ -14955,7 +15123,7 @@ function applyCue(A){
     else if (A.lrn && A.lrn.ic) ic = A.lrn.ic;
     else if (mode === 'circle' && !/^Play-based/.test(A.desc || '')){ const p = curPeriod(), c = p && CUES[p.name]; if (c){ A.desc = c[1]; ic = c[0]; } }
     else if (mode === 'dropoff' && A.mw) ic = A.mw[0];
-    else if (mode === 'pickup' && ptePack(A.name)){ A.desc = ptePal(A.name) ? 'Sharing the post-exam pack (Loaded Fries, Tiramisu & Matcha)' + ptePalTxt(A.name) + ', then carrying the rest home' : 'Carrying home the post-exam takeaway pack: Loaded Fries, Tiramisu & Matcha'; ic = '🍟'; }
+    else if (mode === 'pickup' && ptePack(A.name)){ A.desc = ptePal(A.name) ? 'Sharing the post-exam KFC Spain pack' + ptePalTxt(A.name) + ', then carrying the rest home' : 'Carrying home the post-exam KFC Spain takeaway pack'; ic = '🍗'; }
   }
   setIcon(A, ic);
 }
@@ -15440,61 +15608,116 @@ function examDay(){
 { const _exd = endDay; endDay = function(){ try { examDay(); } catch (e) { console.warn('examDay', e); } return _exd.apply(this, arguments); }; }
 
 /* ======================================================================
-   POST-EXAM TAKEAWAY REFRESHMENT PACKS: Loaded Fries, Tiramisu & Matcha
+   POST-EXAM TAKEAWAY REFRESHMENT PACKS: KFC Spain (handed out right after the papers)
    After every exam day, as the pupils finish writing and are dismissed, each pupil who sat the papers gets a pack automatically:
    day pupils carry it home at dismissal, boarders are served it as a celebratory treat in the dining hall / common area.
    ====================================================================== */
 /* itemised catering cost per pack: ingredients bought for the day, plus canteen overtime and gas/electricity, with a bulk discount from 60 packs */
-const PTE_ITEMS = [['🍟 Loaded Fries (potatoes, cheese, bacon bits, sauce)', 9.0], ['🍮 Tiramisu cup (mascarpone, sponge fingers, cocoa)', 8.5], ['🍵 Matcha drink (matcha powder, milk, ice)', 5.5], ['📦 Box, cups, cutlery & napkins', 1.5]];
-const PTE_UNIT = PTE_ITEMS.reduce((a, x) => a + x[1], 0);   // 24.5 per pack
+/* The full KFC Spain spread (no tiramisu, no matcha, no old loaded-fries treat). Every pupil gets a personal order: one main, one side, one dip, one dessert and one drink,
+   picked deterministically from the pupil's name + the exam day (no dice). Alcohol-containing drinks are not on the pupil list; Red Bull is for Year 2 and above only. */
+const PTE_M = (n, s, e, k, adult) => ({ n, s, e, k, adult: !!adult });
+const PTE_MENU = {
+  main: [
+    PTE_M('La Clásica', 'La Clásica', '🍔', 'burger'), PTE_M('Doble La Clásica', 'Doble Clásica', '🍔', 'burger'), PTE_M('La Coronel', 'La Coronel', '🍔', 'burger'), PTE_M('Doble La Coronel', 'Doble Coronel', '🍔', 'burger'),
+    PTE_M('La Sobrada Queso', 'Sobrada Queso', '🍔', 'burger'), PTE_M('Doble La Sobrada Queso', 'Doble Sobrada Queso', '🍔', 'burger'), PTE_M('La Sobrada BBQ', 'Sobrada BBQ', '🍔', 'burger'), PTE_M('Doble La Sobrada BBQ', 'Doble Sobrada BBQ', '🍔', 'burger'),
+    PTE_M('Burger Glaseada de Miel', 'Burger Glaseada de Miel', '🍯', 'burger'), PTE_M('Doble Burger Glaseada de Miel', 'Doble Glaseada de Miel', '🍯', 'burger'), PTE_M('Burger Doom', 'Burger Doom', '🔥', 'burger'),
+    PTE_M('Wrap Clásico', 'Wrap Clásico', '🌯', 'wrap'), PTE_M('Wrap Veggie', 'Wrap Veggie', '🥬', 'wrap'), PTE_M('Wrap Coronel', 'Wrap Coronel', '🌯', 'wrap'), PTE_M('Wrap Sobrado Queso', 'Wrap Sobrado Queso', '🌯', 'wrap'), PTE_M('Wrap Sobrado BBQ', 'Wrap Sobrado BBQ', '🌯', 'wrap'), PTE_M('Dürüm de Pollo Frito', 'Dürüm de Pollo Frito', '🌯', 'wrap'),
+    PTE_M('Pollo Receta Original (2 piezas)', 'Pollo Receta Original', '🍗', 'chicken'), PTE_M('Pollo Rebozado Crujiente (2 piezas)', 'Pollo Rebozado Crujiente', '🍗', 'chicken'), PTE_M('Pollo Mixto (2 piezas)', 'Pollo Mixto', '🍗', 'chicken'),
+    PTE_M('Tiras de Pollo', 'Tiras de Pollo', '🍗', 'chicken'), PTE_M('Alitas Picantes', 'Alitas Picantes', '🌶️', 'chicken'), PTE_M('Pollo Glaseado de Miel', 'Pollo Glaseado de Miel', '🍯', 'chicken'), PTE_M('Alitas Glaseadas de Miel', 'Alitas Glaseadas de Miel', '🍯', 'chicken'), PTE_M('Palomitas de Pollo', 'Palomitas de Pollo', '🍿', 'chicken'),
+    PTE_M('La Caja Clásica', 'La Caja Clásica', '📦', 'burger'), PTE_M('La Caja Coronel', 'La Caja Coronel', '📦', 'burger'), PTE_M('La Caja Sobrada Queso', 'La Caja Sobrada Queso', '📦', 'burger'), PTE_M('La Caja Sobrada BBQ', 'La Caja Sobrada BBQ', '📦', 'burger'), PTE_M('La Caja Glaseada de Miel', 'La Caja Glaseada de Miel', '📦', 'burger')
+  ],
+  side: [
+    PTE_M('Patatas', 'Patatas', '🍟', 'side'), PTE_M('Kentucky Fries BBQ Bacon', 'Kentucky Fries BBQ Bacon', '🍟', 'side'), PTE_M('Kentucky Doom Fries', 'Kentucky Doom Fries', '🍟', 'side'),
+    PTE_M('Doritos Loaded Picantes', 'Doritos Loaded Picantes', '🌶️', 'side'), PTE_M('Doritos Loaded Tex-Mex', 'Doritos Loaded Tex-Mex', '🌮', 'side'), PTE_M('Mazorca (corn on the cob)', 'Mazorca', '🌽', 'side'), PTE_M('Puré (mashed potato)', 'Puré', '🥔', 'side'), PTE_M('Kentucky Nachos', 'Kentucky Nachos', '🧀', 'side'),
+    PTE_M('Ensalada del Coronel', 'Ensalada del Coronel', '🥗', 'side'), PTE_M('Ensalada de la Huerta', 'Ensalada de la Huerta', '🥗', 'side'), PTE_M('Ensalada Original', 'Ensalada Original', '🥗', 'side'), PTE_M('Ensalada Emmental', 'Ensalada Emmental', '🥗', 'side'), PTE_M('Ensalada Veggie', 'Ensalada Veggie', '🥗', 'side'),
+    PTE_M('Tupper Coreano', 'Tupper Coreano', '🥡', 'side'), PTE_M('Tupper Ranchero', 'Tupper Ranchero', '🥡', 'side')
+  ],
+  dip: [
+    PTE_M('Salsa Barbacoa', 'Barbacoa', '🥫', 'side'), PTE_M('Salsa Coronel', 'Coronel', '🥫', 'side'), PTE_M('Honey Mustard', 'Honey Mustard', '🥫', 'side'), PTE_M('Mayonesa con Pimienta', 'Mayonesa con Pimienta', '🥫', 'side'), PTE_M('Hot Chili', 'Hot Chili', '🌶️', 'side'),
+    PTE_M('Salsa Miel', 'Miel', '🍯', 'side'), PTE_M('Salsa Queso', 'Salsa Queso', '🧀', 'side'), PTE_M('Gravy', 'Gravy', '🥫', 'side'), PTE_M('Green Mayo', 'Green Mayo', '🥫', 'side')
+  ],
+  dessert: [
+    PTE_M('Sundae Nocilla', 'Sundae Nocilla', '🍨', 'dessert'), PTE_M('Sundae Caramelo', 'Sundae Caramelo', '🍨', 'dessert'), PTE_M('Sundae Pistacho', 'Sundae Pistacho', '🍨', 'dessert'), PTE_M('Sundae Licor del Polo', 'Sundae Licor del Polo', '🍨', 'dessert'), PTE_M('Sundae Chocolate Blanco', 'Sundae Chocolate Blanco', '🍨', 'dessert'),
+    PTE_M('Cubo Helado Nocilla', 'Cubo Helado Nocilla', '🍦', 'dessert'), PTE_M('Cubo Helado Oreo', 'Cubo Helado Oreo', '🍦', 'dessert'), PTE_M('Cubo Helado Conguitos Blancos', 'Cubo Helado Conguitos', '🍦', 'dessert'), PTE_M('Cubo Helado Pistacho', 'Cubo Helado Pistacho', '🍦', 'dessert'), PTE_M('Cubo Helado Fresa', 'Cubo Helado Fresa', '🍓', 'dessert'),
+    PTE_M('Gofre Oreo', 'Gofre Oreo', '🧇', 'dessert'), PTE_M('Gofre Nocilla', 'Gofre Nocilla', '🧇', 'dessert'), PTE_M('Batido con Nata', 'Batido con Nata', '🥛', 'dessert')
+  ],
+  drink: [
+    PTE_M('Agua', 'Agua', '💧', 'drink'), PTE_M('Pepsi', 'Pepsi', '🥤', 'drink'), PTE_M('Pepsi Zero', 'Pepsi Zero', '🥤', 'drink'), PTE_M('Kas Naranja', 'Kas Naranja', '🍊', 'drink'), PTE_M('Seven Up Free', 'Seven Up Free', '🥤', 'drink'),
+    PTE_M('Lipton Limón Zero', 'Lipton Limón Zero', '🍋', 'drink'), PTE_M('Aquarade Zero', 'Aquarade Zero', '🥤', 'drink'), PTE_M('Red Bull', 'Red Bull', '⚡', 'drink', true)
+  ]
+};
+const pteHash = str => { let h = 2166136261; for (let i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+/* a pupil's personal order for the day's pack (fixed by name + exam day, so the log, the chats and the tally always agree) */
+const pteOrderOf = n => {
+  let d = '', young = false; try { d = PTE().day || ''; } catch (e) { /* optional */ } try { young = ['pre', 'lp'].includes(wingOf(n)); } catch (e) { /* optional */ }
+  const pk = (cat, salt) => { const L = PTE_MENU[cat].filter(x => !(young && x.adult)); return L[pteHash(n + '|' + d + '|' + salt) % L.length]; };
+  return { main: pk('main', 1), side: pk('side', 2), dip: pk('dip', 3), dessert: pk('dessert', 4), drink: pk('drink', 5) };
+};
+const pteMain = n => { try { return pteOrderOf(n).main; } catch (e) { return PTE_MENU.main[0]; } };
+const pteDrink = n => { try { return pteOrderOf(n).drink; } catch (e) { return PTE_MENU.drink[1]; } };
+const pteDessert = n => { try { return pteOrderOf(n).dessert; } catch (e) { return PTE_MENU.dessert[0]; } };
+/* itemised catering cost per pack (one line per course; the pupil's own pick within a course does not change the price) */
+const PTE_ITEMS = [['🍔 Main: burger, wrap, chicken or box meal (pupil\'s pick)', 9.5], ['🍟 Side: fries, corn, mash, nachos or salad (pupil\'s pick)', 4.5], ['🥫 Dip: Barbacoa, Coronel, Honey Mustard, Gravy & more', 0.5], ['🍨 Dessert: sundae, ice-cream tub, waffle or shake', 4.5], ['🥤 Drink: water, soft drink or Red Bull (Year 2+)', 2.5], ['📦 KFC takeaway bag & napkins', 1.5], ['✈️ Spain import & cold-chain freight', 3.0], ['🛃 Import duty & VAT (15% on the food)', 3.5]];
+const PTE_UNIT = PTE_ITEMS.reduce((a, x) => a + x[1], 0);   // 29.5 per pack (23.0 food + 6.5 import freight, duty & VAT)
 const PTE_COST = PTE_UNIT;
-const PTE_OT = 45, PTE_UTIL = 15, PTE_OUTSRC = 1.3;   // canteen overtime per exam day, gas & electricity, outside-caterer markup when no cook is on staff
-const PTE = () => { const P = OWN.pte || (OWN.pte = { day:'', dayList:[], brd:[], tot:0, spent:0, days:0 }); if (!P.items) P.items = {}; if (P.labour == null) P.labour = 0; if (P.vibe == null) P.vibe = 0; return P; };
+const PTE_FREE = true;   // the KFC packs are a free gift: no cost to the school, pupils or parents
+const PTE_FUEL = PTE_FREE ? 0 : 20, PTE_IMPORT = it => /^(✈️|🛃)/.test(it[0]);   // fuel & driver for the KFC collection run (only when the school's own staff collect), and which lines count as import costs
+const PTE_OT = PTE_FREE ? 0 : 45, PTE_UTIL = PTE_FREE ? 0 : 15, PTE_OUTSRC = PTE_FREE ? 1 : 1.3;   // canteen overtime per exam day, gas & electricity, KFC delivery premium when no cook is on staff to collect the order
+const PTE = () => { const P = OWN.pte || (OWN.pte = { day:'', dayList:[], brd:[], tot:0, spent:0, days:0 }); if (!P.items) P.items = {}; if (P.labour == null) P.labour = 0; if (P.vibe == null) P.vibe = 0; if (P.logistics == null) P.logistics = 0; if (P.hype == null) P.hype = 0; return P; };
 const ptePack = n => { try { const P = PTE(); return P.day === dateKey() && P.dayList.includes(n); } catch (e) { return false; } };
-/* SHARING: every pupil served a pack shares the Loaded Fries, Tiramisu & Matcha with a classmate (fixed pairing: next name in the same class, no dice) */
+/* SHARING: every pupil served a pack shares the KFC Spain pack with a classmate (fixed pairing: next name in the same class, no dice) */
 const ptePal = n => { try { const P = PTE(); return P.day === dateKey() && P.pal ? (P.pal[n] || '') : ''; } catch (e) { return ''; } };
 const ptePalTxt = n => { const q = ptePal(n); return q ? ' with ' + String(q).split(' ')[0] : ''; };
 const pteBrd = n => { try { const P = PTE(); return P.day === dateKey() && P.brd.includes(n); } catch (e) { return false; } };
+/* minute at which the day's LAST exam paper ends (papers run in the first two lesson periods; revision follows) */
+const pteLastPaperEnd = () => { try { const L = lessonSlotsOf(), o = L[1] || L[0]; if (!o) return CLOSE_MIN; let t = SCHED.active.start; SCHED.active.slots.forEach((x, i) => { if (i <= o.i) t += x.dur; }); return t; } catch (e) { return CLOSE_MIN; } };
 function pteTick(){
   try {
-    if (!OWN.kids.length || mode !== 'pickup' || window.__satWk) return;
+    if (!OWN.kids.length || window.__satWk || !schoolDayNow() || clockMin() < pteLastPaperEnd()) return;   // packs go out only once the last paper of the day has finished
     const info = calExamNow(); if (!info || !info.exam || !info.exam.ex || info.exam.ex.skip) return;
     const P = PTE(), dk = dateKey(); if (P.day === dk) return;
     const sit = pmShuffle(exSitters().filter(n => !homeToday(n))); P.day = dk; P.dayList = []; P.brd = [];
     if (!sit.length) return;
-    const cook = facOpen('kitchen') ? cookOn() : null, mk = cook ? 1 : PTE_OUTSRC;
-    const disc = sit.length >= 60 ? 0.9 : 1, unit = Math.round(PTE_UNIT * mk * disc * 100) / 100, fixed = cook ? PTE_OT + PTE_UTIL : PTE_UTIL;
-    const n = Math.min(sit.length, Math.max(0, Math.floor((OWN.cash - fixed) / unit))), served = sit.slice(0, n), cost = Math.round(n * unit * 10) / 10;
+    const cook = facOpen('kitchen') ? cookOn() : null, mk = PTE_FREE ? 0 : (cook ? 1 : PTE_OUTSRC);
+    const disc = sit.length >= 60 ? 0.9 : 1, unit = Math.round(PTE_UNIT * mk * disc * 100) / 100, fixed = cook ? PTE_OT + PTE_UTIL + PTE_FUEL : PTE_UTIL;
+    const n = PTE_FREE ? sit.length : Math.min(sit.length, Math.max(0, Math.floor((OWN.cash - fixed) / unit))), served = sit.slice(0, n), cost = Math.round(n * unit * 10) / 10;
     if (!n){ OWN.notes.push('🍟 There was no cash for the post-exam refreshment packs today, so nobody got a pack.'); return; }
-    PTE_ITEMS.forEach(it => { const c = Math.round(n * it[1] * mk * disc * 10) / 10; OWN.cash -= c; OWN.spend.supplies += c; P.items[it[0]] = Math.round(((P.items[it[0]] || 0) + c) * 10) / 10; logTx((cook ? 'Canteen stock: ' : 'Outside caterer: ') + it[0].replace(/\s*\(.*$/, '') + ' × ' + n, -c); });
-    OWN.cash -= PTE_UTIL; OWN.spend.supplies += PTE_UTIL; logTx('Canteen gas & electricity for the post-exam packs', -PTE_UTIL);
-    if (cook){ OWN.cash -= PTE_OT; OWN.spend.staff += PTE_OT; logTx('Canteen staff overtime: ' + cook.short + ' prepared the post-exam packs', -PTE_OT); P.labour += PTE_OT; }
+    let imp = 0;
+    PTE_ITEMS.forEach(it => { const c = Math.round(n * it[1] * mk * disc * 10) / 10; if (PTE_IMPORT(it)){ imp += c; P.logistics = Math.round((P.logistics + c) * 10) / 10; } OWN.cash -= c; OWN.spend.supplies += c; P.items[it[0]] = Math.round(((P.items[it[0]] || 0) + c) * 10) / 10; if (c) logTx((cook ? 'KFC Spain order: ' : 'KFC Spain delivery: ') + it[0].replace(/\s*\(.*$/, '') + ' × ' + n, -c); });
+    if (PTE_UTIL){ OWN.cash -= PTE_UTIL; OWN.spend.supplies += PTE_UTIL; logTx('Canteen utilities for serving the post-exam KFC packs', -PTE_UTIL); }
+    if (cook && PTE_FUEL){ OWN.cash -= PTE_FUEL; OWN.spend.supplies += PTE_FUEL; P.logistics = Math.round((P.logistics + PTE_FUEL) * 10) / 10; logTx('Fuel & driver: collecting the KFC Spain order for the post-exam packs', -PTE_FUEL); }
+    if (cook && PTE_OT){ OWN.cash -= PTE_OT; OWN.spend.staff += PTE_OT; logTx('Canteen staff overtime: ' + cook.short + ' collected and handed out the post-exam KFC packs', -PTE_OT); P.labour += PTE_OT; }
     const total = Math.round((cost + fixed) * 10) / 10;
     P.dayList = served.filter(k => !boardOf(k)); P.brd = served.filter(k => boardOf(k));
     P.pal = {}; { const g = {}; served.forEach(k => { let r = ''; try { r = roomKeyOf(k); } catch (e) { /* optional */ } (g[r] = g[r] || []).push(k); });
       const rest = []; Object.values(g).forEach(a => { a.sort(); if (a.length > 1) a.forEach((k, i) => { P.pal[k] = a[(i + 1) % a.length]; }); else rest.push(a[0]); });
       rest.sort().forEach((k, i) => { if (rest.length > 1) P.pal[k] = rest[(i + 1) % rest.length]; }); }
     P.shared = (P.shared || 0) + Object.keys(P.pal).length; P.tot += n; P.spent += total; P.days++;
-    const full = n === sit.length, share = n / sit.length;
-    served.forEach(k => { try { const c = chrOf(k); c.morale = clampN(c.morale + 12, 0, 100); c.vibe = clampN((c.vibe == null ? 60 : c.vibe) + 10, 0, 100); c.aura = clampN((c.aura == null ? 60 : c.aura) + 8, 0, 100); c.sr = clampN(c.sr - 6, 0, 100); c.pop = clampN(c.pop + 2, 0, 100); } catch (e) { /* optional */ } });
-    P.vibe += n;
+    const full = n === sit.length, share = n / sit.length, swFirst = !P.kfc; P.kfc = 1;   // first KFC pack day: everybody compares it with the old fries, tiramisu & matcha treats
+    served.forEach(k => { try { const c = chrOf(k); c.morale = clampN(c.morale + 12 + (boardOf(k) ? 4 : 0), 0, 100); c.hype = clampN((c.hype == null ? 50 : c.hype) + 15, 0, 100); c.vibe = clampN((c.vibe == null ? 60 : c.vibe) + 10, 0, 100); c.aura = clampN((c.aura == null ? 60 : c.aura) + 8, 0, 100); c.sr = clampN(c.sr - 6, 0, 100); c.pop = clampN(c.pop + 2, 0, 100); } catch (e) { /* optional */ } });
+    P.menuCount = P.menuCount || {}; served.forEach(k => { try { const o = pteOrderOf(k); ['main', 'side', 'dessert', 'drink'].forEach(c => { P.menuCount[o[c].n] = (P.menuCount[o[c].n] || 0) + 1; }); } catch (e) { /* optional */ } });
+    P.vibe += n; P.hype += n;
     pmSat(full ? 2.5 : 0.5 + 2 * share);
     if (full) OWN.rep = fclamp(OWN.rep + 0.5, 10, 100);
-    OWN.notes.push('🍟🍮🍵 Post-exam refreshment packs (Loaded Fries, Tiramisu & Matcha): ' + (cook ? 'canteen staff (' + canteenCook() + ') prepared ' + n + ' packs and handed them out at dismissal. ' : 'no canteen cook on staff, so an outside caterer was hired at a ' + Math.round((PTE_OUTSRC - 1) * 100) + '% premium. ') + P.dayList.length + ' day pupil' + (P.dayList.length === 1 ? '' : 's') + ' carried one home and ' + P.brd.length + ' boarder' + (P.brd.length === 1 ? ' is' : 's are') + ' being treated in the dining hall. Cost ' + money(total) + ' (' + money(unit) + ' per pack' + (disc < 1 ? ', 10% bulk discount' : '') + ' + ' + money(fixed) + ' ' + (cook ? 'overtime & utilities' : 'utilities') + ') from school funds. Morale +12, Vibe/Aura up, parent satisfaction +' + (full ? '2.5' : (0.5 + 2 * share).toFixed(1)) + (full ? ', reputation +0.5' : '') + '.' + (n < sit.length ? ' ' + (sit.length - n) + ' pupils missed out because cash ran short.' : ''));
+    OWN.notes.push('🍗🍟🥤 Post-exam KFC Spain takeaway packs: ' + (cook ? 'canteen staff (' + canteenCook() + ') collected the KFC Spain order and handed out ' + n + ' packs as soon as the last paper of the day finished. ' : 'no canteen cook on staff, so KFC Spain delivered to the gate at a ' + Math.round((PTE_OUTSRC - 1) * 100) + '% delivery premium. ') + P.dayList.length + ' day pupil' + (P.dayList.length === 1 ? '' : 's') + ' carried one home and ' + P.brd.length + ' boarder' + (P.brd.length === 1 ? ' is' : 's are') + ' being treated in the dining hall. Every pupil picked from the full KFC Spain menu (burgers, wraps, chicken, sides, dips, ice cream and drinks; no tiramisu, matcha or old loaded-fries packs).' + (PTE_FREE ? ' The whole order is free: nothing is charged to school funds, pupils or parents.' : '') + ' Cost ' + money(total) + ' (' + money(unit) + ' per pack' + (disc < 1 ? ', 10% bulk discount' : '') + ' + ' + money(fixed) + ' ' + (cook ? 'overtime, fuel & utilities' : 'utilities') + '), of which ' + money(Math.round(imp * 10) / 10) + ' is Spain import freight, duty & VAT, all deducted from school funds. Morale +12 (+16 for boarders), Hype +15, Vibe/Aura up, parent satisfaction +' + (full ? '2.5' : (0.5 + 2 * share).toFixed(1)) + (full ? ', reputation +0.5' : '') + '.' + (n < sit.length ? ' ' + (sit.length - n) + ' pupils missed out because cash ran short.' : ''));
     pmShuffle(P.dayList).slice(0, Math.max(1, Math.ceil(P.dayList.length * 0.3))).forEach(k => { const f = pmFam(k), first = String(k).split(' ')[0];
-      pmQueue({ from:f.name, kid:k, pers:f.pers, when:'after', mood:'good', text:pickOne(['Thank you for the Loaded Fries, Tiramisu and Matcha pack. ' + first + ' came home from the exam smiling.', first + ' brought the exam treat home and shared the tiramisu with the whole family. Lovely gesture!', 'A takeaway pack after the papers? ' + first + ' was so happy. God bless the school.']) }, 40 + Math.floor(rnd(0, 80))); });
+      pmQueue({ from:f.name, kid:k, pers:f.pers, when:'after', mood:'good', text:pickOne(['Thank you for the KFC pack. ' + first + ' came home from the exam smiling.', first + ' brought the exam treat home and shared the chicken with the whole family. Lovely gesture!', 'A KFC takeaway pack after the papers? ' + first + ' was so happy. God bless the school.']) }, 40 + Math.floor(rnd(0, 80))); });
     /* the Parents' Group Chat: praise for the school's post-exam hospitality */
     try {
       const pk = pmShuffle(pgKids().filter(k => served.includes(k))), q = [], say = (k, text, o) => { if (k) q.push({ k, text, ...(o || {}) }); };
-      const [p1, p2, p3, p4, p5] = pk, fn = k => String(k).split(' ')[0];
-      say(p1, pickOne(['Please look at what ' + fn(p1) + ' brought home after the exam 📷 Loaded Fries, Tiramisu and Matcha! The school is spoiling our children o 😭🙌', 'After writing papers the school gave the children a proper treat. ' + fn(p1) + ' came home smiling. God bless the Owner and the Board.']), { mood:'good', img:{ e:'🍟🍮🍵', c:'Post-exam pack from the school' }, q:0 });
-      say(p2, pickOne(['This is the hospitality we want. ' + fn(p2) + ' wrote the paper in peace because there was a treat waiting. Ayekoo to the school and the canteen team 👏', 'Tiramisu?! In a Ghanaian school?! ' + fn(p2) + ' shared it with the whole house. Thank you, school 🙏', 'Exams are stressful for the children. A small gesture like this means a lot. Well done, school.']), { mood:'good', q:0 });
-      say(p3, pickOne(['Honestly, ' + fn(p3) + ' does not even like matcha but came home talking about it all evening 😂 Thank you for the experience!', 'My ward says the matcha is "for the aesthetic" 😂 but the loaded fries were gone in two minutes. Lovely gesture!']), { mood:'good', q:1 });
+      const [p1, p2, p3, p4, p5, p6, p7] = pk, fn = k => String(k).split(' ')[0];
+      say(p1, pickOne(['Please look at what ' + fn(p1) + ' brought home after the exam 📷 a KFC pack! The school is spoiling our children o 😭🙌', 'After writing papers the school gave the children a proper treat. ' + fn(p1) + ' came home smiling. God bless the Owner and the Board.']), { mood:'good', img:{ e:'🍗🍟🥤', c:'Post-exam pack from the school' }, q:0 });
+      say(p2, pickOne(['This is the hospitality we want. ' + fn(p2) + ' wrote the paper in peace because there was a treat waiting. Ayekoo to the school and the canteen team 👏', 'KFC after exams?! In a Ghanaian school?! ' + fn(p2) + ' shared it with the whole house. Thank you, school 🙏', 'Exams are stressful for the children. A small gesture like this means a lot. Well done, school.']), { mood:'good', q:0 });
+      say(p3, pickOne(['Honestly, ' + fn(p3) + ' does not even like fried chicken but came home talking about the ' + pteMain(p3).s + ' all evening 😂 Thank you for the experience!', 'My ward says the ' + pteDrink(p3).s + ' cup is "for the aesthetic" 😂 but the ' + pteDessert(p3).s + ' was gone in two minutes. Lovely gesture!']), { mood:'good', q:1 });
       say(p4, pickOne(['We pay school fees, but this extra care for the children is what makes the difference. Other schools should learn from this.', 'This is why I chose this school. They think about the children after the papers too. God bless you all.']), { mood:'good', q:0 });
-      say(p5, pickOne(['Please keep it up! ' + fn(p5) + ' is already asking when the next exam is 😂🍟', 'Do the children get this after every exam? ' + fn(p5) + ' says she will study harder for the tiramisu 😂']), { mood:'good', q:2 });
+      say(p5, pickOne(['Please keep it up! ' + fn(p5) + ' is already asking when the next exam is 😂🍟', 'Do the children get this after every exam? ' + fn(p5) + ' says she will study harder for the ' + pteDessert(p5).s + ' 😂']), { mood:'good', q:2 });
+      if (swFirst){
+        say(p6, pickOne(['Wait, so no more loaded fries, tiramisu and matcha? Now it is KFC?! ' + fn(p6) + ' came home with the red bucket bag and a big smile 😂🍗', 'The school changed the exam treat from loaded fries and tiramisu to KFC from Spain 😭 ' + fn(p6) + ' says this one is the best so far.']), { mood:'good', img:{ e:'🛍️🍗', c:'KFC bag, straight from the exam hall' }, q:1 });
+        say(p7, pickOne(['A surprise KFC pack after the paper? Nobody told us o 😅 ' + fn(p7) + ' came home and ate the ' + pteMain(p7).s + ' before even greeting me. God bless the school!', 'I thought the matcha and tiramisu pack was fancy but ' + fn(p7) + ' says KFC wins. Children and their taste 😂 Thank you, school 🙏']), { mood:'good', q:2 });
+      }
       pgxQueue(q);
     } catch (e) { /* optional */ }
-    try { scEvent('pte', { who:served.slice(), n }); } catch (e) { /* optional */ }
+    try { scEvent('pte', { who:served.slice(), n, first:swFirst }); } catch (e) { /* optional */ }
   } catch (e) { console.warn('post-exam packs', e); }
 }
 setInterval(pteTick, 2500);
@@ -15508,10 +15731,12 @@ Object.assign(ACT, {
 });
 function pteSection(){
   const P = PTE(), rows = PTE_ITEMS.map(it => `<tr><td>${escH(it[0])}</td><td>${money(it[1])}</td><td>${money(P.items[it[0]] || 0)}</td></tr>`).join('');
-  return `<section class="o-sec"><h3>Post-Exam Refreshment Packs <small>Loaded Fries · Tiramisu · Matcha</small></h3>
-    <div class="o-chips"><span class="o-chip">Packs handed out <b>${P.tot}</b></span><span class="o-chip">Exam days <b>${P.days}</b></span><span class="o-chip">Total spent <b>${money(P.spent)}</b></span><span class="o-chip">Staff overtime <b>${money(P.labour)}</b></span><span class="o-chip">🤝 Treats shared <b>${P.shared || 0}</b></span></div>
+  const top = Object.entries(P.menuCount || {}).sort((a, b) => b[1] - a[1]).slice(0, 8).map(x => escH(x[0]) + ' ×' + x[1]).join(' · ');
+  return `<section class="o-sec"><h3>Post-Exam KFC Spain Takeaway Packs <small>Burgers · Wraps · Chicken · Sides · Dips · Desserts · Drinks</small></h3>
+    <div class="o-chips"><span class="o-chip">Packs handed out <b>${P.tot}</b></span><span class="o-chip">Exam days <b>${P.days}</b></span><span class="o-chip">Total spent <b>${money(P.spent)}</b></span><span class="o-chip">Staff overtime <b>${money(P.labour)}</b></span><span class="o-chip">🛃 Import &amp; logistics <b>${money(P.logistics)}</b></span><span class="o-chip">🔥 Hype boosts <b>${P.hype}</b></span><span class="o-chip">🤝 Treats shared <b>${P.shared || 0}</b></span></div>
+    ${top ? `<p class="o-note">🏆 Most ordered so far: ${top}</p>` : ''}
     ${oTbl(['Ingredient / supply', 'Cost per pack', 'Spent so far'], rows)}
-    <p class="o-note">At dismissal on every exam day the canteen staff prepare a pack for each pupil who sat the papers. Day pupils carry theirs home, boarders eat in the dining hall. Costs come from school funds (${money(PTE_UNIT)} per pack, ${money(PTE_OT)} canteen overtime, ${money(PTE_UTIL)} utilities, 10% off from 60 packs; an outside caterer costs ${Math.round((PTE_OUTSRC - 1) * 100)}% more if there is no cook). Each pack gives a big boost to pupil morale and Vibe/Aura, and to parent satisfaction.</p></section>`;
+    <p class="o-note">At dismissal on every exam day a KFC Spain pack is handed out right after the last paper of the day to each pupil who sat the papers. Each pupil orders from the full KFC Spain menu (burgers, wraps, chicken, sides, dips, desserts and drinks; no alcohol, no tiramisu or matcha, Red Bull only from Year 2). Day pupils carry theirs home, boarders enjoy theirs as a post-exam reward in the dining hall. Costs come from school funds (${money(PTE_UNIT)} per pack, ${money(PTE_OT)} canteen overtime, ${money(PTE_FUEL)} fuel for the collection run, ${money(PTE_UTIL)} utilities, import freight, duty &amp; VAT included in the per-pack price, 10% off from 60 packs; a KFC delivery costs ${Math.round((PTE_OUTSRC - 1) * 100)}% more if there is no cook). Each pack gives a big boost to pupil morale, hype and Vibe/Aura (boarders get a little extra), and to parent satisfaction.</p></section>`;
 }
 function examSection(){
   const E = EXH(), need = exNeed(), k = exSitters().length, St = E.stock, ros = exRoster();
@@ -17206,17 +17431,20 @@ SCS.satnotes = d => {
 SC_TTL.canteen = 20;
 SC_TTL.pte = 20;
 const PTE_PH = {
-  fries:{ e:'🍟🧀', cap:'Loaded Fries: cheese, bacon bits, sauce 😍', bg:'linear-gradient(135deg,#c9871a,#f0c24f)' },
-  tiramisu:{ e:'🍮☕', cap:'Tiramisu cup, cocoa on top', bg:'linear-gradient(135deg,#5a4630,#b79a6b)' },
-  matcha:{ e:'🍵🧊', cap:'Matcha cup, held up for the aesthetic', bg:'linear-gradient(135deg,#2E6B4B,#8fd0a6)' },
-  combo:{ e:'🍟🍮🍵', cap:'The full post-exam pack. Exam survived.', bg:'linear-gradient(135deg,#8a2a5c,#e08a4f)' },
-  flatlay:{ e:'📸🍵🍮🍟', cap:'flat lay before anyone touches it', bg:'linear-gradient(135deg,#1d3b6e,#6aa0d8)' },
+  chicken:{ e:'🍗🔥', cap:'KFC chicken, still hot 😍', bg:'linear-gradient(135deg,#a3121a,#e8483f)' },
+  burger:{ e:'🍔🧀', cap:'KFC burger, unwrapped and ready', bg:'linear-gradient(135deg,#7a2a10,#e0883a)' },
+  wrap:{ e:'🌯🥬', cap:'KFC wrap, wrapped and ready', bg:'linear-gradient(135deg,#8a3b12,#e39a4a)' },
+  dessert:{ e:'🍨🍫', cap:'Dessert first? Nobody is judging', bg:'linear-gradient(135deg,#6a2a4a,#e08ab0)' },
+  drink:{ e:'🥤🧊', cap:'Cold drink, held up for the aesthetic', bg:'linear-gradient(135deg,#1d3b8a,#5f8fe0)' },
+  bag:{ e:'🛍️🍗', cap:'KFC bag, flexed on the walk home', bg:'linear-gradient(135deg,#a3121a,#f2b134)' },
+  combo:{ e:'🍗🍟🥤', cap:'The full KFC pack. Exam survived.', bg:'linear-gradient(135deg,#8a1220,#e0583f)' },
+  flatlay:{ e:'📸🍗🍟🥤', cap:'flat lay before anyone touches it', bg:'linear-gradient(135deg,#1d3b6e,#6aa0d8)' },
 };
 { const _sip = scImgHtml; scImgHtml = function(im){
     if (im && im.t === 'pte'){ const T = PTE_PH[im.k] || PTE_PH.combo; return `<div class="sc-ph sc-spain" style="background:${T.bg}"><span class="sc-sp-e">${T.e}</span><b>${scEsc(T.cap)}</b><small>📍 School post-exam pack${im.who ? ' · ' + scEsc(scFirst(im.who)) : ''}</small></div>`; }
     return _sip.apply(this, arguments);
   }; }
-/* Student WhatsApp groups after an exam day: photos of the pack, then the "who actually likes matcha" debate */
+/* Student WhatsApp groups after an exam day: photos of the pack, then the "who eats what first" debate */
 
 SC_TTL.ownerpatrol = 2; SC_TTL.ownercaught = 20;
 SCS.ownerpatrol = d => {   // the Owner is spotted patrolling: panic in the Year group
@@ -17245,17 +17473,28 @@ SCS.pte = d => {
     const B = scBuilder(gid, {}), say = B.say, ph = (k, who) => ({ img:{ t:'pte', k, who } });
     const pick = (ex = []) => { const l = scShuffle(c.free.filter(n => W.includes(n) && !ex.includes(n))); const n = l[0] || c.any(); if (n) c.mark(n); return n; };
     const a = pick(), b = pick([a]), e = pick([a, b]), f = pick([a, b, e]);
-    say(a, scPickU(['the post-exam pack 😭🍟 loaded fries, tiramisu AND matcha?? the school understood the assignment', 'ok the school did NOT have to do this 😭🍟🍮🍵', 'they gave us food after that maths paper. i forgive everything 😭']), { gap:1, hype:true, ex:Object.assign({}, ph('combo', a)) });
+    say(a, scPickU(['the post-exam pack 😭🍗 KFC?? right after the paper?? the school understood the assignment', 'ok the school did NOT have to do this 😭🍗🍔🍟🥤🍨', 'they gave us KFC after that maths paper. i forgive everything 😭']), { gap:1, hype:true, ex:Object.assign({}, ph('combo', a)) });
     if (b) say(b, scPickU(['flat lay first, eating second 📸', 'not touching it until the lighting is right 😂📸', 'the photo has to go on my status before the first bite 📸🍵']), { gap:scRand(3, 7), ex:Object.assign({}, ph('flatlay', b)) });
-    if (e) say(e, scPickU(['look at the cheese pull on these fries 😍🧀', 'loaded fries: gone in 2 minutes 🍟💀 no regrets', 'the fries alone made the exam worth it 🍟']), { gap:scRand(3, 7), ex:Object.assign({}, ph('fries', e)) });
-    if (f) say(f, scPickU(['the tiramisu 😭🍮 who made this?? tell the cook ayekoo', 'tiramisu after that maths paper healed me 🍮😭', 'i am saving the tiramisu for last. do not talk to me 🍮']), { gap:scRand(3, 7), ex:Object.assign({}, ph('tiramisu', f)) });
-    /* the matcha debate: genuine fans against the aesthetic drinkers */
+    if (e) say(e, scPickU(['the crunch on this chicken 😍🍗', 'original recipe chicken: gone in 2 minutes 🍗💀 no regrets', 'the chicken alone made the exam worth it 🍗']), { gap:scRand(3, 7), ex:Object.assign({}, ph('chicken', e)) });
+    if (f) say(f, scPickU(['the ' + pteMain(f).s + ' 😭' + pteMain(f).e + ' i am saving the ' + pteOrderOf(f).dip.s + ' for the last bite', pteMain(f).s + ' after that maths paper healed me ' + pteMain(f).e + '😭', 'i am eating the ' + pteOrderOf(f).side.s + ' first and the ' + pteMain(f).s + ' last. do not talk to me ' + pteMain(f).e]), { gap:scRand(3, 7), ex:Object.assign({}, ph(pteMain(f).k, f)) });
+    /* the KFC debate: main first or dessert first, and the drink-for-the-photo crowd */
     const m1 = pick([a, b, e, f]) || c.any(), m2 = c.any([m1]), m3 = c.any([m1, m2]), m4 = c.any([m1, m2, m3]);
-    say(m1, scPickU(['be honest. who actually LIKES matcha and who is just holding it for aesthetic points 🍵👀', 'matcha poll: who likes it and who just wants the green cup in the photo 😂🍵', 'raise your hand if you only drink matcha for the picture 🙋🍵']), { gap:scRand(6, 12), ex:Object.assign({}, ph('matcha', m1)) });
-    if (m2) say(m2, scPickU(['i genuinely love it 🍵 it tastes like grass but in a good way', 'real matcha people do not need a photo to enjoy it 😤🍵', 'matcha is a lifestyle. i have been drinking it since before it was cool 🍵✨']), { gap:scRand(3, 7) });
-    if (m3) say(m3, scPickU(['i took one sip and my face did something strange 😭 but the photo is GORGEOUS', 'it tastes like cold spinach 😭 i am only here for the aura 💅🍵', 'i cannot lie, i drank it for the aesthetic. the cup is cute 😂', 'i do not like matcha but i LOVE how it looks in my hand 😩']), { gap:scRand(3, 7), hype:true });
-    if (m4) say(m4, scPickU(['aesthetic points are valid points 😂💚', 'you both have your aura, calm down 😂🍵', 'trade me your matcha, i will take your tiramisu 😏', 'plot twist: i came back for a second matcha 😭🍵']), { gap:scRand(3, 7) });
-    if (gi === 0){ const z = c.take('clown') || c.any(); if (z) say(z, scPickU(['the school is feeding us better than my own house 😂🍟 no complaints', 'if every exam day ends with tiramisu i will write 10 papers 😭', 'maths? forgot it. tiramisu? unforgettable 🍮']), { gap:scRand(4, 9), hype:true }); }
+    say(m1, scPickU(['be honest. who eats the chicken first and who starts with the fries 🍗🍟👀', 'KFC poll: main first, dessert first, or fries first? 😂🍗🍨', 'raise your hand if you only hold the drink for the picture 🙋🥤']), { gap:scRand(6, 12), ex:Object.assign({}, ph('drink', m1)) });
+    if (m2) say(m2, scPickU(['chicken first, always 🍗 the skin is the best part', 'real KFC people start with the chicken while it is hot 😤🍗', 'fries first. the chicken can wait 🍟✨']), { gap:scRand(3, 7) });
+    if (m3) say(m3, scPickU(['i ate the ' + pteMain(m3).s + ' before the photo and now there is no photo 😭', 'i drank the ' + pteDrink(m3).s + ' in one go 😭 i am only here for the chicken 💅🍗', 'i cannot lie, i held the cup for the aesthetic. the red bag is cute 😂', 'i ordered the ' + pteDessert(m3).s + ' and i regret nothing 🍨😩']), { gap:scRand(3, 7), hype:true });
+    if (m4) say(m4, scPickU(['aesthetic points are valid points 😂❤️', 'you both have your aura, calm down 😂🍗', 'trade me your fries, i will take your dessert 😏', 'plot twist: i came back for a second drink 😭🥤']), { gap:scRand(3, 7) });
+    /* on the way home: flexing the takeaway bags */
+    const w1 = pick([a, b, e, f]) || c.any(), w2 = c.any([w1]);
+    say(w1, scPickU(['walking home with my KFC bag like a CEO 🛍️😎', 'the whole bus smells of chicken 😭🍗 nobody is safe', 'flexing my KFC bag at the gate. the school gave us KFC, we are not normal 😂🛍️']), { gap:scRand(5, 10), hype:true, ex:Object.assign({}, ph('bag', w1)) });
+    if (w2) say(w2, scPickU(['mine is still hot 🔥🍗 i will not share', 'i can see five people looking at my bag 😂', 'if you ask me for a chip i will block you 😤🍟']), { gap:scRand(3, 7) });
+    /* first KFC pack day: comparing it with the old loaded fries, tiramisu & matcha treats */
+    if (d.first){
+      const o1 = c.any(), o2 = c.any([o1]), o3 = c.any([o1, o2]);
+      say(o1, scPickU(['wait, so KFC replaced the loaded fries, tiramisu and matcha?? 😭 who approved this, i salute them', 'loaded fries who? tiramisu who? matcha who? KFC just entered the chat 😂🍗', 'plot twist: no more matcha, no more tiramisu, we got KFC 😭🍗']), { gap:scRand(4, 9), hype:true });
+      if (o2) say(o2, scPickU(['honest ranking: burger > chicken > sundae > fries. the old loaded fries lose 🍔', 'chicken beats loaded fries, no argument. the tiramisu was cute but it did not fill me 😂', 'the fries are the same size as before but the chicken is the real winner 🍗']), { gap:scRand(3, 7) });
+      if (o3) say(o3, scPickU(['i will miss the tiramisu 😭 but i will not miss the matcha', 'tiramisu fans, we lost a good one 🕯️ but the KFC is too good to complain', 'the matcha people are the only ones complaining 😂 the rest of us are eating']), { gap:scRand(3, 7) });
+    }
+    if (gi === 0){ const z = c.take('clown') || c.any(); if (z) say(z, scPickU(['the school is feeding us better than my own house 😂🍗 no complaints', 'if every exam day ends with KFC i will write 10 papers 😭', 'maths? forgot it. KFC? unforgettable 🍗']), { gap:scRand(4, 9), hype:true }); }
     out = gi ? scJoin(out, B.L) : B.L;
   });
   return any ? out : null;
@@ -19088,7 +19327,7 @@ setInterval(() => { try { if (window.__schoolOpen) fdAdmTick(); } catch (e) { co
 function fdExamHTML(){
   try {
     const here = OWN.kids.filter(n => !homeToday(n)), cant = here.filter(dinesInCanteen), paid = a => a.filter(n => feedCleared(n)).length, room = here.filter(n => !dinesInCanteen(n)), sit = exSitters().filter(n => !homeToday(n)).length;
-    return `<hr><b>Exams and canteen</b><div><button data-a="cards">Report cards</button> <button data-a="tickets">Hall tickets and seating</button></div><div>Lunch today: canteen ${cant.length} (${paid(cant)} fee cleared), in class ${room.length} (${paid(room)} cleared)</div><div>Next post-exam order: ${sit} Loaded Fries, ${sit} Tiramisu, ${sit} Matcha</div>`;
+    return `<hr><b>Exams and canteen</b><div><button data-a="cards">Report cards</button> <button data-a="tickets">Hall tickets and seating</button></div><div>Lunch today: canteen ${cant.length} (${paid(cant)} fee cleared), in class ${room.length} (${paid(room)} cleared)</div><div>Next post-exam order: ${sit} KFC Spain packs (Pollo Original, Twister, Patatas, Pepsi)</div>`;
   } catch (e) { console.warn('exam desk', e); return ''; }
 }
 function fdPrint(kind){
@@ -19201,6 +19440,283 @@ function ptaTick(){
 }
 setInterval(() => { try { ptaTick(); } catch (e) { console.warn('pta', e); } }, 3000);
 TABS.splice(5, 0, ['pta', "👪 Parents' PTA"]);
+
+/* ======================================================================
+   EXPANSION ESTATE: purchasable plots, bigger classrooms, parallel (overflow) classrooms,
+   high-value programme wings and extra boarding houses
+   ====================================================================== */
+const EXPX = {
+  cap:[ { to:12, cost:8000 }, { to:15, cost:18000 } ],   // classroom extension levels: 10 -> 12 -> 15 desks (the room holds three rows of five)
+  plots:[
+    { id:'an1', kind:'annex', name:'Annex A · Reception & Primary', col:'#2D7FEA', x:13, z:-10.5, w:11, d:8, price:14000, cost:20000, upkeep:30,
+      info:'Parallel classrooms for Reception and Years 1 to 6. Every class gets a second room, so a full class never turns a family away.' },
+    { id:'an2', kind:'annex', name:'Annex B · Secondary', col:'#6B4FD0', x:25, z:-10.5, w:11, d:8, price:16000, cost:22000, upkeep:34,
+      info:'Parallel classrooms for Years 7 to 13. Every secondary class gets a second room.' },
+    { id:'an3', kind:'annex', name:'Annex C · Overflow Wing', col:'#1F9E8F', x:37, z:-10.5, w:11, d:8, price:20000, cost:28000, upkeep:40,
+      info:'A third parallel room for every class in the school. Needs Annex A and Annex B first.' },
+    { id:'stem', kind:'wing', name:'Science & ICT Labs', col:'#2B4C80', x:49, z:-10.5, w:11, d:8, price:20000, cost:42000, upkeep:75, minRep:70, fee:4, minOrd:4, learn:0.025, rep:5, sat:0,
+      info:'Science laboratories and an ICT suite with robotics and coding, for Years 4 and up. Families pay a premium programme fee, and pupils learn faster.' },
+    { id:'arts', kind:'wing', name:'Performing Arts & Music Academy', col:'#B04A5A', x:13, z:-20.5, w:11, d:8, price:18000, cost:36000, upkeep:60, minRep:65, fee:3, minOrd:1, learn:0.02, rep:4, sat:3,
+      info:'Concert hall, music rooms and a drama studio for Years 1 and up. Premium programme fee, a happier parent body and a stronger name.' },
+    { id:'sport', kind:'wing', name:'Sports & Aquatics Academy', col:'#1C8FBF', x:25, z:-20.5, w:11, d:8, price:24000, cost:55000, upkeep:95, minRep:72, minSat:65, fee:3.5, minOrd:1, learn:0.015, rep:6, sat:4,
+      info:'Swimming pool, fitness hall and training pitch for Years 1 and up. The most expensive programme and the biggest reputation boost.' },
+    { id:'jbh', kind:'house', name:'Junior Boarding House', col:'#C8641E', x:37, z:-20.5, w:11, d:8, price:16000, cost:30000, upkeep:50, beds:6,
+      info:'Adds 6 beds to the boys\' and the girls\' dormitories (12 more places). Needs an open dormitory.' },
+    { id:'sbh', kind:'house', name:'Senior Boarding House', col:'#7A1F3D', x:49, z:-20.5, w:11, d:8, price:20000, cost:38000, upkeep:65, minRep:75, beds:6,
+      info:'Study bedrooms for older boarders: 6 more beds in each dormitory. Needs the Junior Boarding House.' },
+    { id:'lang', kind:'wing', name:'Spanish & UK Languages / Exam Hall Wing', col:'#9B2335', x:13, z:-29.5, w:11, d:8, price:18000, cost:40000, upkeep:70, minRep:68, fee:3, minOrd:1, learn:0.02, esl:0.03, rep:4, sat:2,
+      info:'Language classrooms for English and Spanish plus a silent examination hall for the Trial and Main exams. Premium fee, faster Spanish progress and a stronger name.' },
+    { id:'courts', kind:'wing', name:'Outdoor Sports Courts', col:'#2E9E6B', x:25, z:-29.5, w:11, d:8, price:12000, cost:24000, upkeep:35, minRep:60, fee:1.5, minOrd:1, learn:0.01, rep:3, sat:4,
+      info:'Floodlit basketball, netball and tennis courts for Years 1 and up. A modest fee and happy, active pupils.' },
+    { id:'admin', kind:'office', name:'Head Teacher & Legal/Admin Office Block', col:'#4B3F8C', x:7.4, z:17.2, w:5.8, d:4.4, price:9000, cost:32000, upkeep:45, rep:3, sat:5,
+      info:'Head Teacher, legal and administration offices on the front lawn, with a paved walk straight to the pavement beside the drop-off lane. Better parent confidence and a more professional school.' },
+  ],
+};
+const expPlot = id => EXPX.plots.find(p => p.id === id);
+const EXPS = () => { const o = OWN.exp || (OWN.exp = {}); o.plots = o.plots || {}; o.built = o.built || {}; return o; };
+const expIsOpen = id => { const b = EXPS().built[id]; return !!b && b.status === 'open'; };
+const expWingOf = o => o === 0 ? 'pre' : o <= 6 ? 'lp' : 'up';
+const expSecW = w => 1 + ((w === 'up' ? expIsOpen('an2') : expIsOpen('an1')) ? 1 : 0) + (expIsOpen('an3') ? 1 : 0);   // rooms per class: 1, 2 or 3
+window.__expSec = k => { if (typeof k !== 'string' || k.indexOf('|') < 0) return 1; const o = +k.split('|')[0]; return Number.isFinite(o) ? expSecW(expWingOf(o)) : 1; };
+window.__expBeds = d => (d === 'boys' || d === 'girls') ? (expIsOpen('jbh') ? 6 : 0) + (expIsOpen('sbh') ? 6 : 0) : 0;
+window.__expHint = w => { const s = expSecW(w); return s >= 3 ? ' Every parallel room is full: hire another teacher or raise the classroom size in the Expansion tab.' : ' Open a parallel classroom in the Expansion tab (Expansion Estate) so this class never fills up.'; };
+const expUpkeep = () => EXPX.plots.reduce((a, p) => a + (expIsOpen(p.id) ? p.upkeep : 0), 0);
+{ const _fu = window.__facUp; window.__facUp = () => (_fu ? _fu() : 0) + expUpkeep(); }
+const expEligible = p => OWN.kids.filter(n => { try { return gradeLevelOf(n).ord >= p.minOrd; } catch (e) { return false; } });
+window.__expDay = () => {   // once per school day, at the start of endDay: premium programme fees come in
+  let total = 0; const parts = [];
+  for (const p of EXPX.plots) if (p.kind === 'wing' && expIsOpen(p.id)){ const r = Math.round(expEligible(p).length * p.fee); if (r > 0){ total += r; parts.push(p.name + ' ' + money(r)); } }
+  if (total > 0){ OWN.cash += total; OWN.extraRev = (OWN.extraRev || 0) + total; logTx('Premium programme fees', total); }
+};
+window.__expLearn = () => {   // extra learning from the programme wings
+  if (window.__satWk) return;
+  for (const p of EXPX.plots) if (p.kind === 'wing' && expIsOpen(p.id)) for (const n of expEligible(p)){ const pp = pupilOf(n); pp.lrn += p.learn; if (p.esl) pp.esl = (pp.esl || 0) + p.esl; }
+};
+/* a teacher can now teach one section of a room: rooms with more pupils than one room holds get several teachers */
+assignPupils = function(){
+  for (const w of WING_IDS){
+    const T = teachersIn(w), kids = kidsIn(w), rooms = {};
+    kids.forEach(n => { const k = roomKeyOf(n); (rooms[k] = rooms[k] || []).push(n); });
+    const per = k => Math.max(1, Math.round(capK(k) / window.__expSec(k))), need = k => Math.max(1, Math.ceil(rooms[k].length / per(k))), have = {};
+    T.forEach(t => { if (t.room && rooms[t.room] && (have[t.room] || 0) < need(t.room)) have[t.room] = (have[t.room] || 0) + 1; else t.room = null; });
+    const free = T.filter(t => !t.room);
+    while (free.length){
+      const open = Object.keys(rooms).filter(k => (have[k] || 0) < need(k)).sort((x, y) => (need(y) - (have[y] || 0)) - (need(x) - (have[x] || 0)) || rooms[y].length - rooms[x].length);
+      if (!open.length) break;
+      const t = free.shift(); t.room = open[0]; have[open[0]] = (have[open[0]] || 0) + 1;
+    }
+    for (const k of Object.keys(rooms)){
+      const Tk = T.filter(t => t.room === k), p = per(k);
+      rooms[k].forEach((n, i) => { const t = Tk.length ? Tk[Math.min(Tk.length - 1, Math.floor(i / p))] : null; pupilOf(n).tid = t ? t.id : null; });
+    }
+  }
+};
+
+/* ---------- requirements ---------- */
+function expBuyReq(p){
+  const r = [{ ok:OWN.cash >= p.price, t:'Cash ' + money(OWN.cash) + ' of ' + money(p.price) }];
+  if (p.minRep) r.push({ ok:OWN.rep >= p.minRep, t:'Reputation ' + Math.round(OWN.rep) + ' (needs ' + p.minRep + ')' });
+  return r;
+}
+function expBuildReq(p){
+  const r = [{ ok:!!EXPS().plots[p.id], t:'Plot bought' }, { ok:OWN.cash >= p.cost, t:'Cash ' + money(OWN.cash) + ' of ' + money(p.cost) }];
+  if (p.id === 'an1') r.push({ ok:wingOpen('lp'), t:'Primary wing open' });
+  if (p.id === 'an2') r.push({ ok:wingOpen('up'), t:'Secondary wing open' });
+  if (p.id === 'an3') r.push({ ok:expIsOpen('an1') && expIsOpen('an2'), t:'Annex A and Annex B open' });
+  if (p.id === 'lang' || p.id === 'courts') r.push({ ok:wingOpen('lp'), t:'Primary wing open' });
+  if (p.id === 'stem') r.push({ ok:wingOpen('up'), t:'Secondary wing open' });
+  if (p.id === 'arts' || p.id === 'sport') r.push({ ok:wingOpen('lp'), t:'Primary wing open' });
+  if (p.kind === 'house') r.push({ ok:boardingOpen(), t:'A dormitory is open' });
+  if (p.id === 'sbh') r.push({ ok:expIsOpen('jbh'), t:'Junior Boarding House open' });
+  if (p.minRep) r.push({ ok:OWN.rep >= p.minRep, t:'Reputation ' + Math.round(OWN.rep) + ' (needs ' + p.minRep + ')' });
+  if (p.minSat) r.push({ ok:OWN.sat >= p.minSat, t:'Parent satisfaction ' + Math.round(OWN.sat) + ' (needs ' + p.minSat + ')' });
+  return r;
+}
+
+/* ---------- actions ---------- */
+Object.assign(ACT, {
+  expcap(){
+    const lv = EXPX.cap.find(c => c.to > ROOM_CAP); if (!lv) return toast('Classrooms are already at the largest size (15).');
+    if (OWN.cash < lv.cost) return toast('A classroom extension costs ' + money(lv.cost) + '. Not enough cash.');
+    OWN.cash -= lv.cost; OWN.spend.supplies += lv.cost; logTx('Classroom extension to ' + lv.to + ' desks', -lv.cost);
+    const u = OWN.um, cur = ROOM_CAP; ROOM_CAP = lv.to; u.roomCap = lv.to; u.cap = {}; umCaps(); try { assignPupils(); } catch (e) { /* optional */ }
+    toast('Every classroom now holds ' + lv.to + ' pupils (was ' + cur + ').');
+  },
+  expbuy(id){
+    const p = expPlot(id), E = EXPS(); if (!p || E.plots[id]) return;
+    if (expBuyReq(p).some(r => !r.ok)) return toast('Not ready yet. Check the requirements.');
+    OWN.cash -= p.price; logTx('Bought plot: ' + p.name, -p.price); E.plots[id] = true; toast(p.name + ' plot is yours. Now you can build on it.'); expSync3D();
+  },
+  expbuild(id){
+    const p = expPlot(id), E = EXPS(); if (!p || E.built[id]) return;
+    if (expBuildReq(p).some(r => !r.ok)) return toast('Not ready yet. Check the requirements.');
+    OWN.cash -= p.cost; logTx('Built ' + p.name, -p.cost); E.built[id] = { status:'building', opens:Date.now() + 20000 };
+    toast(p.name + ' is under construction. It opens in about 20 seconds.'); expSync3D();
+  },
+  expcancel(id){
+    const p = expPlot(id), E = EXPS(), b = E.built[id]; if (!p || !b || b.status !== 'building') return;
+    OWN.cash += p.cost; logTx('Cancelled ' + p.name + ' (refund)', p.cost); delete E.built[id]; toast(p.name + ' construction cancelled. ' + money(p.cost) + ' refunded.'); expSync3D();
+  },
+});
+function expOpenNow(p){
+  const b = EXPS().built[p.id]; b.status = 'open';
+  if (p.rep) OWN.rep = clampN(OWN.rep + p.rep, 10, 100);
+  if (p.sat) OWN.sat = clampN(OWN.sat + p.sat, 0, 100);
+  const msg = p.kind === 'annex' ? p.name + ' is open: every class now has parallel rooms (up to ' + Math.max(expSecW('lp'), expSecW('up')) + ' per class). Hire teachers for the extra rooms.'
+    : p.kind === 'house' ? p.name + ' is open: +' + (p.beds * 2) + ' boarding places. Running costs are up ' + money(p.upkeep) + '/day.'
+    : p.kind === 'office' ? p.name + ' is open! Reputation +' + p.rep + ', parent satisfaction +' + p.sat + '. Running costs are up ' + money(p.upkeep) + '/day.'
+    : p.name + ' is open! Premium fees start tomorrow, reputation +' + p.rep + '. Running costs are up ' + money(p.upkeep) + '/day.';
+  OWN.notes.push(msg); toast(msg); try { assignPupils(); } catch (e) { /* optional */ } expSync3D(); renderOwner(); saveSoon();
+}
+setInterval(() => { try { const E = EXPS(); for (const p of EXPX.plots){ const b = E.built[p.id]; if (b && b.status === 'building' && Date.now() >= b.opens) expOpenNow(p); } } catch (e) { console.warn('expansion', e); } }, 1000);
+
+/* ---------- Owner tab ---------- */
+function viewExp(){
+  const E = EXPS(), tip = ok => ok ? '' : ' disabled';
+  const rate = {}; OWN.kids.forEach(n => { const k = roomKeyOf(n); rate[k] = (rate[k] || 0) + 1; });
+  const watch = Object.keys(rate).map(k => ({ k, n:rate[k], c:capK(k) })).filter(x => x.n >= 0.7 * x.c).sort((a, b) => b.n / b.c - a.n / a.c).slice(0, 8)
+    .map(x => `<div class="o-tx"><span>${roomLabel(x.k)} <small>${expSecW(expWingOf(+x.k.split('|')[0]))} room${expSecW(expWingOf(+x.k.split('|')[0])) === 1 ? '' : 's'}</small></span><b${x.n >= x.c ? ' class="o-warn"' : ''}>${x.n} of ${x.c}</b></div>`).join('');
+  const lv = EXPX.cap.find(c => c.to > ROOM_CAP);
+  const secs = ['pre', 'lp', 'up'].map(w => `<span class="o-chip">${WINGS[w].short} <b>${expSecW(w)} room${expSecW(w) === 1 ? '' : 's'} per class</b></span>`).join('');
+  const beds = ['boys', 'girls'].map(d => `<span class="o-chip">${d === 'boys' ? 'Boys' : 'Girls'} <b>${facOpen(d) ? brdCap(d) + window.__expBeds(d) : 0} beds</b></span>`).join('');
+  const card = p => {
+    const b = E.built[p.id], own = !!E.plots[p.id];
+    let state, btns = '', reqs = '';
+    if (b && b.status === 'open'){ state = '<span class="o-chip" style="background:#DDF5E4;color:#1B7A3A"><b>Open</b></span>'; }
+    else if (b){ state = '<span class="o-chip" style="background:#FFF1C9;color:#8A6200"><b>Under construction</b></span>'; btns = `<button type="button" class="o-b r" data-act="expcancel" data-v="${p.id}">Cancel (refund)</button>`; }
+    else if (own){ const R = expBuildReq(p), ok = R.every(r => r.ok); state = '<span class="o-chip"><b>Plot owned</b></span>'; btns = `<button type="button" class="o-b g" data-act="expbuild" data-v="${p.id}"${tip(ok)}>Build · ${money(p.cost)}</button>`; reqs = R.filter(r => !r.ok).map(r => `<small class="o-warn">• ${r.t}</small>`).join('<br>'); }
+    else { const R = expBuyReq(p), ok = R.every(r => r.ok); state = '<span class="o-chip" style="background:#EDEFF5;color:#5A6683"><b>For sale</b></span>'; btns = `<button type="button" class="o-b g" data-act="expbuy" data-v="${p.id}"${tip(ok)}>Buy plot · ${money(p.price)}</button>`; reqs = R.filter(r => !r.ok).map(r => `<small class="o-warn">• ${r.t}</small>`).join('<br>'); }
+    const fx = p.kind === 'office' ? `Reputation +${p.rep} · satisfaction +${p.sat} · upkeep ${money(p.upkeep)}/day` : p.kind === 'wing' ? `Premium fee ${money(p.fee)}/pupil/day · upkeep ${money(p.upkeep)}/day · reputation +${p.rep}` : p.kind === 'house' ? `+${p.beds} beds per dormitory · upkeep ${money(p.upkeep)}/day` : `Build ${money(p.cost)} · upkeep ${money(p.upkeep)}/day`;
+    return `<div class="o-item"><div class="o-main"><b style="color:${p.col}">${p.name}</b> ${state}<span>${p.info}</span><small>${fx}${p.kind === 'wing' && b && b.status === 'open' ? ' · ' + expEligible(p).length + ' pupils enrolled' : ''}</small>${reqs ? '<br>' + reqs : ''}</div><div class="o-btns">${btns}</div></div>`;
+  };
+  return `<section class="o-sec"><h3>Classroom size <small>Desks per classroom: ${ROOM_CAP}</small></h3>
+    <p class="o-note">Every classroom (Aura, Vibe and Glow-Up) holds ${ROOM_CAP} pupils. A bigger room fits more children per teacher, but a crowded class is more tense. The largest room is 15.</p>
+    <div class="o-btns" style="justify-content:flex-start">${lv ? `<button type="button" class="o-b g" data-act="expcap"${tip(OWN.cash >= lv.cost)}>Extend all classrooms to ${lv.to} · ${money(lv.cost)}</button>` : '<span class="o-chip"><b>Largest size reached</b></span>'}</div></section>
+  <section class="o-sec"><h3>Parallel classrooms <small>Overflow rooms</small></h3>
+    <p class="o-note">When a class is full, an extra teacher can take a second (or third) room of the same Year and stream, so new admissions are never blocked. Build the Annexes below, then hire teachers for the wing.</p>
+    <div class="o-chips">${secs}</div>${watch ? '<h4 style="margin:10px 0 4px">Classes near full</h4>' + watch : '<p class="o-note">No class is close to full right now.</p>'}</section>
+  <section class="o-sec"><h3>Boarding places <small>Internado</small></h3><div class="o-chips">${beds}</div><p class="o-note">Build both dormitories so boarding is balanced for boys and girls. Bunk beds are in the Boardroom tab, and Boarding Houses add beds on top.</p>
+    ${['girls', 'boys'].map(d => { const F = FD[d], st = OWN.fac[d], R = facReq(d), ok = R.every(r => r.ok); return `<div class="o-item"><div class="o-main"><b style="color:${F.col}">${d === 'girls' ? '👧' : '👦'} ${F.name}</b> ${st ? (st.status === 'open' ? '<span class="o-chip" style="background:#DDF5E4;color:#1B7A3A"><b>Open</b></span>' : '<span class="o-chip" style="background:#FFF1C9;color:#8A6200"><b>Under construction</b></span>') : '<span class="o-chip"><b>Not built</b></span>'}<span>${d === 'girls' ? 'Girls' : 'Boys'}\' beds on the Boarding Plot. Hire a Housemaster / Housemistress to run bedtime.</span><small>Build ${money(F.cost)} · upkeep ${money(F.upkeep)}/day</small>${!st && !ok ? '<br>' + R.filter(r => !r.ok).map(r => `<small class="o-warn">• ${r.t}</small>`).join('<br>') : ''}</div><div class="o-btns">${st ? '' : `<button type="button" class="o-b g" data-act="facbuild" data-v="${d}"${ok ? '' : ' disabled'}>Build · ${money(F.cost)}</button>`}</div></div>`; }).join('')}</section>
+  <section class="o-sec"><h3>Expansion Estate <small>North of the compound · buy a plot, then build</small></h3>${EXPX.plots.map(card).join('')}</section>`;
+}
+TABS.splice(6, 0, ['exp', '🏗️ Expansion']);
+try { const sf = NAV.find(n => n.id === 'sf'); if (sf && !sf.tabs.includes('exp')) sf.tabs.splice(4, 0, 'exp'); NAV_TAB.exp = ['🏗️', 'Expansion']; } catch (e) { console.warn('nav', e); }
+
+/* ---------- 3D estate ---------- */
+const EXPG = {};
+function expBoard(g, text, w, h, x, y, z, bg, fg, px, ry){
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map:signTex(text, Math.round(w * 200), Math.round(h * 200), bg, fg, px || 40), roughness:0.8 }));
+  m.position.set(x, y, z); if (ry) m.rotation.y = ry; g.add(m); return m;
+}
+function expBuilding(p){
+  const g = new THREE.Group(), cx = p.x + p.w / 2, cz = p.z + p.d / 2, S = M, win = '#BFE3F5';
+  slab(g, p.w - 0.4, p.d - 0.4, 0.05, '#E4DDC6', cx, 0.0, cz, 0.3);
+  const front = p.z + p.d - 0.5;
+  const windows = (x0, x1, y, z, n, h) => { for (let i = 0; i < n; i++) box(g, 0.5, h || 0.45, 0.04, win, x0 + (x1 - x0) * (n === 1 ? 0.5 : i / (n - 1)), y, z); };
+  if (p.kind === 'annex'){
+    for (let i = 0; i < 3; i++){
+      const x = p.x + 0.4 + i * 3.55, w = 3.2;
+      box(g, w, 1.5, 4.2, '#FBF3DD', x + w / 2, 0.05, cz - 0.3); box(g, w + 0.3, 0.14, 4.6, p.col, x + w / 2, 1.55, cz - 0.3);
+      box(g, 0.7, 1.0, 0.05, '#8E5B33', x + w / 2, 0.05, cz + 1.82); windows(x + 0.5, x + w - 0.5, 0.75, cz + 1.82, 2, 0.5);
+      expBoard(g, 'Parallel room ' + String.fromCharCode(66 + i), 1.8, 0.45, x + w / 2, 1.85, cz + 1.84, p.col, '#fff', 34);
+    }
+  } else if (p.kind === 'house'){
+    box(g, p.w - 1.4, 2.8, 5.0, '#E7D3B0', cx, 0.05, cz - 0.4); const roof = new THREE.Mesh(gableGeo(p.w - 1.1, 5.4, 1.1), S(p.col, { roughness:0.7 })); roof.position.set(cx, 2.85, cz - 0.4); g.add(roof);
+    for (const y of [0.8, 1.9]) windows(p.x + 1.4, p.x + p.w - 1.4, y, cz + 2.12, 5, 0.55);
+    box(g, 0.9, 1.2, 0.05, '#4A3626', cx, 0.05, cz + 2.12);
+    expBoard(g, p.name.toUpperCase(), 3.6, 0.5, cx, 2.45, cz + 2.14, p.col, '#fff', 30);
+  } else if (p.id === 'courts'){
+    slab(g, p.w - 0.6, p.d - 0.6, 0.06, '#3E8E5A', cx, 0.0, cz, 0.1); slab(g, p.w - 1.4, p.d - 1.4, 0.05, '#C9553F', cx, 0.06, cz, 0.1);
+    for (const [w, d, x, z] of [[p.w - 1.6, 0.06, cx, cz - p.d / 2 + 0.8], [p.w - 1.6, 0.06, cx, cz + p.d / 2 - 0.8], [0.06, p.d - 1.6, p.x + 0.8, cz], [0.06, p.d - 1.6, p.x + p.w - 0.8, cz], [0.06, p.d - 1.6, cx, cz]]) box(g, w, 0.02, d, '#fff', x, 0.12, z);
+    for (const sx of [-1, 1]){ cyl(g, 0.05, 0.05, 1.6, '#5B6470', cx + sx * (p.w / 2 - 0.7), 0.06, cz, 8); box(g, 0.06, 0.3, 0.5, '#fff', cx + sx * (p.w / 2 - 0.7), 1.5, cz); }
+    for (const [sx, sz] of [[p.x + 0.4, p.z + 0.4], [p.x + p.w - 0.4, p.z + 0.4], [p.x + 0.4, p.z + p.d - 0.4], [p.x + p.w - 0.4, p.z + p.d - 0.4]]){ cyl(g, 0.04, 0.04, 2.2, '#8A93A0', sx, 0.0, sz, 6); box(g, 0.3, 0.1, 0.12, '#FFF3B0', sx, 2.2, sz); }
+    expBoard(g, 'SPORTS COURTS', 2.6, 0.45, cx, 0.9, p.z + p.d - 0.35, p.col, '#fff', 36);
+  } else if (p.id === 'lang'){
+    box(g, p.w - 1.2, 2.5, 5.2, '#F6EAD3', cx, 0.05, cz - 0.4); box(g, p.w - 0.9, 0.16, 5.5, p.col, cx, 2.55, cz - 0.4);
+    for (let i = 0; i < 4; i++) windows(p.x + 1.4 + i * 2.2, p.x + 1.4 + i * 2.2, 1.0, cz + 2.22, 1, 0.7);
+    box(g, 1.0, 1.4, 0.05, '#4A3626', cx, 0.05, cz + 2.22);
+    const fl = (x, c1, c2) => { cyl(g, 0.03, 0.03, 1.4, '#C9CED6', x, 2.7, cz - 2.7, 6); box(g, 0.6, 0.18, 0.02, c1, x + 0.33, 3.8, cz - 2.7); box(g, 0.6, 0.09, 0.02, c2, x + 0.33, 3.72, cz - 2.7); };
+    fl(p.x + 1.6, '#C8102E', '#F4D03F'); fl(p.x + p.w - 2.2, '#012169', '#C8102E');
+    expBoard(g, 'LANGUAGES & EXAM HALL', 3.8, 0.5, cx, 2.0, cz + 2.26, p.col, '#fff', 30);
+  } else if (p.kind === 'office'){
+    box(g, p.w - 0.8, 2.2, p.d - 1.2, '#F2E7D0', cx, 0.05, cz - 0.3); const roof = new THREE.Mesh(gableGeo(p.w - 0.5, p.d - 0.8, 0.9), S(p.col, { roughness:0.7 })); roof.position.set(cx, 2.25, cz - 0.3); g.add(roof);
+    windows(p.x + 1.0, p.x + p.w - 1.0, 1.2, cz + p.d / 2 - 0.75, 4, 0.6); box(g, 0.8, 1.2, 0.05, '#4A3626', cx, 0.05, cz + p.d / 2 - 0.75);
+    expBoard(g, 'HEAD TEACHER · LEGAL · ADMIN', 3.8, 0.4, cx, 1.85, cz + p.d / 2 - 0.72, p.col, '#fff', 26);
+    slab(world, 1.6, 22.55 - (p.z + p.d), 0.045, '#EBD9B8', cx, 0.0, (p.z + p.d + 22.55) / 2, 0.1);   // paved walk to the pavement beside the drop-off lane
+  } else if (p.id === 'sport'){
+    slab(g, 6.4, 3.8, 0.1, '#EAE3CF', p.x + 3.4, 0.0, cz + 0.6, 0.1); slab(g, 5.8, 3.2, 0.08, '#2FA8DE', p.x + 3.4, 0.07, cz + 0.6, 0.1);
+    for (let i = 1; i < 4; i++) box(g, 5.6, 0.02, 0.05, '#fff', p.x + 3.4, 0.16, cz - 1.0 + i * 0.8);
+    box(g, 3.2, 2.0, 3.4, '#F4F1E8', p.x + p.w - 1.9, 0.05, cz - 0.8); box(g, 3.4, 0.14, 3.6, p.col, p.x + p.w - 1.9, 2.05, cz - 0.8);
+    expBoard(g, 'AQUATICS', 2.6, 0.5, p.x + p.w - 1.9, 1.5, cz + 0.92, p.col, '#fff', 40);
+  } else if (p.id === 'arts'){
+    box(g, p.w - 1.6, 2.2, 5.2, '#F3E4E6', cx, 0.05, cz - 0.4); const roof = new THREE.Mesh(gableGeo(p.w - 1.3, 5.6, 1.4), S('#7A2E3A', { roughness:0.7 })); roof.position.set(cx, 2.25, cz - 0.4); g.add(roof);
+    for (let i = 0; i < 5; i++) cyl(g, 0.09, 0.09, 2.2, '#fff', p.x + 1.6 + i * 1.95, 0.05, cz + 2.3, 10);
+    box(g, 1.4, 1.2, 0.05, '#4A3626', cx, 0.05, cz + 2.2);
+    expBoard(g, 'PERFORMING ARTS & MUSIC', 4.4, 0.5, cx, 2.7, cz + 2.55, p.col, '#fff', 30);
+  } else {   // stem
+    box(g, p.w - 1.2, 2.8, 5.2, '#DDE3EC', cx, 0.05, cz - 0.4); box(g, p.w - 0.9, 0.16, 5.5, p.col, cx, 2.85, cz - 0.4);
+    box(g, p.w - 2.2, 1.3, 0.05, '#8FC7E8', cx, 0.8, cz + 2.22); box(g, 1.0, 1.4, 0.05, '#2B4C80', cx, 0.05, cz + 2.22);
+    cyl(g, 0.5, 0.2, 0.35, '#B8C2D0', p.x + 2.2, 3.0, cz - 1.5, 16); cyl(g, 0.04, 0.04, 0.8, '#5B6470', p.x + 2.2, 3.35, cz - 1.5, 6);
+    expBoard(g, 'SCIENCE & ICT LABS', 3.4, 0.5, cx, 2.45, cz + 2.26, p.col, '#fff', 32);
+  }
+  return g;
+}
+function buildExpansion3D(){
+  const W2 = 49, D2 = 28, gx = 36.5, gz = -16;
+  box(world, W2, 1.2, D2, '#A9522F', gx, -1.32, gz);
+  for (let i = 0; i < 25; i++) box(world, 2, 0.12, D2, i % 2 ? '#8FC25A' : '#86BC52', 12 + 1 + i * 2, -0.12, gz);
+  slab(world, W2 - 1, 2, 0.05, '#E4DDC6', gx, 0.0, -11.5, 0.3);   // service road between the two rows of plots
+  expBoard(world, 'EXPANSION ESTATE', 5.4, 0.7, 36.5, 1.6, -1.9, '#2B4C80', '#fff', 54).rotation.y = 0;
+  for (const p of EXPX.plots){
+    const cx = p.x + p.w / 2, cz = p.z + p.d / 2, G = EXPG[p.id] = { sale:new THREE.Group(), owned:new THREE.Group(), site:new THREE.Group(), open:null };
+    world.add(G.sale, G.owned, G.site);
+    slab(G.sale, p.w - 0.4, p.d - 0.4, 0.04, '#B9D98C', cx, 0.0, cz, 0.3);
+    for (const [sx, sz] of [[p.x + 0.3, p.z + 0.3], [p.x + p.w - 0.3, p.z + 0.3], [p.x + 0.3, p.z + p.d - 0.3], [p.x + p.w - 0.3, p.z + p.d - 0.3]]){ cyl(G.sale, 0.04, 0.04, 0.7, '#F2B705', sx, 0.0, sz, 6); }
+    cyl(G.sale, 0.04, 0.04, 1.2, '#8E5B33', cx - 0.6, 0.0, cz + p.d / 2 - 0.6, 6); cyl(G.sale, 0.04, 0.04, 1.2, '#8E5B33', cx + 0.6, 0.0, cz + p.d / 2 - 0.6, 6);
+    expBoard(G.sale, 'FOR SALE · ₵' + p.price.toLocaleString('en-US'), 1.9, 0.6, cx, 0.95, cz + p.d / 2 - 0.58, '#E5453D', '#fff', 34);
+    expBoard(G.sale, p.name, 3.4, 0.4, cx, 2.0, cz - 0.4, p.col, '#fff', 26);
+    slab(G.owned, p.w - 0.4, p.d - 0.4, 0.05, '#D9C9A0', cx, 0.0, cz, 0.3);
+    for (const [sx, sz] of [[p.x + 0.3, p.z + 0.3], [p.x + p.w - 0.3, p.z + 0.3], [p.x + 0.3, p.z + p.d - 0.3], [p.x + p.w - 0.3, p.z + p.d - 0.3]]){ cyl(G.owned, 0.04, 0.04, 0.8, '#F2B705', sx, 0.0, sz, 6); cyl(G.owned, 0.045, 0.045, 0.14, '#3DAA4A', sx, 0.7, sz, 6); }
+    expBoard(G.owned, 'YOURS · BUILD ₵' + p.cost.toLocaleString('en-US'), 2.2, 0.6, cx, 0.95, cz + p.d / 2 - 0.58, '#3DAA4A', '#fff', 30);
+    expBoard(G.owned, p.name, 3.4, 0.4, cx, 2.0, cz - 0.4, p.col, '#fff', 26);
+    slab(G.site, p.w - 0.4, p.d - 0.4, 0.05, '#D9C9A0', cx, 0.0, cz, 0.3);
+    box(G.site, p.w - 3, 1.4, p.d - 3, '#B8603A', cx, 0.05, cz - 0.2);
+    for (let i = 0; i <= 8; i++){ const x = p.x + 0.4 + (p.w - 0.8) * i / 8; cyl(G.site, 0.04, 0.04, 1.0, '#F2B705', x, 0.0, p.z + 0.4, 6); cyl(G.site, 0.04, 0.04, 1.0, '#F2B705', x, 0.0, p.z + p.d - 0.4, 6); }
+    box(G.site, p.w - 0.8, 0.08, 0.04, '#F2B705', cx, 0.8, p.z + 0.4); box(G.site, p.w - 0.8, 0.08, 0.04, '#F2B705', cx, 0.8, p.z + p.d - 0.4);
+    G.site.userData.body = G.site.children[1];
+    G.sale.visible = G.owned.visible = G.site.visible = false;
+  }
+  expSync3D();
+}
+function expSync3D(){
+  const E = EXPS();
+  for (const p of EXPX.plots){
+    const G = EXPG[p.id]; if (!G) continue; const b = E.built[p.id], own = !!E.plots[p.id], open = !!b && b.status === 'open', build = !!b && b.status === 'building';
+    G.sale.visible = !own && !b; G.owned.visible = own && !b; G.site.visible = build;
+    if (build){ const f = Math.min(1, Math.max(0, 1 - (b.opens - Date.now()) / 20000)); G.site.userData.body.scale.y = 0.2 + 1.8 * f; }
+    if (open && !G.open){ G.open = expBuilding(p); world.add(G.open); }
+    if (G.open) G.open.visible = open;
+  }
+}
+setInterval(() => { try { if (window.__mapOn) expSync3D(); } catch (e) { console.warn('expSync', e); } }, 400);
+buildExpansion3D();
+/* tapping a plot explains it */
+{
+  const _tap = tap;
+  tap = function(px, py){
+    try {
+      if (!window.__ownerUIOpen){
+        const r = cv.getBoundingClientRect(); ndc.set(((px - r.left) / r.width) * 2 - 1, -((py - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera);
+        if (ray.ray.intersectPlane(ground, hit)){
+          const p = EXPX.plots.find(q => hit.x >= q.x && hit.x < q.x + q.w && hit.z >= q.z && hit.z < q.z + q.d);
+          if (p){ highlight.visible = false; const E = EXPS(), b = E.built[p.id];
+            return showTip(p.name, b && b.status === 'open' ? 'Open. ' + p.info : b ? 'Under construction. Opens in a few seconds.' : E.plots[p.id] ? 'Your plot. Open the Expansion tab and press Build (' + money(p.cost) + ').' : 'For sale for ' + money(p.price) + '. ' + p.info, p.col); }
+        }
+      }
+    } catch (e) { /* fall back to the normal tap */ }
+    return _tap(px, py);
+  };
+}
 tabsEl.innerHTML = TABS.map(([id, nm]) => `<button type="button" role="tab" class="o-tab" data-act="tab" data-v="${id}">${nm}</button>`).join('');
 
 /* parent inquiries: WhatsApp / desk routing */
@@ -19296,7 +19812,7 @@ function staffReportData(){
   { const young = OWN.kids.filter(k => { try { return cpOrd(k) < 2; } catch (e) { return false; } }).length;
     D.push({ ic:'👩‍🏫', n:'Class & Subject Teachers', items:[tch.length + ' teacher' + (tch.length === 1 ? '' : 's') + ' delivered today\'s lessons with 10-point classwork recorded (2+ activities per class)', young + ' pupil' + (young === 1 ? '' : 's') + ' below Year 2 served lunch in class'].concat(window.__satWk ? ['Saturday session run: notes copied and explained only'] : []) }); }
   { const ck = sup('cook')[0]; if (ck){ let ok = 0; OWN.kids.forEach(k => { try { if (feedCleared(k) || brdMealOK(k)) ok++; } catch (e) { /* optional */ } }); const P = PTE(), packs = P.day === dk ? P.dayList.length + P.brd.length : 0;
-    D.push({ ic:'🍽️', n:'Canteen & Catering', items:['Feeding Fee roll checked: ' + ok + ' served, ' + (nk - ok) + ' not served (fee unpaid)', 'Year 2+ meals served in the canteen; trays plated for Reception and Year 1'].concat(packs ? [packs + ' post-exam packs (Loaded Fries, Tiramisu & Matcha) prepared and handed out'] : []) }); } }
+    D.push({ ic:'🍽️', n:'Canteen & Catering', items:['Feeding Fee roll checked: ' + ok + ' served, ' + (nk - ok) + ' not served (fee unpaid)', 'Year 2+ meals served in the canteen; trays plated for Reception and Year 1'].concat(packs ? [packs + ' post-exam KFC Spain packs collected and handed out'] : []) }); } }
   { const m = sup('matron'); if (m.length){ const B = BRQ(), bs = Object.keys(OWN.boarders || {}).filter(k => OWN.kids.includes(k)).length; D.push({ ic:'🛏️', n:'Housemasters / Housemistresses', items:[bs + ' boarder' + (bs === 1 ? '' : 's') + ': evening prep, lights-out and phone cabinet run on schedule', B.n.auto + ' Day/Boarding request' + (B.n.auto === 1 ? '' : 's') + ' processed automatically so far'] }); } }
   { const L = LG(), lg = today(L.log); if (Object.keys(L.team).length || lg.length) D.push({ ic:'⚖️', n:'School Legal Team', items:lg.length ? lg.slice(0, 4) : ['No new legal matters today.'] }); }
   { const g = sup('guard').length; if (g || sup('driver').length || sup('escort').length){ const late = RQ.day === dk ? RQ.served + RQ.flagged : 0, riders = OWN.kids.filter(k => { try { return isRider(k); } catch (e) { return false; } }).length, it = [];
