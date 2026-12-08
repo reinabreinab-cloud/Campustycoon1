@@ -6970,7 +6970,7 @@ function renderOwner(){
   tabsEl.querySelectorAll('.o-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.v === OWN.tab)));
   if (modal.classList.contains('open')){
     const top = bodyEl.scrollTop, same = bodyEl.dataset.tab === OWN.tab;
-    bodyEl.innerHTML = { ops:viewOps, adm:viewAdm, staff:viewStaff, social:viewSocial, sup:viewSup, fin:viewFin, exam:viewExam, asmt:viewAsmt, lp:viewLP, stand:viewStand, grow:viewGrow, fac:viewFac, sched:viewSched, tt:viewTT, snack:viewSnack, fest:viewFest, schat:viewSchat, pass:viewPass, board:viewBoard, cal:viewCal, legal:viewLegal, lead:viewLead, rpt:viewRpt, pta:viewPta, exp:viewExp }[OWN.tab](); bodyEl.dataset.tab = OWN.tab; bodyEl.scrollTop = same ? top : 0;
+    bodyEl.innerHTML = { ops:viewOps, adm:viewAdm, staff:viewStaff, social:viewSocial, sup:viewSup, fin:viewFin, exam:viewExam, asmt:viewAsmt, lp:viewLP, stand:viewStand, grow:viewGrow, fac:viewFac, sched:viewSched, tt:viewTT, snack:viewSnack, fest:viewFest, schat:viewSchat, pchat:viewPchat, pass:viewPass, board:viewBoard, cal:viewCal, legal:viewLegal, lead:viewLead, rpt:viewRpt, pta:viewPta, exp:viewExp }[OWN.tab](); bodyEl.dataset.tab = OWN.tab; bodyEl.scrollTop = same ? top : 0;
   }
   modal.querySelector('#own-sub').textContent = dateFull() + ' · Cash ' + money(OWN.cash);
   modal.querySelector('#own-foot').textContent = OWN.kids.length + ' children · ' + teachers().length + ' teacher' + (teachers().length === 1 ? '' : 's') + ' · ' + OWN.staff.filter(isRec).length + ' reception/nanny · Reputation ' + OWN.rep;
@@ -11466,6 +11466,7 @@ function launchParentGroup(fams){
   const first = !OWN.pgroup, G = OWN.pgroup = OWN.pgroup || { members:[], kids:[] }; G.kids = G.kids || [];
   const fresh = fams.filter(f => OWN.kids.includes(f.child) && !G.kids.includes(f.child));
   fresh.forEach(f => { G.kids.push(f.child); const nm = pmFam(f.child).name; if (!G.members.includes(nm)) G.members.push(nm); });
+  if (!first && !fresh.length) return;   // nobody new to add (e.g. the Induction ended after everyone was already added)
   const tab = pmEl.querySelector('#pm-tab-group'); if (tab) tab.hidden = false;
   pgAdd({ from:'School Office', when:'group', mood:'good', text:first ? 'Welcome to the School Parents’ Group Chat (Comunidad de Padres). ' + G.members.length + ' accepted parent' + (G.members.length === 1 ? ' has' : 's have') + ' been added automatically.' : fresh.length + ' new accepted parent' + (fresh.length === 1 ? ' has' : 's have') + ' been added to the group automatically. Welcome!' });
   const praise = ['Thank you for tonight’s Induction, it was beautiful.', 'What a lovely evening event tonight, God bless the school!', 'Tonight’s event was so well organised. Ayekoo!', '¡Buenas noches! Tonight’s Induction was wonderful.'];
@@ -11479,6 +11480,8 @@ function launchParentGroup(fams){
 }
 
 setInterval(indTick, 1000);
+/* the Parents' Group Chat is created as soon as there are enrolled pupils (no need to wait for the Induction Event); later enrolments are added automatically */
+setInterval(() => { try { if (!OWN.kids.length || typeof pmEl === 'undefined' || !pmEl) return; const G = OWN.pgroup; if (G && OWN.kids.every(k => (G.kids || []).includes(k))) return; launchParentGroup(OWN.kids.filter(k => !G || !(G.kids || []).includes(k)).map(k => ({ child:k }))); } catch (e) { /* optional */ } }, 4000);
 
 
 /* ---- entrance placement exams: 10 questions for preschool, 30 (English, Maths, Spanish) for primary and older ---- */
@@ -17916,6 +17919,77 @@ function scBadge(){
 }
 
 /* ======================================================================
+   PARENT CHAT: the School Parents' Group Chat, laid out like the Student Chat (WhatsApp-style phone: chat list on the left,
+   conversation on the right). Groups: Whole School Parents + one group per Year. It reads the same live parent messages as the
+   Messages icon, so everything the parents say appears here too. The Owner posts official announcements from the composer.
+   ====================================================================== */
+const PC = () => (OWN.pchat = OWN.pchat || { open:'pall', seen:{}, mobileChat:false });
+const pcParentAv = (name, kid) => { let st = { bg:'#E9F0EA', col:'#17302C' }; try { st = streamBy(scStream(kid)); } catch (e) { /* default */ } return `<span class="sc-av" style="background:${st.bg};color:${st.col}">${scEsc(String(name).replace(/^(Mr|Mrs|Ms|Dr|Madam|Sir|Chief|Nana|Auntie|Uncle)\.?\s+/i, '').split(' ').map(w => w[0] || '').slice(0, 2).join('').toUpperCase())}</span>`; };
+const pcDefs = () => {
+  const G = OWN.pgroup, kids = ((G && G.kids) || []).filter(k => OWN.kids.includes(k)); if (!kids.length) return [];
+  const defs = [{ id:'pall', n:'Whole School Parents', icon:'👪', kids }];
+  [...new Set(kids.map(scOrd))].sort((a, b) => a - b).forEach(o => defs.push({ id:'p' + o, n:gradeName(o) + ' Parents', icon:o >= 7 ? '🎒' : o >= 1 ? '📚' : '🧸', kids:kids.filter(k => scOrd(k) === o), ord:o }));
+  return defs;
+};
+/* messages of a group, oldest first. School / Owner / system posts show in every group; parent posts only in their own Year group */
+const pcMsgs = def => PM.list.filter(m => m.when === 'group' && (def.id === 'pall' || !m.kid || def.kids.includes(m.kid))).slice().reverse();
+const pcUnread = def => { const seen = PC().seen[def.id] || 0; return pcMsgs(def).filter(m => !m.mine && !m.sys && (m.at || 0) > seen).length; };
+function pcMsgsHtml(def){
+  const ms = pcMsgs(def); let day = '', prev = null;
+  if (!ms.length) return '<div class="sc-sys">No messages yet. Parents join this group when their child is enrolled.</div>';
+  return ms.map(x => {
+    let h = ''; const ts = x.at || Date.now(), dd = scDay(ts); if (dd !== day){ day = dd; h += `<div class="sc-sys">${dd}</div>`; prev = null; }
+    if (x.sys){ prev = null; return h + `<div class="sc-sys">${scEsc(x.text)}</div>`; }
+    const mine = !!x.mine, off = x.from === 'School Office', cont = prev === x.from; prev = x.from;
+    const col = mine ? '#075E54' : off ? '#075E54' : '#8A5A00', yr = x.kid ? scYearShort(scOrd(x.kid)) : '';
+    const who = mine ? `<div class="sc-who"><b style="color:#075E54">${scEsc(x.from)}</b><span class="sc-tag" style="background:#D9F1E8;color:#075E54">✔ Owner</span></div>`
+      : off ? `<div class="sc-who"><b style="color:#075E54">🏫 School Office</b><span class="sc-tag" style="background:#D9F1E8;color:#075E54">✔ Official</span></div>`
+      : `<div class="sc-who"><b style="color:${col}">${scEsc(x.from)}</b>${x.kid ? `<span class="sc-tag" style="background:#FFF1C2;color:#6B4A00">Parent of ${scEsc(scFirst(x.kid))} · ${yr}</span>` : ''}</div>`;
+    const quote = x.quote ? `<div class="sc-quote"><b>${scEsc(scFirst(x.quote.from))}</b><span>${scEsc(x.quote.text)}</span></div>` : '';
+    const img = x.img ? `<div class="sc-ph sc-spain" style="background:linear-gradient(135deg,#1d3b6e,#6aa0d8)"><span class="sc-sp-e">${scEsc(x.img.e || '📷')}</span><b>${scEsc(x.img.c || '')}</b></div>` : '';
+    const body = x.v ? '<div class="sc-txt">🎙️ Voice note</div>' : x.text ? `<div class="sc-txt">${scEsc(x.text)}</div>` : '';
+    return h + `<div class="sc-row ${mine ? 'me' : ''} ${cont ? 'cont' : ''}">${mine || cont ? '<span class="sc-sp"></span>' : off ? '<span class="sc-av sc-admav">🏫</span>' : pcParentAv(x.from, x.kid)}
+      <div class="sc-bub ${x.img ? 'wide' : ''} ${off ? 'adm' : ''}">${mine || cont ? '' : who}${quote}${img}${body}<div class="sc-meta">${scTime(ts)}${mine ? ' <span class="sc-tick">✓✓</span>' : ''}</div></div></div>`;
+  }).join('');
+}
+function viewPchat(){
+  const S = PC(), defs = pcDefs();
+  if (!defs.length) return `<section class="o-sec"><h3>Parent Chat</h3><p class="o-empty">No parents yet. The School Parents' Group Chat opens as soon as the first child is enrolled.</p></section>`;
+  if (!defs.some(G => G.id === S.open)) S.open = 'pall';
+  const def = defs.find(G => G.id === S.open); S.seen[def.id] = Date.now();
+  const list = defs.map(G => { const ms = pcMsgs(G), last = ms[ms.length - 1], un = G.id === S.open ? 0 : pcUnread(G);
+    return `<button type="button" class="sc-li ${G.id === S.open ? 'on' : ''}" data-act="pcopen" data-v="${G.id}"><span class="sc-gi">${G.icon}</span><span class="sc-lm"><b>${scEsc(G.n)}</b><small>${last ? scEsc(scFirst(last.from.replace(/^★ /, ''))) + ': ' + scEsc(scMsgPreview(last)) : G.kids.length + ' parents'}</small></span><span class="sc-lr"><small class="${un ? 'new' : ''}">${last && last.at ? scTime(last.at) : ''}</small>${un ? `<em>${un > 99 ? '99+' : un}</em>` : ''}</span></button>`; }).join('');
+  const locked = (() => { try { return pgaLocked(); } catch (e) { return false; } })();
+  return `<section class="o-sec sc-wrap"><div class="sc-phone ${S.mobileChat ? 'chat' : ''}">
+    <div class="sc-side"><div class="sc-top"><b>Parent chats</b><span class="sc-state ok">${defs[0].kids.length} parents</span></div><div class="sc-list">${list}</div></div>
+    <div class="sc-main"><div class="sc-hd"><button type="button" class="sc-back" data-act="pcback" aria-label="Back to chats">‹</button><span class="sc-gi">${def.icon}</span><span class="sc-lm"><b>${scEsc(def.n)}</b><small>${def.kids.length} parent${def.kids.length === 1 ? '' : 's'} · Comunidad de Padres${locked ? ' · 🔒 only admins can send' : ''}</small></span></div>
+      <div class="sc-msgs" id="pc-msgs">${pcMsgsHtml(def)}</div>
+      <div id="pc-foot"><div class="sc-hint">Posts as the School Owner and is seen by every parent. Parents chat in the evenings and react in real time.</div><div class="sc-comp"><input id="pc-in" type="text" maxlength="240" autocomplete="off" placeholder="Official Owner announcement" aria-label="Owner announcement"><button type="button" class="sc-send" data-act="pcsend" aria-label="Send">➤</button></div></div></div>
+  </div></section>`;
+}
+function pcSend(){
+  const inp = document.getElementById('pc-in'), txt = inp ? inp.value.trim() : ''; if (!txt || !OWN.pgroup) return;
+  const box = document.getElementById('pm-group-in'); if (!box) return; box.value = txt; inp.value = ''; pgOwnerPost();
+}
+Object.assign(ACT, {
+  pcopen(v){ const S = PC(); S.open = v; S.mobileChat = true; },
+  pcback(){ PC().mobileChat = false; },
+  pcsend(){ pcSend(); },
+});
+function pcScrollEnd(){ const el = document.getElementById('pc-msgs'); if (el) el.scrollTop = el.scrollHeight; }
+function pcLive(){   // refresh only the conversation so a half-typed announcement is not lost
+  if (!(window.__ownerUIOpen && OWN.tab === 'pchat')) return;
+  const el = document.getElementById('pc-msgs'), def = pcDefs().find(G => G.id === PC().open); if (!el || !def) return;
+  const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 60, n = pcMsgs(def).length;
+  if (window.__pcN === n && window.__pcDef === def.id) return; window.__pcN = n; window.__pcDef = def.id;
+  PC().seen[def.id] = Date.now(); el.innerHTML = pcMsgsHtml(def); if (atEnd) pcScrollEnd();
+  const L = bodyEl.querySelector('.sc-list'); if (L){ const t = document.createElement('div'); t.innerHTML = viewPchat(); const nl = t.querySelector('.sc-list'); if (nl) L.innerHTML = nl.innerHTML; }
+}
+setInterval(() => { try { pcLive(); } catch (e) { /* chat only */ } }, 2000);
+{ const _ro2 = renderOwner; renderOwner = function(){ const was = window.__pcWas; _ro2.apply(this, arguments); try { if (OWN.tab === 'pchat' && !was) pcScrollEnd(); window.__pcWas = OWN.tab === 'pchat'; } catch (e) { /* optional */ } }; }
+TABS.splice(5, 0, ['pchat', 'Parent Chat']);
+
+/* ======================================================================
    EVENING REVISION & FINAL ANNOUNCEMENTS (the evening before every exam day)
    17:00  teachers run a quick revision wrap-up for tomorrow's papers
    18:00  the Owner posts the official exam-day timetable and a strict phone-ban warning in the Student chats and the
@@ -18165,17 +18239,18 @@ document.head.appendChild(Object.assign(document.createElement('style'), { textC
 const NAV = [
   { id:'ov', n:'Overview', ic:'🏠', tabs:['ops', 'fest'] },
   { id:'ac', n:'Academics', ic:'📚', tabs:['exam', 'asmt', 'lp', 'stand', 'sched', 'tt'] },
-  { id:'st', n:'Students & Chat', ic:'💬', tabs:['adm', 'schat', 'pta', 'snack', 'pass'] },
+  { id:'st', n:'Students & Chat', ic:'💬', tabs:['adm', 'schat', 'pchat', 'pta', 'snack', 'pass'] },
   { id:'sf', n:'Staff & Campus', ic:'🏫', tabs:['staff', 'rpt', 'lead', 'sup', 'fac', 'grow', 'cal'] },
   { id:'fb', n:'Finance & Board', ic:'💰', tabs:['fin', 'legal', 'board', 'social'] },
 ];
 const NAV_TAB = { ops:['⚡', 'Live Actions'], fest:['🎄', 'Festive'], exam:['📝', 'Exams & Terms'], asmt:['📋', 'Assessments & Reports'], lp:['⭐', 'Lesson Points'], stand:['🏆', 'Standings'], sched:['🗓️', 'Schedule'], tt:['🧑‍🎓', 'Class Life'],
-  adm:['🎓', 'Admissions'], schat:['💬', 'Student Chat'], snack:['🍪', 'Snack Cards'], pass:['🎫', 'Pick-Up Passes'], staff:['👩‍🏫', 'Staff'], sup:['📦', 'Supplies'], fac:['🏗️', 'Facilities'], grow:['🌱', 'Expansion'], cal:['📅', 'Calendar & Events'],
+  adm:['🎓', 'Admissions'], schat:['💬', 'Student Chat'], pchat:['👪', 'Parent Chat'], snack:['🍪', 'Snack Cards'], pass:['🎫', 'Pick-Up Passes'], staff:['👩‍🏫', 'Staff'], sup:['📦', 'Supplies'], fac:['🏗️', 'Facilities'], grow:['🌱', 'Expansion'], cal:['📅', 'Calendar & Events'],
   fin:['💰', 'Finance Ledger'], legal:['⚖️', 'Legal & Compliance'], lead:['🎓', 'Leadership'], pta:['👪', "Parents' PTA"], rpt:['📋', 'Staff Report'], board:['🏛️', 'Boardroom'], social:['📣', 'Social Media'] };
 const navCatOf = id => NAV.find(c => c.tabs.includes(id));
 function navCounts(){   // live counters: { tab: { n, k:'red'|'gold', t:'what it means' } }
   const o = {};
   try { const n = Object.values(SC().groups).reduce((a, g) => a + (g.unread || 0), 0); if (n) o.schat = { n, k:'red', t:'unread student messages' }; } catch (e) { /* chat not ready */ }
+  try { const n = pcDefs().length ? pcUnread(pcDefs()[0]) : 0; if (n && OWN.tab !== 'pchat') o.pchat = { n, k:'red', t:'unread parent messages' }; } catch (e) { /* chat not ready */ }
   try { const n = OWN.asmt.items.filter(x => x.status === 'pending').length; if (n) o.asmt = { n, k:'gold', t:'assessments waiting for sign-off' }; } catch (e) { /* none */ }
   try { const n = OWN.applicants.length; if (n) o.adm = { n, k:'gold', t:'applicants waiting' }; } catch (e) { /* none */ }
   try { const t = spainNext(), r = t && spainSt().trips[t.id]; if (t && spainPhase(t) === 'open' && !r && OWN.kids.length) o.cal = { n:1, k:'gold', t:'Spain excursion is open for booking' }; } catch (e) { /* none */ }
