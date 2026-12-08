@@ -3847,7 +3847,7 @@ class Actor {
   hydrate() { const stub = this.av; if (!stub.stub) return; const av = buildAvatar(this.look, this.adult); av.parts = new Set(av.root.children); Object.assign(av.pose, stub.pose); for (const o of stub.root.children.slice()) if (!o.userData.stubBody) av.root.add(o); av.root.position.copy(stub.root.position); av.root.rotation.copy(stub.root.rotation); this.h.remove(stub.root); this.av = av; this.h.add(av.root); av.applyPose(true); }
   dehydrate() { const av = this.av; if (av.stub) return; const stub = avatarStub(this.look, av.pose, this.adult); for (const o of av.root.children.slice()) if (!av.parts.has(o)) stub.root.add(o); stub.root.rotation.copy(av.root.rotation); this.h.remove(av.root); disposeAvatar(av); this.av = stub; this.h.add(stub.root); }
   faceTo(a, k) { let d = a - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); this.yaw += d * Math.min(1, k); }
-  go(tg, cb) { this.path = route(this.region, tg.region).concat(tg.via || [], [{ x: tg.x, z: tg.z, region: tg.region }]); this.arriveCb = cb; }
+  go(tg, cb) { const behind = this.region === 'REC' && this.z < 16.75 && this.x > 2.95 && this.x < 5.3 && !(tg.region === 'REC' && tg.z < 16.75); this.path = (behind ? [{ x:2.85, z:this.z }, { x:2.85, z:18.0 }] : []).concat(route(this.region, tg.region), tg.via || [], [{ x: tg.x, z: tg.z, region: tg.region }]); this.arriveCb = cb; }
   finish() { if (this.spot && this.spot.by === this) this.spot.by = null; Object.assign(this, { brisk: false, spot: null, anim: null, tp: { ...STAND }, seatY: undefined, gyO: null, pitch: 0, state: 'idle', yawT: undefined, nextThink: gameNow + 0.4 }); }
   abort() { this.path = []; this.arriveCb = null; this.finish(); }
   /* critically-damped smoothing (SmoothDamp): value and velocity are both continuous, so poses never snap or start with a jolt */
@@ -4077,6 +4077,11 @@ const STOPS = [
   { r: 'YARD', x: 16.6, z: 16.2, yaw: 0.6, d: 'Keeping an eye on the playground' }, { r: 'BATHG', x: 4.7, z: 15.4, yaw: -1.5, d: "Helping with hand washing in the girls' bathroom" }, { r: 'BATHB', x: 4.7, z: 14.05, yaw: -1.5, d: "Helping with hand washing in the boys' bathroom" },
 ];
 let stopI = 0;
+/* Reception desk seats: receptionists sit BEHIND the desk (between the desk and the back wall), facing the families at the door.
+   They walk in and out round the west end of the desk so they never pass through it. */
+const REC_VIA = [{ x:2.85, z:18.0 }, { x:2.85, z:16.42 }];
+const REC_SEATS = [3.6, 4.6].map(x => ({ x, z:16.42, yaw:0, region:'REC', seatY:FLOOR + 0.44, via:REC_VIA }));
+const recSeat = i => i < REC_SEATS.length ? { ...REC_SEATS[i], via:REC_VIA.concat([{ x:REC_SEATS[i].x, z:16.42 }]) } : null;
 function thinkTeacher(A) {
   const mode = preMode;   // Preschool staff follow the Preschool routine
   if (A.offWing && A.primePost){ A.nextThink = gameNow + 2; return; }   // Primary teachers stay at their classroom post
@@ -4088,6 +4093,9 @@ function thinkTeacher(A) {
   if (diningOn() && !A.isReception) return thinkLunchTeacher(A);   // class teachers carry trays to Reception and Year 1, then supervise the canteen
   let s, arm = 0;
   const _ri = A.isReception ? Math.max(0, OWN.staff.filter(isRec).findIndex(t => t.actor === A)) : 0;   // 2nd receptionist stands beside the 1st
+  if (A.isReception && recSeat(_ri)){ const st = recSeat(_ri);
+    const d = mode === 'dropoff' ? 'At the Reception desk: collecting the daily feeding fees and signing children in' : mode === 'pickup' ? 'At the Reception desk: signing children out to their parents' : mode === 'closed' ? 'At the Reception desk: filing the day’s records' : 'At the Reception desk: welcoming visitors, answering parents and phones';
+    return visit(A, st, { sit:1, knee:1, armFwd:0.85, armWave:mode === 'closed' ? 0.05 : 0.12 }, rnd(10, 16), d); }   // seated at the desk all day
   if (A.isReception && (mode === 'dropoff' || mode === 'pickup')) { s = { r: 'REC', x: 4.6 - 0.9 * _ri, z: 18.9 + 0.4 * _ri, yaw: 0.3, d: mode === 'dropoff' ? 'Collecting the daily feeding fees at the Reception desk and clearing children for lunch' : 'Handing children to their parents' }; return visit(A, { x: s.x, z: s.z, yaw: s.yaw, region: s.r }, {}, rnd(6, 10), s.d); }
   if (A.isReception) { s = { r:'REC', x:4.6 - 0.9 * _ri, z:18.9 + 0.4 * _ri, yaw:0.3, d: mode === 'closed' ? 'At the Reception desk' : 'At the Reception desk: welcoming visitors, answering parents and phones' }; return visit(A, { x:s.x, z:s.z, yaw:s.yaw, region:s.r }, {}, rnd(8, 14), s.d); }   // receptionists stay at their desk all day
   if (mode === 'dropoff' && !A.isReception) { s = { r:'PLAY', x:8.2 + 0.7 * (stopI++ % 3), z:14.4, yaw:0, d:'In the classroom: taking the morning register and welcoming pupils to class' }; return visit(A, { x:s.x, z:s.z, yaw:s.yaw, region:s.r }, {}, rnd(8, 14), s.d); }   // class teachers wait in their classroom at drop-off
@@ -19319,6 +19327,35 @@ function viewRpt(){
     ${past ? `<section class="o-sec"><h3>Previous reports</h3>${oTbl(['Day', 'Departments', 'Owner items'], past)}</section>` : ''}`;
 }
 TABS.splice(1, 0, ['rpt', '📋 Staff Report']);
+
+/* ======================================================================
+   RECEPTION DESK STAFFING: two swivel chairs behind the desk, and a starter receptionist
+   for any school that has none (hired once with no sign-on fee; fire them and they stay gone).
+   ====================================================================== */
+try {
+  REC_SEATS.forEach(sp => {
+    const ch = new THREE.Group(); ch.position.set(sp.x, FLOOR, sp.z - 0.02); world.add(ch);
+    for (let i = 0; i < 5; i++){ const a = i / 5 * Math.PI * 2, leg = rbox(ch, 0.22, 0.025, 0.04, '#2B303F', Math.sin(a) * 0.11, 0.05, Math.cos(a) * 0.11, 0.01); leg.rotation.y = a - Math.PI / 2; sph(ch, 0.024, '#14171F', Math.sin(a) * 0.22, 0.03, Math.cos(a) * 0.22, 8); }
+    cyl(ch, 0.03, 0.03, 0.26, '#4A5160', 0, 0.08, 0, 10);
+    rbox(ch, 0.48, 0.1, 0.44, '#2F5E9E', 0, 0.34, 0, 0.04);
+    const bk = rbox(ch, 0.46, 0.58, 0.08, '#24497D', 0, 0.44, -0.2, 0.04); bk.rotation.x = -0.1;
+  });
+} catch (e) { console.error('reception chairs', e); }
+function recStarter(){
+  try {
+    if (!window.__mapOn || OWN.recStarter || OWN.staff.some(isRec)) return;
+    const c = genCandidate('reception'); if (!c) return;
+    const pay = c.ask, A = new Actor(c.name, c.look, true, '#8E24AA');
+    A.isReception = true; A.region = 'REC'; A.x = REC_SEATS[0].x; A.z = REC_SEATS[0].z; A.yaw = 0; A.nextThink = gameNow + 0.5; A.snapIn = true;
+    if (!SCHOOL.staffHere) setPresent(A, false);
+    OWN.staff.push({ id:'t' + OWN.nextId++, name:c.name, short:c.short, type:'reception', role:'Receptionist / Nanny', skill:c.skill, traits:[], salary:pay, wing:null, stress:15, energy:95, actor:A });
+    OWN.recStarter = true;
+    OWN.notes.push(c.short + ' joined as the school’s Receptionist and is now at the Reception desk (' + money(pay) + '/wk, no sign-on fee).');
+    toast('🛎️ ' + c.short + ' is now at the Reception desk');
+    try { saveSoon(); } catch (e) { /* optional */ }
+  } catch (e) { console.error('starter receptionist', e); }
+}
+setInterval(recStarter, 4000);
 
 }
 window.__creatorOn = true; window.__getModels = getModels; window.__yMap = yMap; window.__THREE = THREE;
