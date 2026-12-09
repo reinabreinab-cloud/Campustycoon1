@@ -10716,6 +10716,7 @@ const PG_REACT = [
   { re:/invoice|billing|payment|reminder|late fee|final notice/i, a:k => 'Please, has anyone received the new invoice? When is the deadline?', b:k => 'Yes, I got it. I will pay on Friday when the salary comes in.' },
   { re:/\bbus\b/i, a:k => 'Bus update: ' + k + ' reached school on time today. Thank you to the driver!', b:k => 'Please what time does the bus bring them back in the evening?' },
   { re:/sick bay|nurse|allerg|fever/i, a:k => 'I hope the children are fine. ' + k + ' says someone went to the Sick Bay today.', b:k => 'Parents, please check your wards for fever before school. Malaria is around.' },
+  { re:/asked to (?:enrol|switch)|starts boarding this term/i, a:k => 'Good evening. Please for those whose children moved between day and boarding, how did it work? Is the boarding fee billed immediately or on the next term invoice?', b:k => 'I asked the office. They said it depends on dorm space and the Owner approves, and you sign the boarding forms first. So do not rush and buy the trunk 😅' },
   { re:/boarding|dorm|houseparent/i, a:k => 'For the boarding parents: how are your wards sleeping? ' + k + ' sounded a little homesick.', b:k => 'Mine too at first. It gets better after the first week.' },
   { re:/snack|lanyard|cart/i, a:k => k + ' used the snack lanyard today. The picture icons are so cute! Please top up o.', b:k => 'Mine wanted to buy everything. Careful with the balance.' },
   { re:/crest badge|induction|refreshments|speeches/i, a:k => 'God bless the school for the lovely Induction. ' + k + ' is so proud of the crest badge.', b:k => 'Welcome to all the new parents! ¡Bienvenidos!' },
@@ -10787,9 +10788,24 @@ function pgxTyping(){
   const on = !!PGX.typing && PM.open && PM.filter === 'group';
   el.hidden = !on; if (on) el.innerHTML = '<span class="pg-dots"><i></i><i></i><i></i></span> ' + pmEsc(PGX.typing.name) + (PGX.typing.v ? ' is recording a voice note…' : ' is typing…');
 }
+function pgxRealize(list){
+  const res = []; let prev = null;
+  (list || []).forEach(it => {
+    if (!it || !it.k){ return; } res.push(it);
+    if (prev && prev.k === it.k && !it.fast && String(it.text || '').length < 28) it.fast = 1;
+    const t = String(it.text || '');
+    if (t.length > 80 && !it.v && !it.img && !it.fwd && Math.random() < 0.35){
+      const m = /^(.{22,}?[.!?]\s)(.{14,})$/.exec(t);
+      if (m){ it.text = m[1].trim(); res.push(Object.assign({}, it, { text:m[2].trim(), fast:1, q:undefined, qt:undefined, tag:undefined })); }
+    }
+    prev = it;
+  });
+  return res;
+}
 function pgxQueue(list){
+  list = pgxRealize(list);
   const day = dateKey(); if (PGX.day !== day){ PGX.day = day; PGX.n = 0; }
-  list.forEach(it => { if (it && it.k && PGX.q.length < 16 && PGX.n < 14){ PGX.n++; PGX.q.push(it); } });
+  list.forEach(it => { if (it && it.k && PGX.q.length < 40 && PGX.n < 40){ PGX.n++; PGX.q.push(it); } });
 }
 /* ---- FEE & EXCURSION TALK: parents react to the real invoices, receipts, Feeding Fee and the Spain ledger, split by what they can afford ----
    rich  = wealthy tier (pay fast, ask about passports, receipts, prepaying)
@@ -11140,17 +11156,19 @@ setInterval(() => {
     PGX.typing = { name:f.name, v:!!it.v }; pgxTyping();
     setTimeout(() => {
       try {
-        PGX.typing = null; PGX.next = Date.now() + 5000 + Math.random() * 9000;
+        PGX.typing = null; PGX.next = Date.now() + (it.fast ? 900 + Math.random() * 2400 : 5000 + Math.random() * 9000);
         if (OWN.pgroup && OWN.kids.includes(k) && !pgxMuted(f.name)){
-          const q = it.q !== undefined && PGX.last ? { from:PGX.last.from, text:String(PGX.last.text).slice(0, 80) } : null;
-          pgAdd({ from:f.name, kid:k, pers:f.pers, when:'group', mood:it.mood || 'good', text:it.text, quote:q, v:it.v || 0, img:it.img || null, spain:1 });
+          PGX.hist = PGX.hist || [];
+          const tq = it.qt ? PGX.hist.find(h => h.tag === it.qt) : null, q = tq ? { from:tq.from, text:String(tq.text).slice(0, 80) } : (it.q !== undefined && PGX.last ? { from:PGX.last.from, text:String(PGX.last.text).slice(0, 80) } : null);
+          pgAdd({ from:f.name, kid:k, pers:f.pers, when:'group', mood:it.mood || 'good', text:it.text, quote:q, v:it.v || 0, vd:it.vd, fwd:it.fwd ? 1 : 0, off:it.off ? 1 : 0, img:it.img || null, spain:1 });
           PGX.last = { from:f.name, text:it.v ? '🎙️ Voice note' : it.img ? '📷 ' + it.img.c : it.text };
+          PGX.hist.push({ tag:it.tag, from:f.name, text:PGX.last.text }); if (PGX.hist.length > 12) PGX.hist.shift();
         }
         pgxTyping();
       } catch (e) { PGX.typing = null; }
-    }, 1600 + Math.random() * 2400 + (it.v ? 1800 : 0));
+    }, (it.fast ? 700 + Math.random() * 1000 : 1600 + Math.random() * 2400) + (it.v ? 1800 : 0));
   } catch (e) { /* optional */ }
-}, 4000);
+}, 1500);
 function pgxTakeReply(){ const r = PGX.reply; PGX.reply = null; const inp = document.getElementById('pm-group-in'); if (inp) inp.placeholder = 'Post an official Owner announcement…'; return r; }
 const pgTyp = mk('<div id="pg-typing" hidden></div>'); pmListEl.parentNode.insertBefore(pgTyp, pgBox);
 { const st = document.createElement('style'); st.textContent = '#pg-typing{padding:6px 14px;font:700 12px var(--font-body);color:#5C6B66;background:#F6FAF8;border-top:1px solid var(--line)}#pg-typing[hidden]{display:none}.pg-dots i{display:inline-block;width:5px;height:5px;margin:0 1px;border-radius:50%;background:#1F5C50;animation:pgd 1s infinite}.pg-dots i:nth-child(2){animation-delay:.15s}.pg-dots i:nth-child(3){animation-delay:.3s}@keyframes pgd{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}.pg-quote{display:block;margin:4px 0;padding:4px 8px;border-left:3px solid #1F5C50;background:rgba(31,92,80,.08);border-radius:6px;font:600 12px var(--font-body);color:#4B5E58}.pg-voice{display:flex;align-items:center;gap:8px;margin:4px 0;padding:6px 10px;border-radius:999px;background:rgba(31,92,80,.1);font:800 12px var(--font-body);color:#1F5C50}.pg-wave{letter-spacing:1px;opacity:.7}.pg-img{display:flex;flex-direction:column;align-items:center;gap:2px;margin:4px 0;padding:14px 10px;border-radius:10px;background:linear-gradient(135deg,#FFE9A8,#BFE8D6);font:700 12px var(--font-body);color:#17302C}.pg-img b{font-size:30px;line-height:1}.pg-mod{display:flex;flex-wrap:wrap;gap:6px;padding:2px 10px 8px}.pg-act{min-height:30px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:#fff;color:#4B5069;font:800 11px var(--font-body)}.pg-act.r{color:#B3261E;border-color:#E8B4B0}.pg-muted{display:inline-block;margin-left:6px;font:800 11px var(--font-body);color:#B3261E}'; document.head.appendChild(st); }
@@ -11397,7 +11415,7 @@ function pgaPaint(){
   const hv = pgaBar.querySelector('.pga-heat'); hv.className = 'pga-heat ' + h;
   hv.textContent = { lock:'🔒 Locked · parents cannot post', 'calm-fear':'😬 Parents on best behaviour', hot:'🔥 Heated: ' + pgaHotList().length + ' angry messages', tense:'💬 A little tense', calm:'😌 Calm' }[h];
   const inp = document.getElementById('pm-group-in'); if (inp && !PGX.reply) inp.placeholder = lk ? 'Only admins can send. Post as Owner…' : 'Post an official Owner announcement…';
-  const P = pgaG().pin; pgaPin.hidden = !P;
+  let P = pgaG().pin; if (P && P.dk && P.dk !== dateKey()){ pgaG().pin = P = null; } pgaPin.hidden = !P;
   if (P){ const d = pgaPin.querySelector('div'); d.innerHTML = '<b></b><span></span>'; d.firstChild.textContent = P.t; d.lastChild.textContent = P.s + (P.s.length >= 110 ? '…' : ''); }
   pgaSheet.hidden = !PGA.sheet;
 }
@@ -15672,7 +15690,7 @@ function pteTick(){
       const rest = []; Object.values(g).forEach(a => { a.sort(); if (a.length > 1) a.forEach((k, i) => { P.pal[k] = a[(i + 1) % a.length]; }); else rest.push(a[0]); });
       rest.sort().forEach((k, i) => { if (rest.length > 1) P.pal[k] = rest[(i + 1) % rest.length]; }); }
     P.shared = (P.shared || 0) + Object.keys(P.pal).length; P.tot += n; P.spent += total; P.days++;
-    const full = n === sit.length, share = n / sit.length, swFirst = !P.gh; P.gh = 1;   // first Ghanaian pack day: everybody compares it with the old KFC packs
+    const full = n === sit.length, share = n / sit.length, swFirst = !P.gh && !!P.kfc, firstEver = !P.gh && !P.kfc; P.gh = 1;   // swFirst: a saved game that used to get the KFC packs; firstEver: a school that has never given a post-exam pack
     served.forEach(k => { try { const c = chrOf(k); c.morale = clampN(c.morale + 12 + (boardOf(k) ? 4 : 0), 0, 100); c.hype = clampN((c.hype == null ? 50 : c.hype) + 15, 0, 100); c.vibe = clampN((c.vibe == null ? 60 : c.vibe) + 10, 0, 100); c.aura = clampN((c.aura == null ? 60 : c.aura) + 8, 0, 100); c.sr = clampN(c.sr - 6, 0, 100); c.pop = clampN(c.pop + 2, 0, 100); } catch (e) { /* optional */ } });
     P.menuCount = P.menuCount || {}; served.forEach(k => { try { const o = pteOrderOf(k); ['main', 'side', 'dessert', 'drink'].forEach(c => { P.menuCount[o[c].n] = (P.menuCount[o[c].n] || 0) + 1; }); } catch (e) { /* optional */ } });
     P.vibe += n; P.hype += n;
@@ -15681,22 +15699,47 @@ function pteTick(){
     OWN.notes.push('🍲🌽🍬 Post-exam Ghanaian packs: ' + (cook ? 'canteen staff (' + canteenCook() + ') cooked the fufu and light soup with goat meat and handed out ' + n + ' packs as soon as the last paper of the day finished. ' : 'no canteen cook on staff, so the local caterers delivered to the gate at a ' + Math.round((PTE_OUTSRC - 1) * 100) + '% delivery premium. ') + P.dayList.length + ' day pupil' + (P.dayList.length === 1 ? '' : 's') + ' carried one home and ' + P.brd.length + ' boarder' + (P.brd.length === 1 ? ' is' : 's are') + ' being treated in the dining hall. Every pack has fufu and light soup with goat meat, Mashke (mashed kenkey), condensed toffee and a drink of asana, brukina or sobolo.' + (PTE_FREE ? ' The whole order is free: nothing is charged to school funds, pupils or parents.' : '') + ' Cost ' + money(total) + ' (' + money(unit) + ' per pack' + (disc < 1 ? ', 10% bulk discount' : '') + ' + ' + money(fixed) + ' ' + (cook ? 'overtime, fuel & utilities' : 'utilities') + '), all bought locally and deducted from school funds. Morale +12 (+16 for boarders), Hype +15, Vibe/Aura up, parent satisfaction +' + (full ? '2.5' : (0.5 + 2 * share).toFixed(1)) + (full ? ', reputation +0.5' : '') + '.' + (n < sit.length ? ' ' + (sit.length - n) + ' pupils missed out because cash ran short.' : ''));
     pmShuffle(P.dayList).slice(0, Math.max(1, Math.ceil(P.dayList.length * 0.3))).forEach(k => { const f = pmFam(k), first = String(k).split(' ')[0];
       pmQueue({ from:f.name, kid:k, pers:f.pers, when:'after', mood:'good', text:pickOne(['Thank you for the fufu and light soup. ' + first + ' came home from the exam smiling.', first + ' brought the exam treat home and shared the goat meat with the whole family. Lovely gesture!', 'Fufu and light soup after the papers? ' + first + ' was so happy. God bless the school.']) }, 40 + Math.floor(rnd(0, 80))); });
-    /* the Parents' Group Chat: praise for the school's post-exam hospitality */
+    /* the Parents' Group Chat: a real group is several conversations at once. Each thread keeps its order, the threads are interleaved,
+       messages arrive in short bursts with a typing indicator, and some are photos, voice notes or forwards. */
     try {
-      const pk = pmShuffle(pgKids().filter(k => served.includes(k))), q = [], say = (k, text, o) => { if (k) q.push({ k, text, ...(o || {}) }); };
-      const [p1, p2, p3, p4, p5, p6, p7] = pk, fn = k => String(k).split(' ')[0];
-      say(p1, pickOne(['Please look at what ' + fn(p1) + ' brought home after the exam 📷 a pack of fufu and light soup with goat meat! The school is spoiling our children o 😭🙌', 'After writing papers the school gave the children a proper treat. ' + fn(p1) + ' came home smiling. God bless the Owner and the Board.']), { mood:'good', img:{ e:'🍲🌽🍬', c:'Post-exam pack from the school' }, q:0 });
-      say(p2, pickOne(['This is the hospitality we want. ' + fn(p2) + ' wrote the paper in peace because there was a treat waiting. Ayekoo to the school and the canteen team 👏', 'Fufu and light soup with goat meat after exams?! ' + fn(p2) + ' shared it with the whole house. Thank you, school 🙏', 'Exams are stressful for the children. A small gesture like this means a lot. Well done, school.']), { mood:'good', q:0 });
-      say(p3, pickOne(['Honestly, ' + fn(p3) + ' does not even like goat meat but came home talking about the ' + pteMain(p3).s + ' all evening 😂 Thank you for the experience!', 'My ward says the ' + pteDrink(p3).s + ' was "just right" 😂 and the ' + pteDessert(p3).s + ' was gone in two minutes. Lovely gesture!']), { mood:'good', q:1 });
-      say(p4, pickOne(['We pay school fees, but this extra care for the children is what makes the difference. Other schools should learn from this.', 'This is why I chose this school. They think about the children after the papers too. God bless you all.']), { mood:'good', q:0 });
-      say(p5, pickOne(['Please keep it up! ' + fn(p5) + ' is already asking when the next exam is 😂🍲', 'Do the children get this after every exam? ' + fn(p5) + ' says she will study harder for the ' + pteDessert(p5).s + ' 😂']), { mood:'good', q:2 });
+      const wd = clockDate().getDay(), pap = (wd >= 1 && wd <= 5 && EXAM_PAPERS[wd - 1]) || [], lastP = pap[pap.length - 1], pp = lastP ? 'the ' + lastP + ' paper' : 'the paper';
+      const isB = k => P.brd.includes(k), pk = pmShuffle(pgKids().filter(k => served.includes(k))), dayK = pk.filter(k => !isB(k)), brdK = pk.filter(isB);
+      const fn = k => String(k).split(' ')[0], palOf = k => { const p = P.pal && P.pal[k]; return p ? fn(p) : ''; };
+      const [d1, d2, d3, d4, d5, d6] = dayK, [b1, b2] = brdK;
+      const M = (k, text, o) => k ? { k, text, mood:'good', ...(o || {}) } : null, th = [];
+      const add = (arr, ...items) => { const l = items.filter(Boolean); if (l.length) arr.push(l); };
+      /* the School Office posts a short pinned notice first (it is replaced tomorrow) */
+      try {
+        if (OWN.pgroup){
+          const MM = pgaG(), pinned = MM.pin && !(MM.pin.dk && MM.pin.dk !== dateKey()) && MM.pin.dk !== dateKey();
+          const txt = 'Dear Parents,\n\nAll pupils who sat today\'s papers were served a free post-exam meal: fufu and light soup with goat meat, Mashke (mashed kenkey), condensed toffee and a drink (asana, brukina or sobolo). Day pupils collected theirs at dismissal and boarders ate in the dining hall. Nothing is charged to your invoice.\n\nFor allergies or halal questions please contact the School Office.\n\nThe Management';
+          pgAdd({ from:'School Office', when:'group', mood:'good', text:txt, notice:{ k:'meal', t:'Post-exam meal today' } });
+          if (!pinned) MM.pin = { id:PM.list[0] && PM.list[0].id, t:'Post-exam meal today', s:txt.replace(/\s+/g, ' ').slice(0, 110), dk:dateKey() };
+        }
+      } catch (e) { /* optional */ }
+      /* A: a day parent with a photo and a burst of short messages */
+      add(th, M(d1, 'Good evening everyone 🙏'), M(d1, 'Look at what the school gave my child after ' + pp, { fast:1, img:{ e:'🍲🌽🍬', c:'Post-exam pack from the school' }, tag:'a1' }), M(d1, '😭😭', { fast:1 }), M(d1, 'fufu and light soup with goat meat!!', { fast:1 }));
+      /* B: a reply that quotes the photo, and a second parent joining in */
+      add(th, M(d2, 'Ayekoo to the school and the canteen team 👏' + (palOf(d2) ? ' ' + fn(d2) + ' even shared with ' + palOf(d2) + '.' : ''), { qt:'a1' }), M(d2, 'my own child did not even leave me a bowl 😂', { fast:1 }));
+      /* C: a long voice note (tap to read it) */
+      add(th, M(d3, 'Good evening, Madam and Sir. I wanted to say a big thank you to the school. ' + fn(d3) + ' came home and told me about the ' + pteDrink(d3).s + ' and the Mashke with the pepper, and said the ' + pteDessert(d3).s + ' was gone before they reached the gate. Medaase, God bless the school.', { v:1, vd:Math.round(14 + Math.random() * 14), tag:'vn' }));
+      add(th, M(d5, 'Amen o 🙏', { qt:'vn', fast:1 }));
+      /* D: a boarding parent */
+      add(th, M(b1, fn(b1) + ' called after ' + pp + ' to say they had fufu and light soup in the dining hall with the other boarders.'), M(b1, 'the ' + pteDrink(b1).s + ' was cold 😊 God bless the school', { fast:1 }));
+      /* E: a forwarded photo from another chat */
+      add(th, M(d4, 'Forwarded this from our class group 😂 see how the children are eating', { fwd:1, fast:1, img:{ e:'🍲🌽🍬🥤', c:'Fufu and light soup after the paper' } }));
+      /* F: a short question and the answer */
+      add(th, M(d6 || d2, 'Please is this for every exam day?', { tag:'q1' }), M(d4 || d1, 'I think so o. Read the notice at the top 👆', { qt:'q1', fast:1 }));
       if (swFirst){
-        say(p6, pickOne(['Wait, so no more KFC? Now it is fufu and light soup?! ' + fn(p6) + ' came home with the takeaway bowl and a big smile 😂🍲', 'The school changed the exam treat from KFC to fufu and light soup with goat meat 😭 ' + fn(p6) + ' says this one is the best so far.']), { mood:'good', img:{ e:'🛍️🍲', c:'Fufu pack, straight from the exam hall' }, q:1 });
-        say(p7, pickOne(['A surprise pack after the paper? Nobody told us o 😅 ' + fn(p7) + ' came home and ate the ' + pteMain(p7).s + ' before even greeting me. God bless the school!', 'I thought the KFC pack was fancy but ' + fn(p7) + ' says fufu and light soup wins. Children and their taste 😂 Thank you, school 🙏']), { mood:'good', q:2 });
+        add(th, M(d6 || d1, 'Wait, so no more KFC? Now it is fufu and light soup?! 😂'), M(d6 || d1, fn(d6 || d1) + ' says this one is the best so far', { fast:1 }));
+      } else if (firstEver){
+        add(th, M(d6 || d2 || b1, 'First time the school does this o. Nobody told us 😅'), M(d6 || d2 || b1, 'but please keep it up 🙏', { fast:1 }));
       }
+      const q = []; const rest = th.filter(t => t.length);
+      while (rest.some(t => t.length)){ const live = rest.filter(t => t.length), t = live[Math.floor(Math.random() * live.length)]; q.push(t.shift()); }
       pgxQueue(q);
     } catch (e) { /* optional */ }
-    try { scEvent('pte', { who:served.slice(), n, first:swFirst }); } catch (e) { /* optional */ }
+    try { scEvent('pte', { who:served.slice(), n, first:swFirst, firstEver, brd:P.brd.slice(), pal:Object.assign({}, P.pal), papers:((() => { const wd = clockDate().getDay(); return (wd >= 1 && wd <= 5 && EXAM_PAPERS[wd - 1]) || []; })()).slice() }); } catch (e) { /* optional */ }
   } catch (e) { console.warn('post-exam packs', e); }
 }
 setInterval(pteTick, 2500);
@@ -16801,8 +16844,9 @@ function scPump(){
       const q = SCQ[i]; if (q.due > now){ i++; continue; }
       SCQ.splice(i, 1);
       if (q.react){ if (scStatus(q.react.who).ok){ scApplyReact(q.react.msg, q.react.who, q.react.e); moved = true; } continue; }
-      if (!scStatus(q.from).ok) continue;   // phones go quiet: a pupil can only speak while at home
-      const m = scPush(q.gid, q.from, q.text, undefined, q.ex); moved = true; if (q.cb) try { q.cb(m); } catch (e) { /* chat only */ } try { sfxChat(q.gid); } catch (e) { /* sound only */ }
+      if (!(q.ex && q.ex.adm) && scGroup(q.gid).locked) continue;   // only admins can send: queued chatter is dropped
+      if (!(q.ex && q.ex.adm) && !scStatus(q.from).ok) continue;   // phones go quiet: a pupil can only speak while at home (the School Account is always online)
+      const m = scPush(q.gid, q.from, q.text, undefined, q.ex); moved = true; if (q.cb) try { q.cb(m); } catch (e) { /* chat only */ } if (!scGroup(q.gid).muted){ try { sfxChat(q.gid); } catch (e) { /* sound only */ } }
       (q.rx || []).forEach(([who, e]) => SCQ.push({ due:now + scRand(1500, 7000), react:{ msg:m, who, e } }));
     }
     if (moved){ scLive(); saveSoon(); }
@@ -16824,8 +16868,8 @@ function scBuilder(gid, ctx){
   const say = (who, raw, o = {}) => {
     if (!who || !raw) return;
     const v = scVoice(who, scFill(raw, Object.assign({}, ctx, o.ctx)).replace(/\s*\{\w+\}/g, ''), o);
-    L.push({ gid, from:who, text:v.text, gap:o.gap, rx:o.rx, ex:o.ex });
-    if (v.fix) L.push({ gid, from:who, text:v.fix, gap:1.2 });
+    L.push({ gid, from:who, text:v.text, gap:o.gap, rx:o.rx, ex:o.ex, cb:o.cb });
+    if (v.fix && !(o.ex && o.ex.v)) L.push({ gid, from:who, text:v.fix, gap:1.2 });
   };
   const sayG = (who, bank, o = {}) => say(who, scGeneric(bank, who), Object.assign({ hype:bank === 'hype' }, o));
   return { say, sayG, L };
@@ -16863,6 +16907,47 @@ const SCEU = new Set();   // lines already used in the event being written, so t
 const scPickU = a => { const f = a.filter(x => !SCEU.has(x)), x = scPick(f.length ? f : a); SCEU.add(x); return x; };
 const SC_TTL = { update:20, lesson:20, examtmrw:20, examday:20, hic:20, satnotes:20, drop:20, satdread:20 };   // hours before a queued event is stale
 SC_TTL.cane = 20; SC_TTL.canerumor = 20; SC_TTL.canedefy = 20;
+/* pupils dodging the rules or drifting off-topic: the prefect panics, the clown piles on, the Owner can warn, mute, delete or lock the chat */
+SC_TTL.dodge = 20;
+SCS.dodge = d => {
+  const gid = 'y' + d.ord, c = scCast(gid); if (!c.free.length) return null;
+  const B = scBuilder(gid, {}), say = B.say, p = c.take('clown') || c.take('struggler') || c.any(); if (!p) return null;
+  const pf = c.take('prefect') || c.any(), tp = c.take('topper') || c.any(), cl = c.take('bully') || c.any();
+  if (d.kind === 'phone'){
+    say(p, scPickU(['i carried my phone to school today and nobody saw 😎📱', 'my phone was in my sock the whole day 😂📱']), { gap:1 });
+    if (pf) say(pf, scPickU(['delete that!! the School Account is in this group 😭', 'please stop. if the Owner sees this chat we are all finished 🙏']), { gap:scRand(2, 5), hype:true });
+    if (cl) say(cl, scPickU(['you are finished 💀', 'tomorrow the bag check will start with you 😂']), { gap:scRand(2, 5) });
+    if (tp) say(tp, 'the Owner patrols every day o 😰', { gap:scRand(3, 7) });
+  } else if (d.kind === 'answers'){
+    say(p, scPickU(['anybody has the maths answers for tomorrow? 🙏', 'abeg who has the science paper answers 😭']), { gap:1 });
+    if (tp) say(tp, scPickU(['no. not in this group, the Owner can read it 😭', 'that is cheating, please do not ask here 🙏']), { gap:scRand(3, 7) });
+    if (pf) say(pf, 'please stop. we will all be in trouble 🙏', { gap:scRand(2, 5) });
+    if (cl) say(cl, scPickU(['just the last question 😂', 'revise and sleep chale 😂']), { gap:scRand(3, 7) });
+  } else if (d.kind === 'skipsat'){
+    say(p, scPickU(['who is coming for Saturday class? i am not 🙄', 'Saturday school again?? i am staying in bed 😴']), { gap:1 });
+    if (cl) say(cl, scPickU(['ha, they mark the register o 😂', 'the Owner will call your parents 😭']), { gap:scRand(2, 6) });
+    if (pf) say(pf, 'please come. it is compulsory 🙏', { gap:scRand(3, 7) });
+  } else if (d.kind === 'argue'){
+    const bu = c.take('bully') || cl;
+    say(p, scPickU(['arsenal will win the league this year 😤⚽', 'man utd is the best club and that is final 😤']), { gap:1 });
+    if (bu) say(bu, scPickU(['you know nothing about football 😂 stop talking', 'dont be silly, your team is trash 😒']), { gap:scRand(1.5, 4), ex:{ tox:1 } });
+    say(p, scPickU(['say that to my face tomorrow 😤', 'at least i do not talk rubbish all day 😒']), { gap:scRand(1.5, 4), ex:{ tox:1 } });
+    if (pf) say(pf, 'guys please, wrong group. this is for school things 🙏', { gap:scRand(3, 6) });
+  } else {
+    say(p, scPickU(['did you see the match last night?? 😂⚽', 'who watched the new episode?? 😭🔥']), { gap:1 });
+    if (pf) say(pf, 'wrong group 😅 this chat is for school matters', { gap:scRand(3, 7) });
+    if (cl) say(cl, scPickU(['let him talk, school is boring anyway 😂', 'finally someone said something interesting 😂']), { gap:scRand(2, 6), hype:true });
+  }
+  return B.L;
+};
+setInterval(() => {
+  try {
+    if (!OWN.kids.length) return; const S = SC(), dk = dateKey(); if (S.dodgeDay === dk || Math.random() > 0.03) return;
+    if (clockMin() < CLOSE_MIN + 30 || !scSchoolLock().ok) return;
+    const ords = [...new Set(OWN.kids.map(scOrd))].filter(o => o >= 2); if (!ords.length) return; S.dodgeDay = dk;
+    scEvent('dodge', { ord:scPick(ords), kind:scPick(['phone', 'answers', 'skipsat', 'argue', 'offtopic']) });
+  } catch (e) { /* chat only */ }
+}, 45000);
 SCS.canerumor = d => {
   const gid = 'y' + d.ord, c = scCast(gid); if (!c.free.length) return null;
   const B = scBuilder(gid, {}), say = B.say, nm = (d.names || []).map(scFirst), a = nm[0] || 'someone', b = nm[1] || a;
@@ -16892,6 +16977,24 @@ function scEvent(kind, data){
   S.q.push({ k:kind, d:data, ts:Date.now() });
   while (S.q.length > 40){ const i = S.q.findIndex(e => e.k === 'lesson'); S.q.splice(i >= 0 ? i : 0, 1); }
 }
+/* real pupils type in fragments, panic fast, and react to each other: split long lines into two quick messages, hurry the panic lines, add the odd reaction */
+function scRealize(items){
+  const res = [];
+  for (const it of (items || [])){
+    res.push(it); if (!it || it.react || !it.text || (it.ex && (it.ex.v || it.ex.img || it.ex.adm || it.ex.fwd))) continue;
+    const t = String(it.text);
+    if (t.length < 100 && /🚨|😱|OWNER|Owner|code red|NOW|quick|hide/.test(t)) it.gap = Math.min(it.gap == null ? 2 : it.gap, scRand(0.5, 1.6));
+    if (t.length > 52 && Math.random() < 0.4){
+      const m = /^(.{16,}?[,.!?…]\s|.{16,}?\s(?:and|but|so|because|then)\s)(.{10,})$/.exec(t);
+      if (m){ it.text = m[1].trim(); res.push({ gid:it.gid, from:it.from, text:m[2].trim(), gap:scRand(0.7, 2.2) }); }
+    }
+    if (!it.rx && t.length < 75 && Math.random() < 0.28){
+      try { const def = scGroupDefs().find(G => G.id === it.gid), l = scShuffle((def ? def.members : []).filter(n => n !== it.from && scStatus(n).ok)).slice(0, 1 + Math.floor(Math.random() * 2));
+        if (l.length) it.rx = l.map(w => [w, scPick(['😂', '😂', '😭', '💀', '🙏', '👍', '😮', '🔥'])]); } catch (e) { /* optional */ }
+    }
+  }
+  return res;
+}
 function scDrain(){
   const S = SC(); if (!S.q || !S.q.length || SCQ.length > 2) return;
   const now = Date.now(); S.q = S.q.filter(e => now - e.ts < (SC_TTL[e.k] || 72) * 36e5);
@@ -16900,7 +17003,7 @@ function scDrain(){
     if (!fn){ S.q.splice(i--, 1); continue; }
     try { SCEU.clear(); out = fn(e.d); } catch (err) { console.warn('chat event', e.k, err); S.q.splice(i--, 1); continue; }
     if (!out || !out.length) continue;   // nobody is home yet: keep it for later
-    S.q.splice(i, 1); scEnqueue(out, scRand(1, 4)); scLive(); return;
+    S.q.splice(i, 1); scEnqueue(e.k === 'pte' ? out : scRealize(out), scRand(1, 4)); scLive(); return;
   }
 }
 const SCSTAT = id => { try { return streamBy(id); } catch (e) { return { n:id, icon:'' }; } };
@@ -16976,6 +17079,8 @@ SCS.examday = d => {
   say(c.any(), scPickU(['paper 1 was SOMETHING 😩', 'that exam was not it 😭', 'question {q} nearly killed me', 'please nobody discuss the answers 🙏 it will only stress me', 'my hand is paining from writing so much ✍️😩', 'i wrote everything i know and then some nonsense 😂']), { gap:1 });
   for (const arch of scShuffle(['topper', 'struggler', 'clown', 'bully', 'quiet', 'prefect']).slice(0, 3)){ const w = c.take(arch); if (w) say(w, scPL(w, 'done'), { gap:scRand(3, 7), hype:arch === 'clown' }); }
   say(c.any(), scPickU(['and there is another paper tomorrow 😭', "let's just survive this week 🙏", 'who wants to get waakye to celebrate after exams? 🍛', 'my brain is empty. do not ask me anything 🫠']), { gap:scRand(3, 7) });
+  try { if (EXH().strict && scChance(0.65)){ const w = c.any(); if (w) say(w, scPickU(['they said anybody caught copying gets zero. ZERO 😭 i was scared to even look up', 'the invigilator did not blink for two hours 😩 i could not scratch my head', 'strict is not the word. i did not even turn my head 😭']), { gap:scRand(2, 6) }); } } catch (e) { /* optional */ }
+  if (scChance(0.5)){ const w = c.any(); if (w) say(w, scPickU(['i slept 3 hours 😭', 'i revised the wrong chapter 😩', 'please somebody tell me the paper is over 🫠']), { gap:scRand(2, 6) }); }
   return B.L;
 };
 /* ---- positions after an exam, across Aura, Vibe and Glow-Up ---- */
@@ -17233,6 +17338,22 @@ function scWarn(gid, id){
   c.mark(n); const o = c.any(); if (o) B.say(o, scPick(['finally 😮‍💨', 'ei the school account is serious 😳', 'it was getting out of hand tbh']), { gap:scRand(3, 7) });
   scEnqueue(B.L, 1); toast('⚠️ Warning sent to ' + first + (auto ? ' (3rd warning: muted for 24 hours)' : '')); saveSoon();
 }
+function scDelete(gid, id){
+  const g = scGroup(gid), m = g.msgs.find(x => x.id === +id); if (!m || m.adm || m.deleted) return;
+  const n = m.from, first = scFirst(n); m.deleted = true; m.text = 'This message was deleted by an admin'; m.v = null; m.img = null; m.q = null; m.fwd = 0; m.r = {}; m.tox = false; if (g.pin === m.id) g.pin = null;
+  const c = scCast(gid), B = scBuilder(gid, {}), arch = scPersona(n).arch; c.mark(n);
+  if (c.has(n)) B.say(n, arch === 'bully' ? scPick(['😒', 'ok ok', 'it was a joke chale']) : scPick(['sorry 🙏', 'sorry ma, it will not happen again 🙏', 'my bad 😭']), { gap:scRand(3, 8) });
+  const a = c.any(), b = c.any(); if (a) B.say(a, scPick(['ei they deleted it 😳', 'screenshot taken before it was deleted 😂', 'the School Account is watching everything o 👀']), { gap:scRand(2, 6) });
+  if (b) B.say(b, scPick(['can we just talk about school things 😅', 'this is why i do not post anything here 😭', 'wow 💀']), { gap:scRand(3, 8) });
+  scEnqueue(B.L, 1); scLive(); toast('🗑 Message deleted'); saveSoon();
+}
+function scGuard(gid){
+  const g = scGroup(gid); g.locked = !g.locked;
+  scPush(gid, SC_ADM, g.locked ? '🔒 Only admins can send messages for now. Please take a breath and read the school rules again.' : '🔓 Everyone can send messages again. Please keep the chat kind and on topic.', undefined, { adm:1 });
+  if (g.locked){ SCQ.splice(0, SCQ.length, ...SCQ.filter(q => q.react || q.gid !== gid || (q.ex && q.ex.adm))); toast('🔒 Only admins can send in this chat'); }
+  else { const c = scCast(gid), B = scBuilder(gid, {}), a = c.any(), b = c.any(); if (a) B.say(a, scPick(['finally 😮‍💨', 'were we in trouble?? 😭', 'i was scared to even look at the chat 😂']), { gap:scRand(3, 8) }); if (b) B.say(b, scPick(['we will behave 🙏', 'sorry everyone 🙏']), { gap:scRand(3, 8) }); scEnqueue(B.L, 2); toast('🔓 Everyone can send again'); }
+  saveSoon();
+}
 function scMute(gid, id){
   const m = scGroup(gid).msgs.find(x => x.id === +id); if (!m || m.adm) return;
   const n = m.from, M = scMod(n); M.mute = clockDate().getTime() + 24 * 36e5; const first = scFirst(n); try { cpMajor(n, 'cyber'); } catch (e) { /* optional */ }
@@ -17402,6 +17523,7 @@ SCS.satnotes = d => {
     const gid = 'y' + o, c = scCast(gid); if (!c.free.length) return; const B = scBuilder(gid, {}), say = B.say, subj = scPick(Object.keys(SC_NOTES));
     say(c.take('topper') || c.any(), scPickU(['saturday notes for anyone who missed a page 📸', 'here is the note we copied today ✍️ my hand is dead 😩', 'for those who asked 😂 the full page', 'copied everything. you are welcome 🙏']), { gap:1, ex:{ img:{ t:'notes', ord:o, subj, date:dl } } });
     const st = c.take('struggler'); if (st) say(st, scPickU(['thank you!! i was lost 🙏', 'abeg send the second page too 😭', 'my handwriting is not like this 😂']), { gap:scRand(3, 7) });
+    if (scChance(0.55)){ const g = c.any(); if (g) say(g, scPickU(['why is saturday school even a thing 😭 my bed is calling', 'three pages of notes on a saturday. my hand is not mine anymore ✍️😩', 'we copied so much today 😭 my wrist is finished']), { gap:scRand(2, 6) }); }
     const cl = c.take('clown'); if (cl) say(cl, scPickU(['saturday school is real 😭 my bed misses me', 'who copies notes on a saturday? me apparently 😂', 'i only came for the break time snacks 😂']), { gap:scRand(3, 7), hype:true });
     out = gi ? scJoin(out, B.L) : B.L;
   });
@@ -17420,7 +17542,7 @@ const PTE_PH = {
   flatlay:{ e:'📸🍲🌽🥤', cap:'flat lay before anyone touches it', bg:'linear-gradient(135deg,#1d4a2e,#6ac888)' },
 };
 { const _sip = scImgHtml; scImgHtml = function(im){
-    if (im && im.t === 'pte'){ const T = PTE_PH[im.k] || PTE_PH.combo; return `<div class="sc-ph sc-spain" style="background:${T.bg}"><span class="sc-sp-e">${T.e}</span><b>${scEsc(T.cap)}</b><small>📍 School post-exam pack${im.who ? ' · ' + scEsc(scFirst(im.who)) : ''}</small></div>`; }
+    if (im && im.t === 'pte'){ const T = Object.assign({}, PTE_PH[im.k] || PTE_PH.combo); if (im.cap) T.cap = im.cap; return `<div class="sc-ph sc-spain" style="background:${T.bg}"><span class="sc-sp-e">${T.e}</span><b>${scEsc(T.cap)}</b><small>📍 School post-exam pack${im.who ? ' · ' + scEsc(scFirst(im.who)) : ''}</small></div>`; }
     return _sip.apply(this, arguments);
   }; }
 /* Student WhatsApp groups after an exam day: photos of the pack, then the "who eats what first" debate */
@@ -17446,34 +17568,70 @@ SCS.ownercaught = d => {   // someone was caught by the Owner in person
 };
 SCS.pte = d => {
   const gids = ['school'].concat(scGroupDefs().filter(G => /^y\d+$/.test(G.id) && +G.id.slice(1) >= 2).slice(0, 2).map(G => G.id));
-  let out = [], any = false, W = d.who || [];
+  let out = [], any = false; const W = d.who || [], BR = d.brd || [], PAL = d.pal || {}, PP = d.papers || [], lastP = PP[PP.length - 1], pp = lastP ? 'the ' + lastP + ' paper' : 'the paper';
+  const inW = n => W.includes(n), isB = n => BR.includes(n);
   gids.forEach((gid, gi) => {
-    const c = scCast(gid); if (!c.free.length) return; any = true;
-    const B = scBuilder(gid, {}), say = B.say, ph = (k, who) => ({ img:{ t:'pte', k, who } });
-    const pick = (ex = []) => { const l = scShuffle(c.free.filter(n => W.includes(n) && !ex.includes(n))); const n = l[0] || c.any(); if (n) c.mark(n); return n; };
-    const a = pick(), b = pick([a]), e = pick([a, b]), f = pick([a, b, e]);
-    say(a, scPickU(['the post-exam pack 😭🍲 fufu and light soup right after the paper?? the school understood the assignment', 'ok the school did NOT have to do this 😭🍲🌽🍬🥤', 'they gave us fufu and goat meat after that maths paper. i forgive everything 😭']), { gap:1, hype:true, ex:Object.assign({}, ph('combo', a)) });
-    if (b) say(b, scPickU(['flat lay first, eating second 📸', 'not touching it until the lighting is right 😂📸', 'the photo has to go on my status before the first bite 📸🍵']), { gap:scRand(3, 7), ex:Object.assign({}, ph('flatlay', b)) });
-    if (e) say(e, scPickU(['the goat meat in this light soup 😍🍲', 'fufu: gone in 2 minutes 🍲💀 no regrets', 'the light soup alone made the exam worth it 🍲']), { gap:scRand(3, 7), ex:Object.assign({}, ph('chicken', e)) });
-    if (f) say(f, scPickU(['the ' + pteMain(f).s + ' 😭' + pteMain(f).e + ' i am saving the ' + pteOrderOf(f).dessert.s + ' for the last bite', pteMain(f).s + ' after that maths paper healed me ' + pteMain(f).e + '😭', 'i am eating the ' + pteOrderOf(f).side.s + ' first and the ' + pteMain(f).s + ' last. do not talk to me ' + pteMain(f).e]), { gap:scRand(3, 7), ex:Object.assign({}, ph(pteMain(f).k, f)) });
-    /* the pack debate: main first or toffee first, and the drink-for-the-photo crowd */
-    const m1 = pick([a, b, e, f]) || c.any(), m2 = c.any([m1]), m3 = c.any([m1, m2]), m4 = c.any([m1, m2, m3]);
-    say(m1, scPickU(['be honest. who eats the goat meat first and who starts with the Mashke 🍲🌽👀', 'pack poll: fufu first, Mashke first, or toffee first? 😂🍲🍬', 'raise your hand if you only hold the sobolo for the picture 🙋🥤']), { gap:scRand(6, 12), ex:Object.assign({}, ph('drink', m1)) });
-    if (m2) say(m2, scPickU(['goat meat first, always 🍲 the soup is the best part', 'real fufu people eat it while it is hot 😤🍲', 'Mashke first. the fufu can wait 🌽✨']), { gap:scRand(3, 7) });
-    if (m3) say(m3, scPickU(['i ate the ' + pteMain(m3).s + ' before the photo and now there is no photo 😭', 'i drank the ' + pteDrink(m3).s + ' in one go 😭 i am only here for the goat meat 💅🍲', 'i cannot lie, i held the cup for the aesthetic. the bag is cute 😂', 'i ate the ' + pteDessert(m3).s + ' last and i regret nothing 🍬😩']), { gap:scRand(3, 7), hype:true });
-    if (m4) say(m4, scPickU(['aesthetic points are valid points 😂❤️', 'you both have your aura, calm down 😂🍗', 'trade me your Mashke, i will take your toffee 😏', 'plot twist: i came back for a second drink 😭🥤']), { gap:scRand(3, 7) });
-    /* on the way home: flexing the takeaway bags */
-    const w1 = pick([a, b, e, f]) || c.any(), w2 = c.any([w1]);
-    say(w1, scPickU(['walking home with my fufu bag like a CEO 🛍️😎', 'the whole bus smells of light soup 😭🍲 nobody is safe', 'flexing my bag at the gate. the school gave us fufu and goat meat, we are not normal 😂🛍️']), { gap:scRand(5, 10), hype:true, ex:Object.assign({}, ph('bag', w1)) });
-    if (w2) say(w2, scPickU(['mine is still hot 🔥🍲 i will not share', 'i can see five people looking at my bag 😂', 'if you ask me for my Mashke i will block you 😤🌽']), { gap:scRand(3, 7) });
-    /* first Ghanaian pack day: comparing it with the old KFC packs */
+    const c = scCast(gid); if (!c.free.length) return;
+    const B = scBuilder(gid, {}), say = B.say, ph = (k, who, cap) => ({ img:{ t:'pte', k, who, cap } });
+    /* only pupils who really were served speak about the food; boarders ate in the dining hall, day pupils carried theirs home */
+    const pick = (ex = [], flt = () => true) => { const l = scShuffle(c.free.filter(n => inW(n) && !ex.includes(n) && flt(n))); const n = l[0]; if (n) c.mark(n); return n; };
+    const a = pick(); if (!a) return; any = true;
+    const b = pick([a]), e = pick([a, b]), f = pick([a, b, e]);
+    /* a real chat is several conversations at once: each thread keeps its own order, the threads are interleaved at random */
+    const reactors = (n, ex = []) => scShuffle(c.free.filter(x => inW(x) && !ex.includes(x))).slice(0, n).map(w => [w, scPick(['😂', '😂', '😭', '❤️', '🔥', '🙏', '💀', '👍'])]);
+    const one = (th, who, text, o = {}) => { if (!who || !text) return null; const n0 = B.L.length; say(who, text, o); const g = B.L.splice(n0); if (g.length) th.push(g); return g[0] || null; };
+    /* a short burst: several quick fragments from one person, a pause before the first, a second or two between the rest */
+    const burst = (th, who, lines, o = {}) => { const ch = []; lines.forEach((ln, i) => { const [t, x] = Array.isArray(ln) ? ln : [ln, {}]; one(ch, who, t, Object.assign({}, x, { gap:i ? scRand(0.7, 2.4) : (o.gap != null ? o.gap : scRand(3, 10)) })); }); if (ch.length) th.push(ch.flat()); };
+    const T1 = [], T2 = [], T3 = [], T4 = [], T5 = [], T6 = [], T7 = [], T8 = [];
+    /* 1. the first reactions */
+    burst(T1, a, ['eiii', 'the school has fed us after ' + pp + ' 😭', ['look 🍲', { ex:ph('combo', a), rx:reactors(2, [a]) }]], { gap:scRand(2, 5) });
+    if (b) burst(T1, b, [['WAIT', { hype:true }], ['mine is here too o 😭', { rx:reactors(1, [a, b]) }], ['flat lay first, give me two minutes', { ex:ph('flatlay', b) }]]);
+    /* 2. the food, with a reply that quotes an earlier line */
+    const qx = {};
+    if (e) burst(T2, e, ['the goat meat in this light soup 😍', ['fufu: gone in 2 minutes 💀', { ex:ph('fufu', e), rx:reactors(2, [e]), cb:m => { qx.q = scQuote(m); } }]]);
+    if (f) one(T2, f, scPickU(['lol same. the ' + pteMain(f).s + ' healed me after ' + pp, 'the ' + pteOrderOf(f).side.s + ' with pepper is the real star 🌽🌶️', 'save me a place at the next exam 😂']), { gap:scRand(4, 9), ex:qx });
+    /* 3. the drinks: everyone's drink is the one they were really given */
+    const dg = pick([a, b, e, f]), dg2 = pick([a, b, e, f, dg]), dg3 = pick([a, b, e, f, dg, dg2]);
+    if (dg) burst(T3, dg, [['who else got ' + pteDrink(dg).s + '?? ' + pteDrink(dg).e, { ex:ph('drink', dg, pteDrink(dg).s + ', held up for the aesthetic') }], 'asana, brukina or sobolo, what did you get 😂']);
+    if (dg2) one(T3, dg2, scPickU(['my ' + pteDrink(dg2).s + ' is so cold 🥶', pteDrink(dg2).s + ' gang reporting ' + pteDrink(dg2).e, 'i got ' + pteDrink(dg2).s + ' and i have no regrets']), { gap:scRand(3, 8), rx:reactors(1, [dg2]) });
+    if (dg3) burst(T3, dg3, [scPickU(['i drank the ' + pteDrink(dg3).s + ' in one go 😭', 'who finished the Mashke before the soup?? 🌽😂', 'the ' + pteDessert(dg3).s + ' is the last boss 🍬 i am saving it']), ['no wait', 'that Mashke pepper is serious 🌶️']], { gap:scRand(4, 10) });
+    /* 4. sharing with the classmate they were paired with */
+    const sh = pick([a, b, e, f, dg, dg2, dg3], n => PAL[n] && inW(PAL[n]));
+    if (sh) burst(T4, sh, [scPickU(['sharing mine with ' + scFirst(PAL[sh]) + ' today 😂', 'the school said share, so i am sharing with ' + scFirst(PAL[sh]) + ' 😅']), 'but nobody touches my toffee 🍬']);
+    /* 5. boarders (dining hall) and 6. day pupils (the bus and the gate) */
+    const bd = pick([], isB);
+    if (bd) burst(T5, bd, [scPickU(['dining hall is loud today 😭🍲', 'boarders are eating well today 😂', 'whole dorm eating fufu together after ' + pp]), 'no prep tonight please 🙏']);
+    const w1 = pick([], n => !isB(n)), w2 = w1 ? pick([w1], n => !isB(n)) : null;
+    if (w1) burst(T6, w1, [scPickU(['walking home with my bag like a CEO 🛍️😎', 'the whole bus smells of light soup 😭🍲', 'flexing my bag at the gate 😂']), ['nobody is safe', { ex:ph('bag', w1), rx:reactors(2, [w1]) }]]);
+    if (w2) one(T6, w2, scPickU(['mine is still hot 🔥 i will not share', 'i can see five people looking at my bag 😂', 'if you ask me for my Mashke i will block you 😤']), { gap:scRand(3, 8) });
+    /* 7. a voice note from someone who cannot type fast enough */
+    const vn = pick([a, b, e, f, dg, dg2, dg3, sh, bd, w1, w2]);
+    if (vn) one(T7, vn, 'guys i am not even joking, i did not know light soup could taste like this after ' + pp + '. who prepared it? tell them thank you. and the sobolo people, we need to talk about the ginger', { gap:scRand(6, 16), ex:{ v:{ d:Math.round(scRand(9, 21)) } }, rx:reactors(2, [vn]) });
+    /* 8. a forwarded photo (school group only) */
+    if (gi === 0){ const fw = pick([a, b, e, f, dg, dg2, dg3, sh, bd, w1, w2, vn]); if (fw) one(T8, fw, scPickU(['forwarded from my Y group 😂', 'see what they sent in our class chat 😭']), { gap:scRand(8, 20), ex:Object.assign({ fwd:1 }, ph('combo', fw)), rx:reactors(2, [fw]) }); }
+    /* a school that used to give KFC packs, or one that has never given a post-exam pack at all */
+    const T9 = [];
     if (d.first){
-      const o1 = c.any(), o2 = c.any([o1]), o3 = c.any([o1, o2]);
-      say(o1, scPickU(['wait, so fufu and light soup replaced the KFC?? 😭 who approved this, i salute them', 'KFC who? fufu and light soup just entered the chat 😂🍲', 'plot twist: no more KFC, we got goat meat 😭🍲']), { gap:scRand(4, 9), hype:true });
-      if (o2) say(o2, scPickU(['honest ranking: fufu > Mashke > toffee > drink. the old KFC loses 🍲', 'fufu beats the chicken, no argument. the KFC was cute but it did not fill me 😂', 'the portion is bigger than the KFC and the light soup is the real winner 🍲']), { gap:scRand(3, 7) });
-      if (o3) say(o3, scPickU(['i will miss the zinger 😭 but i will not miss the queue', 'KFC fans, we lost a good one 🕯️ but the fufu is too good to complain', 'the KFC people are the only ones complaining 😂 the rest of us are eating']), { gap:scRand(3, 7) });
+      const o1 = pick(), o2 = o1 ? pick([o1]) : null, o3 = o2 ? pick([o1, o2]) : null;
+      if (o1) burst(T9, o1, [scPickU(['wait, fufu and light soup replaced the KFC?? 😭', 'KFC who? fufu and light soup just entered the chat 😂', 'no more KFC, we got goat meat 😭']), ['who approved this', { rx:reactors(2, [o1]) }]]);
+      if (o2) one(T9, o2, scPickU(['honest ranking: fufu > Mashke > toffee > drink. the old KFC loses 🍲', 'the portion is bigger than the KFC and the light soup is the real winner 🍲']), { gap:scRand(4, 9) });
+      if (o3) one(T9, o3, scPickU(['i will miss the zinger 😭 but i will not miss the queue', 'KFC fans, we lost a good one 🕯️ but the fufu is too good to complain']), { gap:scRand(4, 9) });
+    } else if (d.firstEver){
+      const o1 = pick(), o2 = o1 ? pick([o1]) : null;
+      if (o1) burst(T9, o1, ['first time the school gives us food after exams', ['who told them we were hungry 😭🍲', { rx:reactors(2, [o1]) }]]);
+      if (o2) one(T9, o2, scPickU(['i hope it is every exam day, not only today 🙏', 'if this is every exam day i will never miss an exam 😭']), { gap:scRand(4, 9) });
     }
-    if (gi === 0){ const z = c.take('clown') || c.any(); if (z) say(z, scPickU(['the school is feeding us better than my own house 😂🍗 no complaints', 'if every exam day ends with fufu i will write 10 papers 😭', 'maths? forgot it. fufu and light soup? unforgettable 🍲']), { gap:scRand(4, 9), hype:true }); }
+    /* the School Account pins a short notice in the whole-school group */
+    if (gi === 0){
+      const lounge = c.free.filter(inW);
+      B.L.push({ gid, from:SC_ADM, text:'📢 Post-exam meal: every pupil who sat today\'s papers was served fufu and light soup with goat meat, Mashke, condensed toffee and a drink (asana, brukina or sobolo). It is free. Day pupils collected theirs at dismissal, boarders ate in the dining hall. Questions about allergies or halal go to the School Office.', gap:scRand(1, 3), ex:{ adm:1 }, cb:m => { const g = scGroup(gid); g.pin = m.id; g.pinDk = dateKey(); }, rx:scShuffle(lounge).slice(0, 3).map(w => [w, scPick(['👍', '🙏', '❤️'])]) });
+    }
+    const threads = [T1, T2, T3, T4, T5, T6, T7, T8, T9].filter(t => t.length), merged = [];
+    if (T1.length) merged.push(...T1.shift());   // the first reaction always opens the conversation
+    while (threads.some(t => t.length)){ const live = threads.filter(t => t.length), t = live[Math.floor(Math.random() * live.length)]; merged.push(...t.shift()); }
+    B.L.push(...merged);
+    /* the quiet pupil who reads everything and answers ten minutes later with one emoji */
+    if (gi === 0){ const z = pick(); if (z) B.L.push({ gid, from:z, text:scPick(['😂😂', '🍲🍲🍲', 'wait what did i miss 😭', '🙏']), gap:scRand(25, 70) }); }
     out = gi ? scJoin(out, B.L) : B.L;
   });
   return any ? out : null;
@@ -17830,10 +17988,10 @@ function scMsgsHtml(gid){
     let h = ''; const dd = scDay(x.ts); if (dd !== day){ day = dd; h += `<div class="sc-sys">${dd}</div>`; prev = null; }
     const mine = md0 === 'pupil' && x.from === me, st = x.adm ? { col:'#075E54', bg:'#D9F1E8', n:'', icon:'' } : streamBy(scStream(x.from)), o = x.adm ? 0 : scOrd(x.from), cont = prev === x.from && !x.fwd && !x.adm; prev = x.from;
     const rx = Object.entries(x.r || {}).filter(([, a]) => a.length), vk = gid + ':' + x.id, P = window.__scPlay, playing = P && P.k === vk;
-    const md = scMode(), pick = S.react === vk && md !== 'spy' ? `<div class="sc-pick" role="group" aria-label="React">${md === 'pupil' ? SC_EMO.map(e => `<button type="button" data-act="screact" data-v="${gid}:${x.id}:${e}">${e}</button>`).join('') : ''}<button type="button" class="sc-rep" data-act="screply" data-v="${vk}">↩ Reply</button>${md === 'admin' && !x.adm ? `<button type="button" class="sc-rep warn" data-act="scwarn" data-v="${vk}">⚠️ Warn</button><button type="button" class="sc-rep warn" data-act="scmute" data-v="${vk}">🔇 Mute</button>` : ''}</div>` : '';
+    const md = scMode(), pick = S.react === vk && md !== 'spy' ? `<div class="sc-pick" role="group" aria-label="React">${md === 'pupil' ? SC_EMO.map(e => `<button type="button" data-act="screact" data-v="${gid}:${x.id}:${e}">${e}</button>`).join('') : ''}<button type="button" class="sc-rep" data-act="screply" data-v="${vk}">↩ Reply</button>${md === 'admin' ? `<button type="button" class="sc-rep" data-act="scpin" data-v="${vk}">📌 ${g.pin === x.id ? 'Unpin' : 'Pin'}</button>` : ''}${md === 'admin' && !x.adm ? `<button type="button" class="sc-rep warn" data-act="scwarn" data-v="${vk}">⚠️ Warn</button><button type="button" class="sc-rep warn" data-act="scmute" data-v="${vk}">🔇 Mute</button>${x.deleted ? '' : `<button type="button" class="sc-rep warn" data-act="scdel" data-v="${vk}">🗑 Delete</button>`}` : ''}</div>` : '';
     const quote = x.q ? `<div class="sc-quote"><b>${scEsc(scFirst(x.q.from))}</b><span>${scEsc(x.q.text)}</span></div>` : '';
     const voice = x.v ? `<div class="sc-voice" data-vk="${vk}"><button type="button" class="sc-vp" data-act="scplay" data-v="${vk}" aria-label="${playing ? 'Stop' : 'Play'} voice note">${playing ? '⏸' : '▶'}</button><div class="sc-vbar"><div class="sc-wv">${scWave(vk)}</div><div class="sc-wv on" style="width:${playing ? Math.min(100, (Date.now() - P.t0) / 10 / P.d) : 0}%">${scWave(vk)}</div></div><small class="sc-vd">${scDur(x.v.d)}</small></div>${x.played ? `<div class="sc-trn">🎙️ “${scEsc(x.text)}”</div>` : ''}` : '';
-    const body = x.v ? '' : `<div class="sc-txt">${scEsc(x.text)}</div>`;
+    const body = x.deleted ? '<div class="sc-txt sc-del">🚫 This message was deleted by an admin</div>' : x.v ? '' : `<div class="sc-txt">${scEsc(x.text)}</div>`;
     return h + `<div class="sc-row ${mine ? 'me' : ''} ${cont ? 'cont' : ''}">${mine || cont ? '<span class="sc-sp"></span>' : x.adm ? '<span class="sc-av sc-admav">🏫</span>' : scAvatar(x.from)}
       <div class="sc-bub ${x.img || x.v ? 'wide' : ''} ${x.adm ? 'adm' : ''}" data-act="scpick" data-v="${vk}" title="Tap to react or reply">
         ${mine || cont ? '' : x.adm ? `<div class="sc-who"><b style="color:#075E54">🏫 ${SC_ADM}</b><span class="sc-tag" style="background:#D9F1E8;color:#075E54">✔ Official</span></div>` : `<div class="sc-who"><b style="color:${st.col}">${scEsc(x.from)}</b><span class="sc-tag" style="background:${st.bg};color:${st.col}">${scYearShort(o)} · ${st.icon} ${st.n}</span></div>`}
@@ -17867,12 +18025,12 @@ function viewSchat(){
   if (!OWN.kids.length) return `<section class="o-sec"><h3>Student Group Chat</h3><p class="o-empty">No pupils enrolled yet. Admit children and their groups appear here.</p></section>`;
   const def = defs.find(G => G.id === S.open); scGroup(def.id).unread = 0;
   const list = defs.map(G => { const g = scGroup(G.id), last = g.msgs[g.msgs.length - 1];
-    return `<button type="button" class="sc-li ${G.id === S.open ? 'on' : ''}" data-act="scopen" data-v="${G.id}"><span class="sc-gi">${G.icon}</span><span class="sc-lm"><b>${scEsc(G.n)}${G.dm ? ' <i class="sc-priv">private</i>' : ''}</b><small>${last ? scEsc(scFirst(last.from)) + ': ' + scEsc(scMsgPreview(last)) : G.members.length + ' members'}</small></span><span class="sc-lr"><small class="${g.unread ? 'new' : ''}">${last ? scTime(last.ts) : ''}</small>${g.unread ? `<em>${g.unread > 99 ? '99+' : g.unread}</em>` : ''}</span></button>`; }).join('');
+    return `<button type="button" class="sc-li ${G.id === S.open ? 'on' : ''}" data-act="scopen" data-v="${G.id}"><span class="sc-gi">${G.icon}</span><span class="sc-lm"><b>${scEsc(G.n)}${G.dm ? ' <i class="sc-priv">private</i>' : ''}</b><small>${last ? scEsc(scFirst(last.from)) + ': ' + scEsc(scMsgPreview(last)) : G.members.length + ' members'}</small></span><span class="sc-lr"><small class="${g.unread ? 'new' : ''}">${last ? scTime(last.ts) : ''}</small>${g.muted ? '<span class="sc-bell" aria-label="Muted">🔕</span>' : ''}${g.unread ? `<em class="${g.muted ? 'mute' : ''}">${g.unread > 99 ? '99+' : g.unread}</em>` : ''}</span></button>`; }).join('');
   const online = def.members.filter(n => scStatus(n).ok).length;
   return `<section class="o-sec sc-wrap"><div class="sc-phone ${S.mobileChat ? 'chat' : ''}">
     <div class="sc-side"><div class="sc-top"><b>Chats</b><span class="sc-state ${head.ok ? 'ok' : ''}">${head.t}</span></div><div class="sc-list">${list}</div></div>
-    <div class="sc-main"><div class="sc-hd"><button type="button" class="sc-back" data-act="scback" aria-label="Back to chats">‹</button><span class="sc-gi">${def.icon}</span><span class="sc-lm"><b>${scEsc(def.n)}</b><small id="sc-sub">${online} of ${def.members.length} at home · ${def.members.length - online} away or at school</small></span></div>
-      <div class="sc-msgs" id="sc-msgs">${scMsgsHtml(def.id)}</div><div class="sc-typing" id="sc-typing" style="display:none"></div><div id="sc-foot">${scComposer(def.id, def)}</div></div>
+    <div class="sc-main"><div class="sc-hd"><button type="button" class="sc-back" data-act="scback" aria-label="Back to chats">‹</button><span class="sc-gi">${def.icon}</span><span class="sc-lm"><b>${scEsc(def.n)}</b><small id="sc-sub">${online} of ${def.members.length} at home · ${def.members.length - online} away or at school${scGroup(def.id).locked ? ' · 🔒 only admins can send' : ''}</small></span>${scMode() === 'admin' ? `<button type="button" class="sc-mutebtn" data-act="scguard" data-v="${def.id}" aria-label="${scGroup(def.id).locked ? 'Let everyone send messages' : 'Only admins can send'}" title="${scGroup(def.id).locked ? 'Locked: tap to let everyone send' : 'Tap to let only admins send'}">${scGroup(def.id).locked ? '🔒' : '🔓'}</button>` : ''}<button type="button" class="sc-mutebtn" data-act="scmutegrp" data-v="${def.id}" aria-label="${scGroup(def.id).muted ? 'Unmute notifications' : 'Mute notifications'}" title="${scGroup(def.id).muted ? 'Notifications muted. Tap to unmute' : 'Tap to mute notifications'}">${scGroup(def.id).muted ? '🔕' : '🔔'}</button></div>
+      ${scPinHtml(def.id)}<div class="sc-msgs" id="sc-msgs">${scMsgsHtml(def.id)}</div><div class="sc-typing" id="sc-typing" style="display:none"></div><div id="sc-foot">${scComposer(def.id, def)}</div></div>
   </div></section>
   ${scModHtml()}
   <section class="o-sec"><h3>After-school only <small>${head.t}</small></h3><p class="o-note">Pupils can send messages and reactions only once they are home: on school days after dismissal, pick-up and the trip home (later on rainy days, for bus riders and after detention), on Saturday afternoons after the ${fmtTime(SC_SAT_OPEN)} dismissal, all day Sunday, and on public holidays, mid-term breaks and vacations. Never during weekday lessons, never during Saturday classes or any Saturday morning (before ${fmtTime(SC_SAT_OPEN)}), and never while still on the school grounds. Boarders live on campus in term, so they join in during the vacation. Lights-out ${fmtTime(SC_LIGHTS_OUT)} to ${fmtTime(SC_WAKE)}. You start in Observer mode (read silently). Switch to Admin to post as the School Account, or to Pupil to chat as a pupil, where tapping a bubble reacts.</p></section>`;
@@ -17883,17 +18041,23 @@ function scLive(){   // refresh only the conversation so a half-typed message is
   if (!(window.__ownerUIOpen && OWN.tab === 'schat')) return;
   const el = document.getElementById('sc-msgs'); if (!el) return;
   const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
-  scGroup(SC().open).unread = 0; el.innerHTML = scMsgsHtml(SC().open); if (atEnd) scScrollEnd();
+  scGroup(SC().open).unread = 0; el.innerHTML = scMsgsHtml(SC().open); if (atEnd) scScrollEnd(); { const pb = document.getElementById('sc-pin'); if (pb) pb.outerHTML = scPinHtml(SC().open); }
   const def = scGroupDefs().find(G => G.id === SC().open), foot = document.getElementById('sc-foot'), inp = document.getElementById('sc-in');
   if (def && foot && !foot.contains(document.activeElement)){ foot.innerHTML = scComposer(def.id, def); }
   const L = bodyEl.querySelector('.sc-list'); if (L){ const t = document.createElement('div'); t.innerHTML = viewSchat(); const nl = t.querySelector('.sc-list'), ns = t.querySelector('.sc-state'), os = bodyEl.querySelector('.sc-state'); if (nl) L.innerHTML = nl.innerHTML; if (ns && os){ os.textContent = ns.textContent; os.className = ns.className; } }
 }
 function scBadge(){
   const b = tabsEl.querySelector('[data-v="schat"]'); if (!b) return;
-  const n = Object.values(SC().groups).reduce((a, g) => a + (g.unread || 0), 0);
-  b.innerHTML = 'Student Chat' + (n ? ` <span class="sc-badge">${n > 99 ? '99+' : n}</span>` : '');
+  const gs = Object.values(SC().groups), n = gs.reduce((a, g) => a + (g.muted ? 0 : (g.unread || 0)), 0), mu = gs.reduce((a, g) => a + (g.muted ? (g.unread || 0) : 0), 0);
+  b.innerHTML = 'Student Chat' + (n ? ` <span class="sc-badge">${n > 99 ? '99+' : n}</span>` : mu ? ` <span class="sc-badge mute">${mu > 99 ? '99+' : mu}</span>` : '');
 }
-
+/* the pinned message under the group header (an automatic pin lasts for the day it was made) */
+function scPinHtml(gid){
+  const g = scGroup(gid); if (g.pin && g.pinDk && g.pinDk !== dateKey()){ g.pin = null; g.pinDk = null; }
+  const m = g.pin ? g.msgs.find(x => x.id === g.pin) : null;
+  if (!m){ if (g.pin) g.pin = null; return '<div class="sc-pinbar" id="sc-pin" hidden></div>'; }
+  return `<div class="sc-pinbar" id="sc-pin"><span aria-hidden="true">📌</span><div><b>${m.adm ? SC_ADM : scEsc(scFirst(m.from))}</b><span>${scEsc(String(m.text).replace(/\s+/g, ' ').slice(0, 120))}</span></div></div>`;
+}
 /* ======================================================================
    PARENT CHAT: the School Parents' Group Chat, laid out like the Student Chat (WhatsApp-style phone: chat list on the left,
    conversation on the right). Groups: Whole School Parents + one group per Year. It reads the same live parent messages as the
@@ -17923,9 +18087,12 @@ function pcMsgsHtml(def){
       : `<div class="sc-who"><b style="color:${col}">${scEsc(x.from)}</b>${x.kid ? `<span class="sc-tag" style="background:#FFF1C2;color:#6B4A00">Parent of ${scEsc(scFirst(x.kid))} · ${yr}</span>` : ''}</div>`;
     const quote = x.quote ? `<div class="sc-quote"><b>${scEsc(scFirst(x.quote.from))}</b><span>${scEsc(x.quote.text)}</span></div>` : '';
     const img = x.img ? `<div class="sc-ph sc-spain" style="background:linear-gradient(135deg,#1d3b6e,#6aa0d8)"><span class="sc-sp-e">${scEsc(x.img.e || '📷')}</span><b>${scEsc(x.img.c || '')}</b></div>` : '';
-    const body = x.v ? '<div class="sc-txt">🎙️ Voice note</div>' : x.text ? `<div class="sc-txt">${scEsc(x.text)}</div>` : '';
+    const vd = x.vd || Math.max(4, Math.min(58, Math.round(String(x.text || '').length / 12 + 3))), vo = !!(PC().vopen && PC().vopen[x.id]);
+    const body = x.removed ? '<div class="sc-txt sc-del">🚫 This message was removed by the Owner</div>' : x.v ? `<div class="sc-voice"><button type="button" class="sc-vp" data-act="pcvoice" data-v="${x.id}" aria-label="Voice note, tap to read the transcript">${vo ? '⏸' : '▶'}</button><div class="sc-vbar"><div class="sc-wv">${scWave('pv' + x.id)}</div></div><small class="sc-vd">${scDur(vd)}</small></div>${vo ? `<div class="sc-trn">🎙️ “${scEsc(x.text)}”</div>` : ''}` : x.text ? `<div class="sc-txt">${scEsc(x.text)}</div>` : '';
+    const rxs = Object.entries(x.r || {}).filter(([, a]) => a.length), me0 = (OLOOK && OLOOK.name) || 'Owner';
+    const pickRow = PC().react === x.id ? `<div class="sc-pick" role="group" aria-label="React">${SC_EMO.map(e => `<button type="button" data-act="pcreact" data-v="${x.id}:${e}">${e}</button>`).join('')}<button type="button" class="sc-rep" data-act="pcmod" data-v="${x.id}:reply">↩ Reply</button>${!x.mine && x.kid && !x.removed ? `<button type="button" class="sc-rep warn" data-act="pcmod" data-v="${x.id}:warn">⚠️ Warn</button><button type="button" class="sc-rep warn" data-act="pcmod" data-v="${x.id}:mute">🔇 Mute 24h</button><button type="button" class="sc-rep warn" data-act="pcmod" data-v="${x.id}:remove">🗑 Remove</button>` : ''}</div>` : '';
     return h + `<div class="sc-row ${mine ? 'me' : ''} ${cont ? 'cont' : ''}">${mine || cont ? '<span class="sc-sp"></span>' : off ? '<span class="sc-av sc-admav">🏫</span>' : pcParentAv(x.from, x.kid)}
-      <div class="sc-bub ${x.img ? 'wide' : ''} ${off ? 'adm' : ''}">${mine || cont ? '' : who}${quote}${img}${body}<div class="sc-meta">${scTime(ts)}${mine ? ' <span class="sc-tick">✓✓</span>' : ''}</div></div></div>`;
+      <div class="sc-bub ${x.img || x.v ? 'wide' : ''} ${off ? 'adm' : ''}" data-act="pcpick" data-v="${x.id}" title="Tap to react">${mine || cont ? '' : who}${x.fwd ? '<div class="sc-fwd">↪ Forwarded</div>' : ''}${x.off && !x.removed ? '<div class="sc-fwd" style="color:#8A5A00">⚠️ off-topic</div>' : ''}${x.notice ? `<div class="sc-fwd" style="font-style:normal;font-weight:800;color:#075E54">📢 ${scEsc(x.notice.t)}</div>` : ''}${quote}${img}${body}<div class="sc-meta">${scTime(ts)}${mine ? ' <span class="sc-tick">✓✓</span>' : ''}</div>${rxs.length ? `<div class="sc-rx">${rxs.map(([e, a]) => `<button type="button" data-act="pcreact" data-v="${x.id}:${e}" title="${scEsc(a.join(', '))}">${e}${a.length > 1 ? ' ' + a.length : ''}</button>`).join('')}</div>` : ''}</div></div>${pickRow}`;
   }).join('');
 }
 function viewPchat(){
@@ -17934,12 +18101,12 @@ function viewPchat(){
   if (!defs.some(G => G.id === S.open)) S.open = 'pall';
   const def = defs.find(G => G.id === S.open); S.seen[def.id] = Date.now();
   const list = defs.map(G => { const ms = pcMsgs(G), last = ms[ms.length - 1], un = G.id === S.open ? 0 : pcUnread(G);
-    return `<button type="button" class="sc-li ${G.id === S.open ? 'on' : ''}" data-act="pcopen" data-v="${G.id}"><span class="sc-gi">${G.icon}</span><span class="sc-lm"><b>${scEsc(G.n)}</b><small>${last ? scEsc(scFirst(last.from.replace(/^★ /, ''))) + ': ' + scEsc(scMsgPreview(last)) : G.kids.length + ' parents'}</small></span><span class="sc-lr"><small class="${un ? 'new' : ''}">${last && last.at ? scTime(last.at) : ''}</small>${un ? `<em>${un > 99 ? '99+' : un}</em>` : ''}</span></button>`; }).join('');
+    return `<button type="button" class="sc-li ${G.id === S.open ? 'on' : ''}" data-act="pcopen" data-v="${G.id}"><span class="sc-gi">${G.icon}</span><span class="sc-lm"><b>${scEsc(G.n)}</b><small>${last ? scEsc(scFirst(last.from.replace(/^★ /, ''))) + ': ' + scEsc(scMsgPreview(last)) : G.kids.length + ' parents'}</small></span><span class="sc-lr"><small class="${un ? 'new' : ''}">${last && last.at ? scTime(last.at) : ''}</small>${S.muted && S.muted[G.id] ? '<span class="sc-bell" aria-label="Muted">🔕</span>' : ''}${un ? `<em class="${S.muted && S.muted[G.id] ? 'mute' : ''}">${un > 99 ? '99+' : un}</em>` : ''}</span></button>`; }).join('');
   const locked = (() => { try { return pgaLocked(); } catch (e) { return false; } })();
   return `<section class="o-sec sc-wrap"><div class="sc-phone ${S.mobileChat ? 'chat' : ''}">
     <div class="sc-side"><div class="sc-top"><b>Parent chats</b><span class="sc-state ok">${defs[0].kids.length} parents</span></div><div class="sc-list">${list}</div></div>
-    <div class="sc-main"><div class="sc-hd"><button type="button" class="sc-back" data-act="pcback" aria-label="Back to chats">‹</button><span class="sc-gi">${def.icon}</span><span class="sc-lm"><b>${scEsc(def.n)}</b><small>${def.kids.length} parent${def.kids.length === 1 ? '' : 's'} · Comunidad de Padres${locked ? ' · 🔒 only admins can send' : ''}</small></span></div>
-      <div class="sc-msgs" id="pc-msgs">${pcMsgsHtml(def)}</div>
+    <div class="sc-main"><div class="sc-hd"><button type="button" class="sc-back" data-act="pcback" aria-label="Back to chats">‹</button><span class="sc-gi">${def.icon}</span><span class="sc-lm"><b>${scEsc(def.n)}</b><small>${def.kids.length} parent${def.kids.length === 1 ? '' : 's'} · Comunidad de Padres${locked ? ' · 🔒 only admins can send' : ''}</small></span><button type="button" class="sc-mutebtn" data-act="pclock" aria-label="${locked ? 'Let all parents send' : 'Only admins can send'}" title="${locked ? 'Locked: tap to let all parents send' : 'Tap to let only admins send'}">${locked ? '🔒' : '🔓'}</button><button type="button" class="sc-mutebtn" data-act="pcmute" data-v="${def.id}" aria-label="${S.muted && S.muted[def.id] ? 'Unmute notifications' : 'Mute notifications'}" title="${S.muted && S.muted[def.id] ? 'Notifications muted. Tap to unmute' : 'Tap to mute notifications'}">${S.muted && S.muted[def.id] ? '🔕' : '🔔'}</button></div>
+      ${pcPinHtml()}<div class="sc-msgs" id="pc-msgs">${pcMsgsHtml(def)}</div><div class="sc-typing" id="pc-typing" style="display:none"></div>
       <div id="pc-foot"><div class="sc-hint">Posts as the School Owner and is seen by every parent. Parents chat in the evenings and react in real time.</div><div class="sc-comp"><input id="pc-in" type="text" maxlength="240" autocomplete="off" placeholder="Official Owner announcement" aria-label="Owner announcement"><button type="button" class="sc-send" data-act="pcsend" aria-label="Send">➤</button></div></div></div>
   </div></section>`;
 }
@@ -17947,23 +18114,88 @@ function pcSend(){
   const inp = document.getElementById('pc-in'), txt = inp ? inp.value.trim() : ''; if (!txt || !OWN.pgroup) return;
   const box = document.getElementById('pm-group-in'); if (!box) return; box.value = txt; inp.value = ''; pgOwnerPost();
 }
+/* the pinned official notice (an automatic pin from the School Office lasts only for the day it was made) */
+function pcPinHtml(){
+  try { const M = pgaG(), P = M.pin; if (P && P.dk && P.dk !== dateKey()){ M.pin = null; return ''; } if (!P) return '';
+    return `<div class="sc-pinbar"><span aria-hidden="true">📌</span><div><b>${scEsc(P.t)}</b><span>${scEsc(String(P.s || '').slice(0, 120))}</span></div></div>`; } catch (e) { return ''; }
+}
+/* the Owner moderates from the chat view: the same actions as the Messages panel, then the parents react like real parents */
+function pcMod(id, a){
+  const m = PM.list.find(y => y.id == id); if (!m || !OWN.pgroup) return;
+  if (a === 'reply'){ PGX.reply = { from:String(m.from).replace(/^★ /, ''), text:String(m.v ? '🎙️ Voice note' : m.img ? '📷 ' + m.img.c : m.text).slice(0, 80) }; const inp = document.getElementById('pc-in'); if (inp){ inp.placeholder = 'Replying to ' + PGX.reply.from + '…'; inp.focus(); } return; }
+  const name = m.from, k = pgaKidOf(name), off = !!m.off;
+  const row = document.createElement('div'); row.className = 'pg-mod'; row.dataset.id = id; row.innerHTML = '<button type="button" class="pg-act" data-a="' + a + '"></button>';
+  pmListEl.appendChild(row); row.firstChild.click(); row.remove();
+  const others = pmShuffle(pgKids().filter(x => x !== k)).slice(0, 2);
+  if (a === 'remove'){
+    if (k) pgLater(3000 + Math.random() * 4000, () => pgaSay(k, off ? pickOne(['Sorry Owner, wrong group 🙏', 'Apologies o, I will take it to DM next time 🙏']) : pgaMeek(k, 'sorry')));
+    if (others[0]) pgLater(8000 + Math.random() * 6000, () => pgaSay(others[0], pickOne(['Noted, Owner 🙏', 'Thank you for keeping the group clean.', '😬'])));
+  } else if (a === 'warn' || a === 'mute'){
+    if (others[0]) pgLater(5000 + Math.random() * 5000, () => pgaSay(others[0], pickOne(['Please let us all keep it respectful o 🙏', 'Ei. Noted.', 'God bless the Owner for protecting the group.'])));
+    if (k && a === 'warn') pgLater(3500 + Math.random() * 3500, () => pgaSay(k, pgaMeek(k, 'sorry')));
+  }
+}
+function pcBadge(){
+  try {
+    const b = tabsEl.querySelector('[data-v="pchat"]'); if (!b) return;
+    const S = PC(); let n = 0, mu = 0; pcDefs().forEach(def => { const u = (window.__ownerUIOpen && OWN.tab === 'pchat' && S.open === def.id) ? 0 : pcUnread(def); if (S.muted && S.muted[def.id]) mu += u; else n += u; });
+    b.innerHTML = 'Parent Chat' + (n ? ` <span class="sc-badge">${n > 99 ? '99+' : n}</span>` : mu ? ` <span class="sc-badge mute">${mu > 99 ? '99+' : mu}</span>` : '');
+  } catch (e) { /* optional */ }
+}
 Object.assign(ACT, {
+  pcpick(v){ const S = PC(); S.react = S.react === +v ? null : +v; },
+  pcreact(v){ const [id, e] = String(v).split(':'), m = PM.list.find(y => y.id == id); if (!m) return; m.r = m.r || {}; const me = (OLOOK && OLOOK.name) || 'Owner', a = m.r[e] = m.r[e] || [], i = a.indexOf(me);
+    if (i >= 0) a.splice(i, 1); else { for (const k of Object.keys(m.r)){ const j = m.r[k].indexOf(me); if (j >= 0) m.r[k].splice(j, 1); } a.push(me); } PC().react = null; },
+  pcmod(v){ const [id, a] = String(v).split(':'); PC().react = null; pcMod(id, a); },
+  pclock(){ try { pgaLock(!pgaLocked(), 0); } catch (e) { /* optional */ } },
+  pcvoice(v){ const S = PC(); S.vopen = S.vopen || {}; S.vopen[v] = !S.vopen[v]; },
+  pcmute(v){ const S = PC(); S.muted = S.muted || {}; S.muted[v] = !S.muted[v]; toast(S.muted[v] ? '🔕 Notifications muted for this chat' : '🔔 Notifications back on'); pcBadge(); },
   pcopen(v){ const S = PC(); S.open = v; S.mobileChat = true; },
   pcback(){ PC().mobileChat = false; },
   pcsend(){ pcSend(); },
 });
 function pcScrollEnd(){ const el = document.getElementById('pc-msgs'); if (el) el.scrollTop = el.scrollHeight; }
 function pcLive(){   // refresh only the conversation so a half-typed announcement is not lost
+  pcBadge();
   if (!(window.__ownerUIOpen && OWN.tab === 'pchat')) return;
   const el = document.getElementById('pc-msgs'), def = pcDefs().find(G => G.id === PC().open); if (!el || !def) return;
-  const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 60, n = pcMsgs(def).length;
+  const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 60, n = pcMsgs(def).length * 1000 + pcMsgs(def).reduce((a, m) => a + Object.values(m.r || {}).reduce((b, l) => b + l.length, 0), 0);
   if (window.__pcN === n && window.__pcDef === def.id) return; window.__pcN = n; window.__pcDef = def.id;
   PC().seen[def.id] = Date.now(); el.innerHTML = pcMsgsHtml(def); if (atEnd) pcScrollEnd();
   const L = bodyEl.querySelector('.sc-list'); if (L){ const t = document.createElement('div'); t.innerHTML = viewPchat(); const nl = t.querySelector('.sc-list'); if (nl) L.innerHTML = nl.innerHTML; }
 }
 setInterval(() => { try { pcLive(); } catch (e) { /* chat only */ } }, 2000);
-{ const _ro2 = renderOwner; renderOwner = function(){ const was = window.__pcWas; _ro2.apply(this, arguments); try { if (OWN.tab === 'pchat' && !was) pcScrollEnd(); window.__pcWas = OWN.tab === 'pchat'; } catch (e) { /* optional */ } }; }
+{ const _ro2 = renderOwner; renderOwner = function(){ const was = window.__pcWas; _ro2.apply(this, arguments); try { pcBadge();  if (OWN.tab === 'pchat' && !was) pcScrollEnd(); window.__pcWas = OWN.tab === 'pchat'; } catch (e) { /* optional */ } }; }
 TABS.splice(5, 0, ['pchat', 'Parent Chat']);
+/* real parent groups drift: a sale, a funeral, a chain message. A few other parents react; the Owner can remove it. Only in home hours, at most once a day. */
+setInterval(() => {
+  try {
+    if (!OWN.pgroup || !pgHome() || pgaLocked() || PGX.typing || PGX.q.length) return;
+    const dk = dateKey(); if (PGX.offDay === dk || Math.random() > 0.03) return;
+    const ks = pmShuffle(pgKids()); if (ks.length < 3) return; PGX.offDay = dk;
+    const [p, a, b] = ks, M = (k, text, o) => ({ k, text, mood:'good', ...(o || {}) }), r = Math.floor(Math.random() * 3);
+    if (r === 0) pgxQueue([M(p, 'Good evening parents 🙏 I am selling fresh shea butter and black soap, 20% off for school parents. Message me privately.', { off:1 }), M(a, 'Please this group is for school matters only o. Take it to DM 🙏'), M(b, '😂 abeg send me the price', { fast:1 })]);
+    else if (r === 1) pgxQueue([M(p, 'Please I am sorry for the off-topic. My uncle passed on and the funeral is this Saturday at Kasoa. All are invited 🙏', { off:1 }), M(a, 'Our condolences. God comfort the family 🙏'), M(b, 'Sorry for your loss 😢', { fast:1 })]);
+    else pgxQueue([M(p, 'Please send this to 10 people or something bad will happen to your family 🙏', { off:1, fwd:1 }), M(a, 'Please do not forward chain messages here 😒'), M(b, 'Delete it please, nobody believes this one 😂', { fast:1 })]);
+  } catch (e) { /* optional */ }
+}, 45000);
+/* real group chats: other parents react to what is posted (a thumbs-up, a 🙏, a 😂) a few seconds or minutes later */
+{ const _pa = pgAdd; pgAdd = function(m){
+    _pa.apply(this, arguments);
+    try {
+      const x = PM.list[0]; if (!x || x.sys || x.when !== 'group' || x.r) return; x.r = {};
+      const warn = x.mood === 'warn' || x.mood === 'bad', n = x.mine ? 2 + Math.floor(Math.random() * 3) : (x.img || x.v || x.fwd) ? 1 + Math.floor(Math.random() * 3) : Math.floor(Math.random() * 3);
+      const pool = warn ? ['😮', '🙏', '😢', '👍'] : ['👍', '👍', '🙏', '❤️', '😂'];
+      pmShuffle(pgKids().filter(k => k !== x.kid)).slice(0, n).forEach(k => { const nm = pmFam(k).name, e = pool[Math.floor(Math.random() * pool.length)];
+        setTimeout(() => { try { if (!OWN.pgroup) return; const a = x.r[e] = x.r[e] || []; if (!a.includes(nm)){ for (const z of Object.keys(x.r)){ const j = x.r[z].indexOf(nm); if (j >= 0) x.r[z].splice(j, 1); } a.push(nm); } } catch (e2) { /* optional */ } }, 3000 + Math.random() * (x.mine ? 40000 : 90000)); });
+    } catch (e) { /* optional */ }
+  }; }
+{ const _pt = pgxTyping; pgxTyping = function(){
+    _pt.apply(this, arguments);
+    try { const el = document.getElementById('pc-typing'); if (!el) return; const on = !!PGX.typing && window.__ownerUIOpen && OWN.tab === 'pchat';
+      el.style.display = on ? 'flex' : 'none'; if (on) el.innerHTML = '<span class="sc-dots"><i></i><i></i><i></i></span> ' + pmEsc(PGX.typing.name) + (PGX.typing.v ? ' is recording a voice note…' : ' is typing…'); } catch (e) { /* optional */ }
+  }; }
+{ const st = document.createElement('style'); st.textContent = '#pc-msgs .sc-txt{white-space:pre-wrap}.sc-del{font-style:italic;color:#667781}.sc-mutebtn{margin-left:auto;flex:none;border:0;background:transparent;font-size:18px;cursor:pointer;padding:6px 8px;border-radius:50%}.sc-mutebtn:hover{background:rgba(0,0,0,.06)}.sc-badge.mute,.sc-li em.mute{background:#8696A0}.sc-bell{font-size:12px;opacity:.8}.sc-pinbar{display:flex;align-items:center;gap:8px;padding:6px 12px;background:#F7F2E4;border-bottom:1px solid #E7DDBE;font-size:12.5px;color:#4A3F1B}.sc-pinbar[hidden]{display:none}.sc-pinbar>div{display:grid;gap:1px;min-width:0}.sc-pinbar b{font-size:12px;color:#075E54}.sc-pinbar span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'; document.head.appendChild(st); }
 
 /* ======================================================================
    EVENING REVISION & FINAL ANNOUNCEMENTS (the evening before every exam day)
@@ -18082,6 +18314,7 @@ function scSend(){
     try { sfxSend(); } catch (e) { /* sound only */ } scAdmReact(S.open, am, 'gen'); return;
   }
   if (scMode() !== 'pupil') return;
+  if (scGroup(S.open).locked){ toast('🔒 Only admins can send messages in this chat.'); return; }
   const st = scStatus(S.as); if (!st.ok){ toast('🔒 ' + st.why); return; }
   const rp = S.replyTo && S.replyTo.gid === S.open ? scGroup(S.open).msgs.find(x => x.id === S.replyTo.id) : null;
   const mine = scPush(S.open, S.as, txt, undefined, rp ? { q:scQuote(rp) } : null); S.draft = ''; S.react = null; S.replyTo = null;
@@ -18092,6 +18325,10 @@ Object.assign(ACT, {
   scopen(v){ const S = SC(); S.open = v; S.react = null; S.replyTo = null; window.__scPlay = null; S.mobileChat = true; scGroup(v).unread = 0; },
   scback(){ SC().mobileChat = false; },
   scpick(v){ const S = SC(); if (scMode() === 'spy') return; S.react = S.react === v ? null : v; },
+  scdel(v){ const [gid, id] = String(v).split(':'); SC().react = null; scDelete(gid, id); },
+  scguard(v){ scGuard(v); },
+  scmutegrp(v){ const g = scGroup(v); g.muted = !g.muted; toast(g.muted ? '🔕 Notifications muted for this chat' : '🔔 Notifications back on'); scBadge(); },
+  scpin(v){ const [gid, id] = String(v).split(':'), g = scGroup(gid); g.pin = g.pin === +id ? null : +id; g.pinDk = null; SC().react = null; toast(g.pin ? '📌 Message pinned' : 'Message unpinned'); },
   screact(v){
     const S = SC(), [gid, id, e] = String(v).split(':'), m = scGroup(gid).msgs.find(x => x.id === +id); if (!m || scMode() !== 'pupil') return;
     const st = scStatus(S.as); if (!st.ok){ S.react = null; return toast('🔒 ' + st.why); }
