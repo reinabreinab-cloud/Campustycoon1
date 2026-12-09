@@ -6445,9 +6445,9 @@ function thinkBoarder(A, snap){
     if (Math.random() < 0.5) return v({ x:bx, z:14.55, yaw:0, region:reg, seatY:FLOOR + 0.48 + up }, { sit:1, knee:1, armFwd:0.1 }, rnd(20, 40), 'Relaxing on the bed at the weekend');
     return v(aisle, { armFwd:0.3 }, rnd(15, 30), 'Weekend free time in the dormitory');
   }
-  if (pteBrd(A.name) && m >= CLOSE_MIN && m < CLOSE_MIN + 50){   // post-exam celebration: KFC Spain takeaway pack
+  if (pteBrd(A.name) && m >= CLOSE_MIN && m < CLOSE_MIN + 50){   // post-exam celebration: Ghanaian fufu pack
     const kit = facOpen('kitchen') && cookOn();
-    return kit ? v({ ...DINE_SEATS[(bi + (d === 'girls' ? 6 : 0)) % DINE_SEATS.length] }, { sit:1, knee:1, armFwd:0.85, armWave:0.18 }, rnd(25, 40), 'Post-exam treat: sharing their KFC Spain pack' + ptePalTxt(A.name) + ' in the Canteen dining hall') : v({ x:bx, z:15.4, yaw:Math.PI, region:reg }, { armFwd:0.3, armWave:0.18 }, rnd(20, 30), 'Post-exam treat: sharing their KFC Spain pack' + ptePalTxt(A.name) + ' in the ' + nm + ' common area');
+    return kit ? v({ ...DINE_SEATS[(bi + (d === 'girls' ? 6 : 0)) % DINE_SEATS.length] }, { sit:1, knee:1, armFwd:0.85, armWave:0.18 }, rnd(25, 40), 'Post-exam treat: sharing their fufu and light soup pack' + ptePalTxt(A.name) + ' in the Canteen dining hall') : v({ x:bx, z:15.4, yaw:Math.PI, region:reg }, { armFwd:0.3, armWave:0.18 }, rnd(20, 30), 'Post-exam treat: sharing their fufu and light soup pack' + ptePalTxt(A.name) + ' in the ' + nm + ' common area');
   }
   if (m < 990 && !fed) return v(aisle, { armFwd:0.3 }, rnd(20, 30), 'No supper served: boarding and feeding fees unpaid');
   if (m < 990 && facOpen('kitchen') && cookOn()) return v({ ...DINE_SEATS[(bi + (d === 'girls' ? 6 : 0)) % DINE_SEATS.length] }, { sit:1, knee:1, armFwd:0.85, armWave:0.18 }, rnd(25, 40), 'Evening supper in the Canteen dining hall');
@@ -10725,7 +10725,7 @@ function pgReact(txt){
     if (!OWN.pgroup || !pgKids().length) return;
     if (pgSpain(txt)) return;   // Spain excursion: queued for home hours with typing, voice notes, photos and quoted replies
     if (pgFees(txt)) return;    // invoices, receipts and the Daily Feeding Fee: tier-aware, queued for home hours
-    if (pgCurric(txt)) return;  // Saturday classes and the post-exam KFC Spain takeaway packs
+    if (pgCurric(txt)) return;  // Saturday classes and the post-exam Ghanaian takeaway packs
     if (pgDisc(txt)) return;    // cane, the Owner's strictness, expulsions: two camps
     if (Date.now() - PG.lastReact < 15000) return;
     const R = PG_REACT.find(r => r.re.test(String(txt))); if (!R) return;
@@ -10913,7 +10913,7 @@ function pgFees(txt){
    CURRICULUM, SATURDAY CLASSES & POST-EXAM TREATS in the parents' chat
    Reports: read from the real termly reports (Primary words Insuficiente..Sobresaliente, ESO / Bachillerato 1-10, Reception descriptors).
    Saturday: read from the real Saturday plan (9:35 gates, 9:40 start, 13:00 dismissal, no class for Reception to Year 2, Years with no teacher).
-   Treats: read from the real pack run (who was served, boarders in the dining hall, who missed out, the halal question about the KFC chicken).
+   Treats: read from the real pack run (who was served, boarders in the dining hall, who missed out, the question about the goat meat and brukina).
    ====================================================================== */
 const pgcLow = r => { const a = (r.subs || []).slice().sort((x, y) => x.pct - y.pct)[0]; return a && a.pct < 62 ? a.nm : ''; };
 const pgcBest = r => { const a = (r.subs || []).slice().sort((x, y) => y.pct - x.pct)[0]; return a ? a.nm : ''; };
@@ -10973,14 +10973,14 @@ function pgCurric(txt){
     const p = pick(elig.filter(k => pgfRole(k) === 'rich'), elig); if (p) say(p, 'Pick-up is 1:00 sharp on Saturdays, please. The children have a short break at 12:00, so pack a snack.', { mood:'good' });
     return pgxQueue(out), true;
   }
-  /* ---- post-exam KFC Spain takeaway packs ---- */
+  /* ---- post-exam Ghanaian takeaway packs ---- */
   if (/Post-exam refreshment packs/i.test(txt)){
     if (!pgfOnce('treat', 1)) return true;
     const P = PTE(), served = P.dayList.concat(P.brd).filter(k => kids.includes(k)), brd = P.brd.filter(k => kids.includes(k));
     let missed = []; try { missed = exSitters().filter(n => !homeToday(n) && !P.dayList.includes(n) && !P.brd.includes(n) && kids.includes(n)); } catch (e) { /* optional */ }
     const young = served.filter(k => wingOf(k) === 'pre' || wingOf(k) === 'lp'), over = young.filter(k => pmFam(k).pers === 'over');
-    const a = pick(over, young); if (a) say(a, 'A fizzy drink for a little one after exams? It can have caffeine and a lot of sugar. Please tell us before the next exam so we can decide for ' + fn(a) + '.', { mood:'warn' });
-    const b = pick(served.filter(k => pmFam(k).pers !== 'over'), served); if (b) say(b, 'Is the KFC chicken halal? Some of our families only eat halal o. Please can the pack be labelled, or have an alternative?', { mood:'warn' });
+    const a = pick(over, young); if (a) say(a, 'Brukina and asana for a little one after exams? Some children are lactose intolerant or allergic to milk. Please tell us before the next exam so we can decide for ' + fn(a) + '.', { mood:'warn' });
+    const b = pick(served.filter(k => pmFam(k).pers !== 'over'), served); if (b) say(b, 'Is the goat meat halal? Some of our families only eat halal o. Please can the pack be labelled, or have an alternative?', { mood:'warn' });
     const c = pick(served.filter(k => pgfRole(k) === 'tight'), served); if (c) say(c, 'Lovely, but who pays for these packs? I hope it will not appear on our invoice.', { mood:'warn' });
     const d = pick(served.filter(k => pgfRole(k) !== 'tight')); if (d && c) say(d, 'It is completely free: nothing on the term invoice and nothing from you. Relax o 😄', { mood:'good', q:0 });
     const m = pick(missed); if (m) say(m, fn(m) + ' sat the paper but came home with nothing while others had a pack. Please explain, it hurt ' + fn(m) + ' a lot.', { mood:'warn' });
@@ -15126,7 +15126,7 @@ function applyCue(A){
     else if (A.lrn && A.lrn.ic) ic = A.lrn.ic;
     else if (mode === 'circle' && !/^Play-based/.test(A.desc || '')){ const p = curPeriod(), c = p && CUES[p.name]; if (c){ A.desc = c[1]; ic = c[0]; } }
     else if (mode === 'dropoff' && A.mw) ic = A.mw[0];
-    else if (mode === 'pickup' && ptePack(A.name)){ A.desc = ptePal(A.name) ? 'Sharing the post-exam KFC Spain pack' + ptePalTxt(A.name) + ', then carrying the rest home' : 'Carrying home the post-exam KFC Spain takeaway pack'; ic = '🍗'; }
+    else if (mode === 'pickup' && ptePack(A.name)){ A.desc = ptePal(A.name) ? 'Sharing the post-exam fufu and light soup pack' + ptePalTxt(A.name) + ', then carrying the rest home' : 'Carrying home the post-exam fufu and light soup pack'; ic = '🍲'; }
   }
   setIcon(A, ic);
 }
@@ -15611,64 +15611,40 @@ function examDay(){
 { const _exd = endDay; endDay = function(){ try { examDay(); } catch (e) { console.warn('examDay', e); } return _exd.apply(this, arguments); }; }
 
 /* ======================================================================
-   POST-EXAM TAKEAWAY REFRESHMENT PACKS: KFC Spain (handed out right after the papers)
+   POST-EXAM TAKEAWAY PACKS: Ghanaian fufu & light soup spread (handed out right after the papers)
    After every exam day, as the pupils finish writing and are dismissed, each pupil who sat the papers gets a pack automatically:
    day pupils carry it home at dismissal, boarders are served it as a celebratory treat in the dining hall / common area.
    ====================================================================== */
 /* itemised catering cost per pack: ingredients bought for the day, plus canteen overtime and gas/electricity, with a bulk discount from 60 packs */
-/* The full KFC Spain spread (no tiramisu, no matcha, no old loaded-fries treat). Every pupil gets a personal order: one main, one side, one dip, one dessert and one drink,
-   picked deterministically from the pupil's name + the exam day (no dice). Alcohol-containing drinks are not on the pupil list; Red Bull is for Year 2 and above only. */
-const PTE_M = (n, s, e, k, adult) => ({ n, s, e, k, adult: !!adult });
+/* The Ghanaian post-exam spread (replaces the old KFC Spain packs). Every pupil gets: fufu and light soup with goat meat, Mashke (mashed kenkey), condensed toffee and one of three local drinks
+   (asana, brukina or sobolo), the drink picked deterministically from the pupil's name + the exam day (no dice). None of the drinks contains alcohol. */
+const PTE_M = (n, s, e, k) => ({ n, s, e, k });
 const PTE_MENU = {
-  main: [
-    PTE_M('La Clásica', 'La Clásica', '🍔', 'burger'), PTE_M('Doble La Clásica', 'Doble Clásica', '🍔', 'burger'), PTE_M('La Coronel', 'La Coronel', '🍔', 'burger'), PTE_M('Doble La Coronel', 'Doble Coronel', '🍔', 'burger'),
-    PTE_M('La Sobrada Queso', 'Sobrada Queso', '🍔', 'burger'), PTE_M('Doble La Sobrada Queso', 'Doble Sobrada Queso', '🍔', 'burger'), PTE_M('La Sobrada BBQ', 'Sobrada BBQ', '🍔', 'burger'), PTE_M('Doble La Sobrada BBQ', 'Doble Sobrada BBQ', '🍔', 'burger'),
-    PTE_M('Burger Glaseada de Miel', 'Burger Glaseada de Miel', '🍯', 'burger'), PTE_M('Doble Burger Glaseada de Miel', 'Doble Glaseada de Miel', '🍯', 'burger'), PTE_M('Burger Doom', 'Burger Doom', '🔥', 'burger'),
-    PTE_M('Wrap Clásico', 'Wrap Clásico', '🌯', 'wrap'), PTE_M('Wrap Veggie', 'Wrap Veggie', '🥬', 'wrap'), PTE_M('Wrap Coronel', 'Wrap Coronel', '🌯', 'wrap'), PTE_M('Wrap Sobrado Queso', 'Wrap Sobrado Queso', '🌯', 'wrap'), PTE_M('Wrap Sobrado BBQ', 'Wrap Sobrado BBQ', '🌯', 'wrap'), PTE_M('Dürüm de Pollo Frito', 'Dürüm de Pollo Frito', '🌯', 'wrap'),
-    PTE_M('Pollo Receta Original (2 piezas)', 'Pollo Receta Original', '🍗', 'chicken'), PTE_M('Pollo Rebozado Crujiente (2 piezas)', 'Pollo Rebozado Crujiente', '🍗', 'chicken'), PTE_M('Pollo Mixto (2 piezas)', 'Pollo Mixto', '🍗', 'chicken'),
-    PTE_M('Tiras de Pollo', 'Tiras de Pollo', '🍗', 'chicken'), PTE_M('Alitas Picantes', 'Alitas Picantes', '🌶️', 'chicken'), PTE_M('Pollo Glaseado de Miel', 'Pollo Glaseado de Miel', '🍯', 'chicken'), PTE_M('Alitas Glaseadas de Miel', 'Alitas Glaseadas de Miel', '🍯', 'chicken'), PTE_M('Palomitas de Pollo', 'Palomitas de Pollo', '🍿', 'chicken'),
-    PTE_M('La Caja Clásica', 'La Caja Clásica', '📦', 'burger'), PTE_M('La Caja Coronel', 'La Caja Coronel', '📦', 'burger'), PTE_M('La Caja Sobrada Queso', 'La Caja Sobrada Queso', '📦', 'burger'), PTE_M('La Caja Sobrada BBQ', 'La Caja Sobrada BBQ', '📦', 'burger'), PTE_M('La Caja Glaseada de Miel', 'La Caja Glaseada de Miel', '📦', 'burger')
-  ],
-  side: [
-    PTE_M('Patatas', 'Patatas', '🍟', 'side'), PTE_M('Kentucky Fries BBQ Bacon', 'Kentucky Fries BBQ Bacon', '🍟', 'side'), PTE_M('Kentucky Doom Fries', 'Kentucky Doom Fries', '🍟', 'side'),
-    PTE_M('Doritos Loaded Picantes', 'Doritos Loaded Picantes', '🌶️', 'side'), PTE_M('Doritos Loaded Tex-Mex', 'Doritos Loaded Tex-Mex', '🌮', 'side'), PTE_M('Mazorca (corn on the cob)', 'Mazorca', '🌽', 'side'), PTE_M('Puré (mashed potato)', 'Puré', '🥔', 'side'), PTE_M('Kentucky Nachos', 'Kentucky Nachos', '🧀', 'side'),
-    PTE_M('Ensalada del Coronel', 'Ensalada del Coronel', '🥗', 'side'), PTE_M('Ensalada de la Huerta', 'Ensalada de la Huerta', '🥗', 'side'), PTE_M('Ensalada Original', 'Ensalada Original', '🥗', 'side'), PTE_M('Ensalada Emmental', 'Ensalada Emmental', '🥗', 'side'), PTE_M('Ensalada Veggie', 'Ensalada Veggie', '🥗', 'side'),
-    PTE_M('Tupper Coreano', 'Tupper Coreano', '🥡', 'side'), PTE_M('Tupper Ranchero', 'Tupper Ranchero', '🥡', 'side')
-  ],
-  dip: [
-    PTE_M('Salsa Barbacoa', 'Barbacoa', '🥫', 'side'), PTE_M('Salsa Coronel', 'Coronel', '🥫', 'side'), PTE_M('Honey Mustard', 'Honey Mustard', '🥫', 'side'), PTE_M('Mayonesa con Pimienta', 'Mayonesa con Pimienta', '🥫', 'side'), PTE_M('Hot Chili', 'Hot Chili', '🌶️', 'side'),
-    PTE_M('Salsa Miel', 'Miel', '🍯', 'side'), PTE_M('Salsa Queso', 'Salsa Queso', '🧀', 'side'), PTE_M('Gravy', 'Gravy', '🥫', 'side'), PTE_M('Green Mayo', 'Green Mayo', '🥫', 'side')
-  ],
-  dessert: [
-    PTE_M('Sundae Nocilla', 'Sundae Nocilla', '🍨', 'dessert'), PTE_M('Sundae Caramelo', 'Sundae Caramelo', '🍨', 'dessert'), PTE_M('Sundae Pistacho', 'Sundae Pistacho', '🍨', 'dessert'), PTE_M('Sundae Licor del Polo', 'Sundae Licor del Polo', '🍨', 'dessert'), PTE_M('Sundae Chocolate Blanco', 'Sundae Chocolate Blanco', '🍨', 'dessert'),
-    PTE_M('Cubo Helado Nocilla', 'Cubo Helado Nocilla', '🍦', 'dessert'), PTE_M('Cubo Helado Oreo', 'Cubo Helado Oreo', '🍦', 'dessert'), PTE_M('Cubo Helado Conguitos Blancos', 'Cubo Helado Conguitos', '🍦', 'dessert'), PTE_M('Cubo Helado Pistacho', 'Cubo Helado Pistacho', '🍦', 'dessert'), PTE_M('Cubo Helado Fresa', 'Cubo Helado Fresa', '🍓', 'dessert'),
-    PTE_M('Gofre Oreo', 'Gofre Oreo', '🧇', 'dessert'), PTE_M('Gofre Nocilla', 'Gofre Nocilla', '🧇', 'dessert'), PTE_M('Batido con Nata', 'Batido con Nata', '🥛', 'dessert')
-  ],
-  drink: [
-    PTE_M('Agua', 'Agua', '💧', 'drink'), PTE_M('Pepsi', 'Pepsi', '🥤', 'drink'), PTE_M('Pepsi Zero', 'Pepsi Zero', '🥤', 'drink'), PTE_M('Kas Naranja', 'Kas Naranja', '🍊', 'drink'), PTE_M('Seven Up Free', 'Seven Up Free', '🥤', 'drink'),
-    PTE_M('Lipton Limón Zero', 'Lipton Limón Zero', '🍋', 'drink'), PTE_M('Aquarade Zero', 'Aquarade Zero', '🥤', 'drink'), PTE_M('Red Bull', 'Red Bull', '⚡', 'drink', true)
-  ]
+  main: [PTE_M('Fufu and light soup with goat meat', 'Fufu & light soup', '🍲', 'fufu')],
+  side: [PTE_M('Mashke (mashed kenkey)', 'Mashke', '🌽', 'side')],
+  dessert: [PTE_M('Condensed toffee', 'Condensed toffee', '🍬', 'dessert')],
+  drink: [PTE_M('Asana', 'Asana', '🌾', 'drink'), PTE_M('Brukina', 'Brukina', '🥛', 'drink'), PTE_M('Sobolo', 'Sobolo', '🌺', 'drink')]
 };
 const pteHash = str => { let h = 2166136261; for (let i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 /* a pupil's personal order for the day's pack (fixed by name + exam day, so the log, the chats and the tally always agree) */
 const pteOrderOf = n => {
-  let d = '', young = false; try { d = PTE().day || ''; } catch (e) { /* optional */ } try { young = ['pre', 'lp'].includes(wingOf(n)); } catch (e) { /* optional */ }
-  const pk = (cat, salt) => { const L = PTE_MENU[cat].filter(x => !(young && x.adult)); return L[pteHash(n + '|' + d + '|' + salt) % L.length]; };
-  return { main: pk('main', 1), side: pk('side', 2), dip: pk('dip', 3), dessert: pk('dessert', 4), drink: pk('drink', 5) };
+  let d = ''; try { d = PTE().day || ''; } catch (e) { /* optional */ }
+  const pk = (cat, salt) => { const L = PTE_MENU[cat]; return L[pteHash(n + '|' + d + '|' + salt) % L.length]; };
+  return { main: pk('main', 1), side: pk('side', 2), dessert: pk('dessert', 4), drink: pk('drink', 5) };
 };
 const pteMain = n => { try { return pteOrderOf(n).main; } catch (e) { return PTE_MENU.main[0]; } };
 const pteDrink = n => { try { return pteOrderOf(n).drink; } catch (e) { return PTE_MENU.drink[1]; } };
 const pteDessert = n => { try { return pteOrderOf(n).dessert; } catch (e) { return PTE_MENU.dessert[0]; } };
 /* itemised catering cost per pack (one line per course; the pupil's own pick within a course does not change the price) */
-const PTE_ITEMS = [['🍔 Main: burger, wrap, chicken or box meal (pupil\'s pick)', 9.5], ['🍟 Side: fries, corn, mash, nachos or salad (pupil\'s pick)', 4.5], ['🥫 Dip: Barbacoa, Coronel, Honey Mustard, Gravy & more', 0.5], ['🍨 Dessert: sundae, ice-cream tub, waffle or shake', 4.5], ['🥤 Drink: water, soft drink or Red Bull (Year 2+)', 2.5], ['📦 KFC takeaway bag & napkins', 1.5], ['✈️ Spain import & cold-chain freight', 3.0], ['🛃 Import duty & VAT (15% on the food)', 3.5]];
-const PTE_UNIT = PTE_ITEMS.reduce((a, x) => a + x[1], 0);   // 29.5 per pack (23.0 food + 6.5 import freight, duty & VAT)
+const PTE_ITEMS = [['🍲 Fufu & light soup with goat meat', 12.0], ['🌽 Mashke (mashed kenkey)', 4.0], ['🍬 Condensed toffee', 2.0], ['🥤 Drink: asana, brukina or sobolo (pupil\'s pick)', 2.5], ['📦 Takeaway bowl, bag & napkins', 1.5], ['🚚 Local delivery from the market caterers', 1.0]];
+const PTE_UNIT = PTE_ITEMS.reduce((a, x) => a + x[1], 0);   // 23.0 per pack, all sourced locally (no import freight, duty or VAT)
 const PTE_COST = PTE_UNIT;
-const PTE_FREE = true;   // the KFC packs are a free gift: no cost to the school, pupils or parents
-const PTE_FUEL = PTE_FREE ? 0 : 20, PTE_IMPORT = it => /^(✈️|🛃)/.test(it[0]);   // fuel & driver for the KFC collection run (only when the school's own staff collect), and which lines count as import costs
-const PTE_OT = PTE_FREE ? 0 : 45, PTE_UTIL = PTE_FREE ? 0 : 15, PTE_OUTSRC = PTE_FREE ? 1 : 1.3;   // canteen overtime per exam day, gas & electricity, KFC delivery premium when no cook is on staff to collect the order
+const PTE_FREE = true;   // the Ghanaian packs are a free gift: no cost to the school, pupils or parents
+const PTE_FUEL = PTE_FREE ? 0 : 20, PTE_IMPORT = it => /^(✈️|🛃)/.test(it[0]);   // fuel & driver for the collection run (only when the school's own staff collect), and which lines count as import costs
+const PTE_OT = PTE_FREE ? 0 : 45, PTE_UTIL = PTE_FREE ? 0 : 15, PTE_OUTSRC = PTE_FREE ? 1 : 1.3;   // canteen overtime per exam day, gas & electricity, delivery premium when no cook is on staff to prepare the order
 const PTE = () => { const P = OWN.pte || (OWN.pte = { day:'', dayList:[], brd:[], tot:0, spent:0, days:0 }); if (!P.items) P.items = {}; if (P.labour == null) P.labour = 0; if (P.vibe == null) P.vibe = 0; if (P.logistics == null) P.logistics = 0; if (P.hype == null) P.hype = 0; return P; };
 const ptePack = n => { try { const P = PTE(); return P.day === dateKey() && P.dayList.includes(n); } catch (e) { return false; } };
-/* SHARING: every pupil served a pack shares the KFC Spain pack with a classmate (fixed pairing: next name in the same class, no dice) */
+/* SHARING: every pupil served a pack shares the fufu pack with a classmate (fixed pairing: next name in the same class, no dice) */
 const ptePal = n => { try { const P = PTE(); return P.day === dateKey() && P.pal ? (P.pal[n] || '') : ''; } catch (e) { return ''; } };
 const ptePalTxt = n => { const q = ptePal(n); return q ? ' with ' + String(q).split(' ')[0] : ''; };
 const pteBrd = n => { try { const P = PTE(); return P.day === dateKey() && P.brd.includes(n); } catch (e) { return false; } };
@@ -15686,37 +15662,37 @@ function pteTick(){
     const n = PTE_FREE ? sit.length : Math.min(sit.length, Math.max(0, Math.floor((OWN.cash - fixed) / unit))), served = sit.slice(0, n), cost = Math.round(n * unit * 10) / 10;
     if (!n){ OWN.notes.push('🍟 There was no cash for the post-exam refreshment packs today, so nobody got a pack.'); return; }
     let imp = 0;
-    PTE_ITEMS.forEach(it => { const c = Math.round(n * it[1] * mk * disc * 10) / 10; if (PTE_IMPORT(it)){ imp += c; P.logistics = Math.round((P.logistics + c) * 10) / 10; } OWN.cash -= c; OWN.spend.supplies += c; P.items[it[0]] = Math.round(((P.items[it[0]] || 0) + c) * 10) / 10; if (c) logTx((cook ? 'KFC Spain order: ' : 'KFC Spain delivery: ') + it[0].replace(/\s*\(.*$/, '') + ' × ' + n, -c); });
-    if (PTE_UTIL){ OWN.cash -= PTE_UTIL; OWN.spend.supplies += PTE_UTIL; logTx('Canteen utilities for serving the post-exam KFC packs', -PTE_UTIL); }
-    if (cook && PTE_FUEL){ OWN.cash -= PTE_FUEL; OWN.spend.supplies += PTE_FUEL; P.logistics = Math.round((P.logistics + PTE_FUEL) * 10) / 10; logTx('Fuel & driver: collecting the KFC Spain order for the post-exam packs', -PTE_FUEL); }
-    if (cook && PTE_OT){ OWN.cash -= PTE_OT; OWN.spend.staff += PTE_OT; logTx('Canteen staff overtime: ' + cook.short + ' collected and handed out the post-exam KFC packs', -PTE_OT); P.labour += PTE_OT; }
+    PTE_ITEMS.forEach(it => { const c = Math.round(n * it[1] * mk * disc * 10) / 10; if (PTE_IMPORT(it)){ imp += c; P.logistics = Math.round((P.logistics + c) * 10) / 10; } OWN.cash -= c; OWN.spend.supplies += c; P.items[it[0]] = Math.round(((P.items[it[0]] || 0) + c) * 10) / 10; if (c) logTx((cook ? 'Ghanaian pack order: ' : 'Ghanaian pack delivery: ') + it[0].replace(/\s*\(.*$/, '') + ' × ' + n, -c); });
+    if (PTE_UTIL){ OWN.cash -= PTE_UTIL; OWN.spend.supplies += PTE_UTIL; logTx('Canteen utilities for serving the post-exam Ghanaian packs', -PTE_UTIL); }
+    if (cook && PTE_FUEL){ OWN.cash -= PTE_FUEL; OWN.spend.supplies += PTE_FUEL; P.logistics = Math.round((P.logistics + PTE_FUEL) * 10) / 10; logTx('Fuel & driver: collecting the fufu and light soup order for the post-exam packs', -PTE_FUEL); }
+    if (cook && PTE_OT){ OWN.cash -= PTE_OT; OWN.spend.staff += PTE_OT; logTx('Canteen staff overtime: ' + cook.short + ' cooked and handed out the post-exam Ghanaian packs', -PTE_OT); P.labour += PTE_OT; }
     const total = Math.round((cost + fixed) * 10) / 10;
     P.dayList = served.filter(k => !boardOf(k)); P.brd = served.filter(k => boardOf(k));
     P.pal = {}; { const g = {}; served.forEach(k => { let r = ''; try { r = roomKeyOf(k); } catch (e) { /* optional */ } (g[r] = g[r] || []).push(k); });
       const rest = []; Object.values(g).forEach(a => { a.sort(); if (a.length > 1) a.forEach((k, i) => { P.pal[k] = a[(i + 1) % a.length]; }); else rest.push(a[0]); });
       rest.sort().forEach((k, i) => { if (rest.length > 1) P.pal[k] = rest[(i + 1) % rest.length]; }); }
     P.shared = (P.shared || 0) + Object.keys(P.pal).length; P.tot += n; P.spent += total; P.days++;
-    const full = n === sit.length, share = n / sit.length, swFirst = !P.kfc; P.kfc = 1;   // first KFC pack day: everybody compares it with the old fries, tiramisu & matcha treats
+    const full = n === sit.length, share = n / sit.length, swFirst = !P.gh; P.gh = 1;   // first Ghanaian pack day: everybody compares it with the old KFC packs
     served.forEach(k => { try { const c = chrOf(k); c.morale = clampN(c.morale + 12 + (boardOf(k) ? 4 : 0), 0, 100); c.hype = clampN((c.hype == null ? 50 : c.hype) + 15, 0, 100); c.vibe = clampN((c.vibe == null ? 60 : c.vibe) + 10, 0, 100); c.aura = clampN((c.aura == null ? 60 : c.aura) + 8, 0, 100); c.sr = clampN(c.sr - 6, 0, 100); c.pop = clampN(c.pop + 2, 0, 100); } catch (e) { /* optional */ } });
     P.menuCount = P.menuCount || {}; served.forEach(k => { try { const o = pteOrderOf(k); ['main', 'side', 'dessert', 'drink'].forEach(c => { P.menuCount[o[c].n] = (P.menuCount[o[c].n] || 0) + 1; }); } catch (e) { /* optional */ } });
     P.vibe += n; P.hype += n;
     pmSat(full ? 2.5 : 0.5 + 2 * share);
     if (full) OWN.rep = fclamp(OWN.rep + 0.5, 10, 100);
-    OWN.notes.push('🍗🍟🥤 Post-exam KFC Spain takeaway packs: ' + (cook ? 'canteen staff (' + canteenCook() + ') collected the KFC Spain order and handed out ' + n + ' packs as soon as the last paper of the day finished. ' : 'no canteen cook on staff, so KFC Spain delivered to the gate at a ' + Math.round((PTE_OUTSRC - 1) * 100) + '% delivery premium. ') + P.dayList.length + ' day pupil' + (P.dayList.length === 1 ? '' : 's') + ' carried one home and ' + P.brd.length + ' boarder' + (P.brd.length === 1 ? ' is' : 's are') + ' being treated in the dining hall. Every pupil picked from the full KFC Spain menu (burgers, wraps, chicken, sides, dips, ice cream and drinks; no tiramisu, matcha or old loaded-fries packs).' + (PTE_FREE ? ' The whole order is free: nothing is charged to school funds, pupils or parents.' : '') + ' Cost ' + money(total) + ' (' + money(unit) + ' per pack' + (disc < 1 ? ', 10% bulk discount' : '') + ' + ' + money(fixed) + ' ' + (cook ? 'overtime, fuel & utilities' : 'utilities') + '), of which ' + money(Math.round(imp * 10) / 10) + ' is Spain import freight, duty & VAT, all deducted from school funds. Morale +12 (+16 for boarders), Hype +15, Vibe/Aura up, parent satisfaction +' + (full ? '2.5' : (0.5 + 2 * share).toFixed(1)) + (full ? ', reputation +0.5' : '') + '.' + (n < sit.length ? ' ' + (sit.length - n) + ' pupils missed out because cash ran short.' : ''));
+    OWN.notes.push('🍲🌽🍬 Post-exam Ghanaian packs: ' + (cook ? 'canteen staff (' + canteenCook() + ') cooked the fufu and light soup with goat meat and handed out ' + n + ' packs as soon as the last paper of the day finished. ' : 'no canteen cook on staff, so the local caterers delivered to the gate at a ' + Math.round((PTE_OUTSRC - 1) * 100) + '% delivery premium. ') + P.dayList.length + ' day pupil' + (P.dayList.length === 1 ? '' : 's') + ' carried one home and ' + P.brd.length + ' boarder' + (P.brd.length === 1 ? ' is' : 's are') + ' being treated in the dining hall. Every pack has fufu and light soup with goat meat, Mashke (mashed kenkey), condensed toffee and a drink of asana, brukina or sobolo.' + (PTE_FREE ? ' The whole order is free: nothing is charged to school funds, pupils or parents.' : '') + ' Cost ' + money(total) + ' (' + money(unit) + ' per pack' + (disc < 1 ? ', 10% bulk discount' : '') + ' + ' + money(fixed) + ' ' + (cook ? 'overtime, fuel & utilities' : 'utilities') + '), all bought locally and deducted from school funds. Morale +12 (+16 for boarders), Hype +15, Vibe/Aura up, parent satisfaction +' + (full ? '2.5' : (0.5 + 2 * share).toFixed(1)) + (full ? ', reputation +0.5' : '') + '.' + (n < sit.length ? ' ' + (sit.length - n) + ' pupils missed out because cash ran short.' : ''));
     pmShuffle(P.dayList).slice(0, Math.max(1, Math.ceil(P.dayList.length * 0.3))).forEach(k => { const f = pmFam(k), first = String(k).split(' ')[0];
-      pmQueue({ from:f.name, kid:k, pers:f.pers, when:'after', mood:'good', text:pickOne(['Thank you for the KFC pack. ' + first + ' came home from the exam smiling.', first + ' brought the exam treat home and shared the chicken with the whole family. Lovely gesture!', 'A KFC takeaway pack after the papers? ' + first + ' was so happy. God bless the school.']) }, 40 + Math.floor(rnd(0, 80))); });
+      pmQueue({ from:f.name, kid:k, pers:f.pers, when:'after', mood:'good', text:pickOne(['Thank you for the fufu and light soup. ' + first + ' came home from the exam smiling.', first + ' brought the exam treat home and shared the goat meat with the whole family. Lovely gesture!', 'Fufu and light soup after the papers? ' + first + ' was so happy. God bless the school.']) }, 40 + Math.floor(rnd(0, 80))); });
     /* the Parents' Group Chat: praise for the school's post-exam hospitality */
     try {
       const pk = pmShuffle(pgKids().filter(k => served.includes(k))), q = [], say = (k, text, o) => { if (k) q.push({ k, text, ...(o || {}) }); };
       const [p1, p2, p3, p4, p5, p6, p7] = pk, fn = k => String(k).split(' ')[0];
-      say(p1, pickOne(['Please look at what ' + fn(p1) + ' brought home after the exam 📷 a KFC pack! The school is spoiling our children o 😭🙌', 'After writing papers the school gave the children a proper treat. ' + fn(p1) + ' came home smiling. God bless the Owner and the Board.']), { mood:'good', img:{ e:'🍗🍟🥤', c:'Post-exam pack from the school' }, q:0 });
-      say(p2, pickOne(['This is the hospitality we want. ' + fn(p2) + ' wrote the paper in peace because there was a treat waiting. Ayekoo to the school and the canteen team 👏', 'KFC after exams?! In a Ghanaian school?! ' + fn(p2) + ' shared it with the whole house. Thank you, school 🙏', 'Exams are stressful for the children. A small gesture like this means a lot. Well done, school.']), { mood:'good', q:0 });
-      say(p3, pickOne(['Honestly, ' + fn(p3) + ' does not even like fried chicken but came home talking about the ' + pteMain(p3).s + ' all evening 😂 Thank you for the experience!', 'My ward says the ' + pteDrink(p3).s + ' cup is "for the aesthetic" 😂 but the ' + pteDessert(p3).s + ' was gone in two minutes. Lovely gesture!']), { mood:'good', q:1 });
+      say(p1, pickOne(['Please look at what ' + fn(p1) + ' brought home after the exam 📷 a pack of fufu and light soup with goat meat! The school is spoiling our children o 😭🙌', 'After writing papers the school gave the children a proper treat. ' + fn(p1) + ' came home smiling. God bless the Owner and the Board.']), { mood:'good', img:{ e:'🍲🌽🍬', c:'Post-exam pack from the school' }, q:0 });
+      say(p2, pickOne(['This is the hospitality we want. ' + fn(p2) + ' wrote the paper in peace because there was a treat waiting. Ayekoo to the school and the canteen team 👏', 'Fufu and light soup with goat meat after exams?! ' + fn(p2) + ' shared it with the whole house. Thank you, school 🙏', 'Exams are stressful for the children. A small gesture like this means a lot. Well done, school.']), { mood:'good', q:0 });
+      say(p3, pickOne(['Honestly, ' + fn(p3) + ' does not even like goat meat but came home talking about the ' + pteMain(p3).s + ' all evening 😂 Thank you for the experience!', 'My ward says the ' + pteDrink(p3).s + ' was "just right" 😂 and the ' + pteDessert(p3).s + ' was gone in two minutes. Lovely gesture!']), { mood:'good', q:1 });
       say(p4, pickOne(['We pay school fees, but this extra care for the children is what makes the difference. Other schools should learn from this.', 'This is why I chose this school. They think about the children after the papers too. God bless you all.']), { mood:'good', q:0 });
-      say(p5, pickOne(['Please keep it up! ' + fn(p5) + ' is already asking when the next exam is 😂🍟', 'Do the children get this after every exam? ' + fn(p5) + ' says she will study harder for the ' + pteDessert(p5).s + ' 😂']), { mood:'good', q:2 });
+      say(p5, pickOne(['Please keep it up! ' + fn(p5) + ' is already asking when the next exam is 😂🍲', 'Do the children get this after every exam? ' + fn(p5) + ' says she will study harder for the ' + pteDessert(p5).s + ' 😂']), { mood:'good', q:2 });
       if (swFirst){
-        say(p6, pickOne(['Wait, so no more loaded fries, tiramisu and matcha? Now it is KFC?! ' + fn(p6) + ' came home with the red bucket bag and a big smile 😂🍗', 'The school changed the exam treat from loaded fries and tiramisu to KFC from Spain 😭 ' + fn(p6) + ' says this one is the best so far.']), { mood:'good', img:{ e:'🛍️🍗', c:'KFC bag, straight from the exam hall' }, q:1 });
-        say(p7, pickOne(['A surprise KFC pack after the paper? Nobody told us o 😅 ' + fn(p7) + ' came home and ate the ' + pteMain(p7).s + ' before even greeting me. God bless the school!', 'I thought the matcha and tiramisu pack was fancy but ' + fn(p7) + ' says KFC wins. Children and their taste 😂 Thank you, school 🙏']), { mood:'good', q:2 });
+        say(p6, pickOne(['Wait, so no more KFC? Now it is fufu and light soup?! ' + fn(p6) + ' came home with the takeaway bowl and a big smile 😂🍲', 'The school changed the exam treat from KFC to fufu and light soup with goat meat 😭 ' + fn(p6) + ' says this one is the best so far.']), { mood:'good', img:{ e:'🛍️🍲', c:'Fufu pack, straight from the exam hall' }, q:1 });
+        say(p7, pickOne(['A surprise pack after the paper? Nobody told us o 😅 ' + fn(p7) + ' came home and ate the ' + pteMain(p7).s + ' before even greeting me. God bless the school!', 'I thought the KFC pack was fancy but ' + fn(p7) + ' says fufu and light soup wins. Children and their taste 😂 Thank you, school 🙏']), { mood:'good', q:2 });
       }
       pgxQueue(q);
     } catch (e) { /* optional */ }
@@ -15735,11 +15711,11 @@ Object.assign(ACT, {
 function pteSection(){
   const P = PTE(), rows = PTE_ITEMS.map(it => `<tr><td>${escH(it[0])}</td><td>${money(it[1])}</td><td>${money(P.items[it[0]] || 0)}</td></tr>`).join('');
   const top = Object.entries(P.menuCount || {}).sort((a, b) => b[1] - a[1]).slice(0, 8).map(x => escH(x[0]) + ' ×' + x[1]).join(' · ');
-  return `<section class="o-sec"><h3>Post-Exam KFC Spain Takeaway Packs <small>Burgers · Wraps · Chicken · Sides · Dips · Desserts · Drinks</small></h3>
-    <div class="o-chips"><span class="o-chip">Packs handed out <b>${P.tot}</b></span><span class="o-chip">Exam days <b>${P.days}</b></span><span class="o-chip">Total spent <b>${money(P.spent)}</b></span><span class="o-chip">Staff overtime <b>${money(P.labour)}</b></span><span class="o-chip">🛃 Import &amp; logistics <b>${money(P.logistics)}</b></span><span class="o-chip">🔥 Hype boosts <b>${P.hype}</b></span><span class="o-chip">🤝 Treats shared <b>${P.shared || 0}</b></span></div>
+  return `<section class="o-sec"><h3>Post-Exam Ghanaian Packs <small>Fufu &amp; light soup with goat meat · Mashke · Condensed toffee · Asana / Brukina / Sobolo</small></h3>
+    <div class="o-chips"><span class="o-chip">Packs handed out <b>${P.tot}</b></span><span class="o-chip">Exam days <b>${P.days}</b></span><span class="o-chip">Total spent <b>${money(P.spent)}</b></span><span class="o-chip">Staff overtime <b>${money(P.labour)}</b></span><span class="o-chip">🔥 Hype boosts <b>${P.hype}</b></span><span class="o-chip">🤝 Treats shared <b>${P.shared || 0}</b></span></div>
     ${top ? `<p class="o-note">🏆 Most ordered so far: ${top}</p>` : ''}
     ${oTbl(['Ingredient / supply', 'Cost per pack', 'Spent so far'], rows)}
-    <p class="o-note">At dismissal on every exam day a KFC Spain pack is handed out right after the last paper of the day to each pupil who sat the papers. Each pupil orders from the full KFC Spain menu (burgers, wraps, chicken, sides, dips, desserts and drinks; no alcohol, no tiramisu or matcha, Red Bull only from Year 2). Day pupils carry theirs home, boarders enjoy theirs as a post-exam reward in the dining hall. Costs come from school funds (${money(PTE_UNIT)} per pack, ${money(PTE_OT)} canteen overtime, ${money(PTE_FUEL)} fuel for the collection run, ${money(PTE_UTIL)} utilities, import freight, duty &amp; VAT included in the per-pack price, 10% off from 60 packs; a KFC delivery costs ${Math.round((PTE_OUTSRC - 1) * 100)}% more if there is no cook). Each pack gives a big boost to pupil morale, hype and Vibe/Aura (boarders get a little extra), and to parent satisfaction.</p></section>`;
+    <p class="o-note">At dismissal on every exam day a Ghanaian pack is handed out right after the last paper of the day to each pupil who sat the papers: fufu and light soup with goat meat, Mashke (mashed kenkey), condensed toffee and a drink of asana, brukina or sobolo (no alcohol). Day pupils carry theirs home and share it with a classmate, boarders enjoy theirs as a post-exam reward in the dining hall. Everything is bought locally. Costs come from school funds (${money(PTE_UNIT)} per pack, ${money(PTE_OT)} canteen overtime, ${money(PTE_FUEL)} fuel for the collection run, ${money(PTE_UTIL)} utilities, 10% off from 60 packs; local delivery costs ${Math.round((PTE_OUTSRC - 1) * 100)}% more if there is no cook). Each pack gives a big boost to pupil morale, hype and Vibe/Aura (boarders get a little extra), and to parent satisfaction.</p></section>`;
 }
 function examSection(){
   const E = EXH(), need = exNeed(), k = exSitters().length, St = E.stock, ros = exRoster();
@@ -17434,14 +17410,14 @@ SCS.satnotes = d => {
 SC_TTL.canteen = 20;
 SC_TTL.pte = 20;
 const PTE_PH = {
-  chicken:{ e:'🍗🔥', cap:'KFC chicken, still hot 😍', bg:'linear-gradient(135deg,#a3121a,#e8483f)' },
-  burger:{ e:'🍔🧀', cap:'KFC burger, unwrapped and ready', bg:'linear-gradient(135deg,#7a2a10,#e0883a)' },
-  wrap:{ e:'🌯🥬', cap:'KFC wrap, wrapped and ready', bg:'linear-gradient(135deg,#8a3b12,#e39a4a)' },
-  dessert:{ e:'🍨🍫', cap:'Dessert first? Nobody is judging', bg:'linear-gradient(135deg,#6a2a4a,#e08ab0)' },
-  drink:{ e:'🥤🧊', cap:'Cold drink, held up for the aesthetic', bg:'linear-gradient(135deg,#1d3b8a,#5f8fe0)' },
-  bag:{ e:'🛍️🍗', cap:'KFC bag, flexed on the walk home', bg:'linear-gradient(135deg,#a3121a,#f2b134)' },
-  combo:{ e:'🍗🍟🥤', cap:'The full KFC pack. Exam survived.', bg:'linear-gradient(135deg,#8a1220,#e0583f)' },
-  flatlay:{ e:'📸🍗🍟🥤', cap:'flat lay before anyone touches it', bg:'linear-gradient(135deg,#1d3b6e,#6aa0d8)' },
+  fufu:{ e:'🍲🔥', cap:'Fufu and light soup, still hot 😍', bg:'linear-gradient(135deg,#a3421a,#e8a23f)' },
+  chicken:{ e:'🍲🔥', cap:'Fufu and light soup, still hot 😍', bg:'linear-gradient(135deg,#a3421a,#e8a23f)' },
+  side:{ e:'🌽🌶️', cap:'Mashke with hot pepper, ready to go', bg:'linear-gradient(135deg,#7a5a10,#e0b83a)' },
+  dessert:{ e:'🍬🍫', cap:'Condensed toffee: dessert first? Nobody is judging', bg:'linear-gradient(135deg,#6a3a1a,#e0a060)' },
+  drink:{ e:'🥤🧊', cap:'Cold sobolo, asana or brukina, held up for the aesthetic', bg:'linear-gradient(135deg,#7a1a3a,#e0587f)' },
+  bag:{ e:'🛍️🍲', cap:'Takeaway bag, flexed on the walk home', bg:'linear-gradient(135deg,#0a6a3a,#f2b134)' },
+  combo:{ e:'🍲🌽🍬🥤', cap:'The full pack. Exam survived.', bg:'linear-gradient(135deg,#0a5a2a,#e0a83f)' },
+  flatlay:{ e:'📸🍲🌽🥤', cap:'flat lay before anyone touches it', bg:'linear-gradient(135deg,#1d4a2e,#6ac888)' },
 };
 { const _sip = scImgHtml; scImgHtml = function(im){
     if (im && im.t === 'pte'){ const T = PTE_PH[im.k] || PTE_PH.combo; return `<div class="sc-ph sc-spain" style="background:${T.bg}"><span class="sc-sp-e">${T.e}</span><b>${scEsc(T.cap)}</b><small>📍 School post-exam pack${im.who ? ' · ' + scEsc(scFirst(im.who)) : ''}</small></div>`; }
@@ -17476,28 +17452,28 @@ SCS.pte = d => {
     const B = scBuilder(gid, {}), say = B.say, ph = (k, who) => ({ img:{ t:'pte', k, who } });
     const pick = (ex = []) => { const l = scShuffle(c.free.filter(n => W.includes(n) && !ex.includes(n))); const n = l[0] || c.any(); if (n) c.mark(n); return n; };
     const a = pick(), b = pick([a]), e = pick([a, b]), f = pick([a, b, e]);
-    say(a, scPickU(['the post-exam pack 😭🍗 KFC?? right after the paper?? the school understood the assignment', 'ok the school did NOT have to do this 😭🍗🍔🍟🥤🍨', 'they gave us KFC after that maths paper. i forgive everything 😭']), { gap:1, hype:true, ex:Object.assign({}, ph('combo', a)) });
+    say(a, scPickU(['the post-exam pack 😭🍲 fufu and light soup right after the paper?? the school understood the assignment', 'ok the school did NOT have to do this 😭🍲🌽🍬🥤', 'they gave us fufu and goat meat after that maths paper. i forgive everything 😭']), { gap:1, hype:true, ex:Object.assign({}, ph('combo', a)) });
     if (b) say(b, scPickU(['flat lay first, eating second 📸', 'not touching it until the lighting is right 😂📸', 'the photo has to go on my status before the first bite 📸🍵']), { gap:scRand(3, 7), ex:Object.assign({}, ph('flatlay', b)) });
-    if (e) say(e, scPickU(['the crunch on this chicken 😍🍗', 'original recipe chicken: gone in 2 minutes 🍗💀 no regrets', 'the chicken alone made the exam worth it 🍗']), { gap:scRand(3, 7), ex:Object.assign({}, ph('chicken', e)) });
-    if (f) say(f, scPickU(['the ' + pteMain(f).s + ' 😭' + pteMain(f).e + ' i am saving the ' + pteOrderOf(f).dip.s + ' for the last bite', pteMain(f).s + ' after that maths paper healed me ' + pteMain(f).e + '😭', 'i am eating the ' + pteOrderOf(f).side.s + ' first and the ' + pteMain(f).s + ' last. do not talk to me ' + pteMain(f).e]), { gap:scRand(3, 7), ex:Object.assign({}, ph(pteMain(f).k, f)) });
-    /* the KFC debate: main first or dessert first, and the drink-for-the-photo crowd */
+    if (e) say(e, scPickU(['the goat meat in this light soup 😍🍲', 'fufu: gone in 2 minutes 🍲💀 no regrets', 'the light soup alone made the exam worth it 🍲']), { gap:scRand(3, 7), ex:Object.assign({}, ph('chicken', e)) });
+    if (f) say(f, scPickU(['the ' + pteMain(f).s + ' 😭' + pteMain(f).e + ' i am saving the ' + pteOrderOf(f).dessert.s + ' for the last bite', pteMain(f).s + ' after that maths paper healed me ' + pteMain(f).e + '😭', 'i am eating the ' + pteOrderOf(f).side.s + ' first and the ' + pteMain(f).s + ' last. do not talk to me ' + pteMain(f).e]), { gap:scRand(3, 7), ex:Object.assign({}, ph(pteMain(f).k, f)) });
+    /* the pack debate: main first or toffee first, and the drink-for-the-photo crowd */
     const m1 = pick([a, b, e, f]) || c.any(), m2 = c.any([m1]), m3 = c.any([m1, m2]), m4 = c.any([m1, m2, m3]);
-    say(m1, scPickU(['be honest. who eats the chicken first and who starts with the fries 🍗🍟👀', 'KFC poll: main first, dessert first, or fries first? 😂🍗🍨', 'raise your hand if you only hold the drink for the picture 🙋🥤']), { gap:scRand(6, 12), ex:Object.assign({}, ph('drink', m1)) });
-    if (m2) say(m2, scPickU(['chicken first, always 🍗 the skin is the best part', 'real KFC people start with the chicken while it is hot 😤🍗', 'fries first. the chicken can wait 🍟✨']), { gap:scRand(3, 7) });
-    if (m3) say(m3, scPickU(['i ate the ' + pteMain(m3).s + ' before the photo and now there is no photo 😭', 'i drank the ' + pteDrink(m3).s + ' in one go 😭 i am only here for the chicken 💅🍗', 'i cannot lie, i held the cup for the aesthetic. the red bag is cute 😂', 'i ordered the ' + pteDessert(m3).s + ' and i regret nothing 🍨😩']), { gap:scRand(3, 7), hype:true });
-    if (m4) say(m4, scPickU(['aesthetic points are valid points 😂❤️', 'you both have your aura, calm down 😂🍗', 'trade me your fries, i will take your dessert 😏', 'plot twist: i came back for a second drink 😭🥤']), { gap:scRand(3, 7) });
+    say(m1, scPickU(['be honest. who eats the goat meat first and who starts with the Mashke 🍲🌽👀', 'pack poll: fufu first, Mashke first, or toffee first? 😂🍲🍬', 'raise your hand if you only hold the sobolo for the picture 🙋🥤']), { gap:scRand(6, 12), ex:Object.assign({}, ph('drink', m1)) });
+    if (m2) say(m2, scPickU(['goat meat first, always 🍲 the soup is the best part', 'real fufu people eat it while it is hot 😤🍲', 'Mashke first. the fufu can wait 🌽✨']), { gap:scRand(3, 7) });
+    if (m3) say(m3, scPickU(['i ate the ' + pteMain(m3).s + ' before the photo and now there is no photo 😭', 'i drank the ' + pteDrink(m3).s + ' in one go 😭 i am only here for the goat meat 💅🍲', 'i cannot lie, i held the cup for the aesthetic. the bag is cute 😂', 'i ate the ' + pteDessert(m3).s + ' last and i regret nothing 🍬😩']), { gap:scRand(3, 7), hype:true });
+    if (m4) say(m4, scPickU(['aesthetic points are valid points 😂❤️', 'you both have your aura, calm down 😂🍗', 'trade me your Mashke, i will take your toffee 😏', 'plot twist: i came back for a second drink 😭🥤']), { gap:scRand(3, 7) });
     /* on the way home: flexing the takeaway bags */
     const w1 = pick([a, b, e, f]) || c.any(), w2 = c.any([w1]);
-    say(w1, scPickU(['walking home with my KFC bag like a CEO 🛍️😎', 'the whole bus smells of chicken 😭🍗 nobody is safe', 'flexing my KFC bag at the gate. the school gave us KFC, we are not normal 😂🛍️']), { gap:scRand(5, 10), hype:true, ex:Object.assign({}, ph('bag', w1)) });
-    if (w2) say(w2, scPickU(['mine is still hot 🔥🍗 i will not share', 'i can see five people looking at my bag 😂', 'if you ask me for a chip i will block you 😤🍟']), { gap:scRand(3, 7) });
-    /* first KFC pack day: comparing it with the old loaded fries, tiramisu & matcha treats */
+    say(w1, scPickU(['walking home with my fufu bag like a CEO 🛍️😎', 'the whole bus smells of light soup 😭🍲 nobody is safe', 'flexing my bag at the gate. the school gave us fufu and goat meat, we are not normal 😂🛍️']), { gap:scRand(5, 10), hype:true, ex:Object.assign({}, ph('bag', w1)) });
+    if (w2) say(w2, scPickU(['mine is still hot 🔥🍲 i will not share', 'i can see five people looking at my bag 😂', 'if you ask me for my Mashke i will block you 😤🌽']), { gap:scRand(3, 7) });
+    /* first Ghanaian pack day: comparing it with the old KFC packs */
     if (d.first){
       const o1 = c.any(), o2 = c.any([o1]), o3 = c.any([o1, o2]);
-      say(o1, scPickU(['wait, so KFC replaced the loaded fries, tiramisu and matcha?? 😭 who approved this, i salute them', 'loaded fries who? tiramisu who? matcha who? KFC just entered the chat 😂🍗', 'plot twist: no more matcha, no more tiramisu, we got KFC 😭🍗']), { gap:scRand(4, 9), hype:true });
-      if (o2) say(o2, scPickU(['honest ranking: burger > chicken > sundae > fries. the old loaded fries lose 🍔', 'chicken beats loaded fries, no argument. the tiramisu was cute but it did not fill me 😂', 'the fries are the same size as before but the chicken is the real winner 🍗']), { gap:scRand(3, 7) });
-      if (o3) say(o3, scPickU(['i will miss the tiramisu 😭 but i will not miss the matcha', 'tiramisu fans, we lost a good one 🕯️ but the KFC is too good to complain', 'the matcha people are the only ones complaining 😂 the rest of us are eating']), { gap:scRand(3, 7) });
+      say(o1, scPickU(['wait, so fufu and light soup replaced the KFC?? 😭 who approved this, i salute them', 'KFC who? fufu and light soup just entered the chat 😂🍲', 'plot twist: no more KFC, we got goat meat 😭🍲']), { gap:scRand(4, 9), hype:true });
+      if (o2) say(o2, scPickU(['honest ranking: fufu > Mashke > toffee > drink. the old KFC loses 🍲', 'fufu beats the chicken, no argument. the KFC was cute but it did not fill me 😂', 'the portion is bigger than the KFC and the light soup is the real winner 🍲']), { gap:scRand(3, 7) });
+      if (o3) say(o3, scPickU(['i will miss the zinger 😭 but i will not miss the queue', 'KFC fans, we lost a good one 🕯️ but the fufu is too good to complain', 'the KFC people are the only ones complaining 😂 the rest of us are eating']), { gap:scRand(3, 7) });
     }
-    if (gi === 0){ const z = c.take('clown') || c.any(); if (z) say(z, scPickU(['the school is feeding us better than my own house 😂🍗 no complaints', 'if every exam day ends with KFC i will write 10 papers 😭', 'maths? forgot it. KFC? unforgettable 🍗']), { gap:scRand(4, 9), hype:true }); }
+    if (gi === 0){ const z = c.take('clown') || c.any(); if (z) say(z, scPickU(['the school is feeding us better than my own house 😂🍗 no complaints', 'if every exam day ends with fufu i will write 10 papers 😭', 'maths? forgot it. fufu and light soup? unforgettable 🍲']), { gap:scRand(4, 9), hype:true }); }
     out = gi ? scJoin(out, B.L) : B.L;
   });
   return any ? out : null;
@@ -19402,7 +19378,7 @@ setInterval(() => { try { if (window.__schoolOpen) fdAdmTick(); } catch (e) { co
 function fdExamHTML(){
   try {
     const here = OWN.kids.filter(n => !homeToday(n)), cant = here.filter(dinesInCanteen), paid = a => a.filter(n => feedCleared(n)).length, room = here.filter(n => !dinesInCanteen(n)), sit = exSitters().filter(n => !homeToday(n)).length;
-    return `<hr><b>Exams and canteen</b><div><button data-a="cards">Report cards</button> <button data-a="tickets">Hall tickets and seating</button></div><div>Lunch today: canteen ${cant.length} (${paid(cant)} fee cleared), in class ${room.length} (${paid(room)} cleared)</div><div>Next post-exam order: ${sit} KFC Spain packs (Pollo Original, Twister, Patatas, Pepsi)</div>`;
+    return `<hr><b>Exams and canteen</b><div><button data-a="cards">Report cards</button> <button data-a="tickets">Hall tickets and seating</button></div><div>Lunch today: canteen ${cant.length} (${paid(cant)} fee cleared), in class ${room.length} (${paid(room)} cleared)</div><div>Next post-exam order: ${sit} Ghanaian packs (fufu and light soup with goat meat, Mashke, condensed toffee, asana / brukina / sobolo)</div>`;
   } catch (e) { console.warn('exam desk', e); return ''; }
 }
 function fdPrint(kind){
@@ -19887,7 +19863,7 @@ function staffReportData(){
   { const young = OWN.kids.filter(k => { try { return cpOrd(k) < 2; } catch (e) { return false; } }).length;
     D.push({ ic:'👩‍🏫', n:'Class & Subject Teachers', items:[tch.length + ' teacher' + (tch.length === 1 ? '' : 's') + ' delivered today\'s lessons with 10-point classwork recorded (2+ activities per class)', young + ' pupil' + (young === 1 ? '' : 's') + ' below Year 2 served lunch in class'].concat(window.__satWk ? ['Saturday session run: notes copied and explained only'] : []) }); }
   { const ck = sup('cook')[0]; if (ck){ let ok = 0; OWN.kids.forEach(k => { try { if (feedCleared(k) || brdMealOK(k)) ok++; } catch (e) { /* optional */ } }); const P = PTE(), packs = P.day === dk ? P.dayList.length + P.brd.length : 0;
-    D.push({ ic:'🍽️', n:'Canteen & Catering', items:['Feeding Fee roll checked: ' + ok + ' served, ' + (nk - ok) + ' not served (fee unpaid)', 'Year 2+ meals served in the canteen; trays plated for Reception and Year 1'].concat(packs ? [packs + ' post-exam KFC Spain packs collected and handed out'] : []) }); } }
+    D.push({ ic:'🍽️', n:'Canteen & Catering', items:['Feeding Fee roll checked: ' + ok + ' served, ' + (nk - ok) + ' not served (fee unpaid)', 'Year 2+ meals served in the canteen; trays plated for Reception and Year 1'].concat(packs ? [packs + ' post-exam Ghanaian packs cooked and handed out'] : []) }); } }
   { const m = sup('matron'); if (m.length){ const B = BRQ(), bs = Object.keys(OWN.boarders || {}).filter(k => OWN.kids.includes(k)).length; D.push({ ic:'🛏️', n:'Housemasters / Housemistresses', items:[bs + ' boarder' + (bs === 1 ? '' : 's') + ': evening prep, lights-out and phone cabinet run on schedule', B.n.auto + ' Day/Boarding request' + (B.n.auto === 1 ? '' : 's') + ' processed automatically so far'] }); } }
   { const L = LG(), lg = today(L.log); if (Object.keys(L.team).length || lg.length) D.push({ ic:'⚖️', n:'School Legal Team', items:lg.length ? lg.slice(0, 4) : ['No new legal matters today.'] }); }
   { const g = sup('guard').length; if (g || sup('driver').length || sup('escort').length){ const late = RQ.day === dk ? RQ.served + RQ.flagged : 0, riders = OWN.kids.filter(k => { try { return isRider(k); } catch (e) { return false; } }).length, it = [];
